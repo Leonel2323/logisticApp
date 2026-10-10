@@ -16,6 +16,7 @@ const clientValidation = require('../validations/clientValidation');
 const bookingValidation = require('../validations/bookingValidation');
 const vehicleValidation = require('../validations/vehicleValidation');
 const containerValidation = require('../validations/containerValidation');
+const { joiPrefs, formatJoiError } = require('../validations/joiMessages');
 
 // Africa/Douala : UTC+1 toute l'année (pas d'heure d'été).
 const DOUALA_OFFSET = '+01:00';
@@ -290,8 +291,8 @@ async function readWorkbook(source) {
 // ---------------------------------------------------------------------------
 
 function assertValid(schema, payload) {
-  const { error } = schema.validate(payload, { abortEarly: false });
-  if (error) throw new RowError(error.details.map((detail) => detail.message).join(', '));
+  const { error } = schema.validate(payload, { ...joiPrefs, abortEarly: false });
+  if (error) throw new RowError(formatJoiError(error));
 }
 
 /** Convertit et valide une ligne brute. Lève une RowError si elle est inexploitable. */

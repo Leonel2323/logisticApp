@@ -2,19 +2,52 @@ const db = require('../config/db');
 
 const TABLE = 'bookings';
 
+// Statut calculé à partir des conteneurs et des dates (jamais saisi) :
+// - cloture  : au moins un conteneur et tous traités (solde 0)
+// - retard   : conteneurs restants et date de fin dépassée (heure de Douala)
+// - en_cours : sinon (dont booking vide)
+// `b` désigne la ligne de bookings ; la sous-requête est scalaire.
+const STATUS_SQL = `(
+  SELECT CASE
+           WHEN COUNT(x.id) > 0 AND COUNT(x.id) FILTER (WHERE NOT x.is_processed) = 0 THEN 'cloture'
+           WHEN COUNT(x.id) FILTER (WHERE NOT x.is_processed) > 0
+                AND b.end_date < (now() AT TIME ZONE 'Africa/Douala')::date THEN 'retard'
+           ELSE 'en_cours'
+         END
+    FROM containers x
+   WHERE x.booking_id = b.id
+)`;
+
 function conflictError(message) {
   const err = new Error(message);
   err.status = 409;
   return err;
 }
 
+function notFoundError(message) {
+  const err = new Error(message);
+  err.status = 404;
+  return err;
+}
+
+// Vérifie la FK avant écriture : sinon PostgreSQL rejette avec une erreur brute.
+async function assertClientExists(clientId) {
+  const client = await db('clients').where({ id: clientId }).first();
+  if (!client) throw notFoundError(`Le client #${clientId} n'existe pas.`);
+}
+
+// Bookings actifs avec leur statut calculé.
+function activeBookings() {
+  return db(`${TABLE} as b`).whereNull('b.deleted_at');
+}
+
 function applyFilters(query, { status, shipping_company, client_id, search } = {}) {
-  if (status) query.where('status', status);
-  if (shipping_company) query.where('shipping_company', shipping_company);
-  if (client_id) query.where('client_id', client_id);
+  if (status) query.whereRaw(`${STATUS_SQL} = ?`, [status]);
+  if (shipping_company) query.where('b.shipping_company', shipping_company);
+  if (client_id) query.where('b.client_id', client_id);
   if (search) {
     query.where((qb) => {
-      qb.whereILike('booking_number', `%${search}%`).orWhereILike('shipping_company', `%${search}%`);
+      qb.whereILike('b.booking_number', `%${search}%`).orWhereILike('b.shipping_company', `%${search}%`);
     });
   }
   return query;
@@ -25,10 +58,10 @@ async function findAll(filters = {}) {
   const limit = Number(filters.limit) > 0 ? Number(filters.limit) : 20;
   const offset = (page - 1) * limit;
 
-  const countQuery = applyFilters(db(TABLE).whereNull('deleted_at'), filters).count({ count: '*' }).first();
-  const dataQuery = applyFilters(db(TABLE).whereNull('deleted_at'), filters)
-    .select('*')
-    .orderBy('created_at', 'desc')
+  const countQuery = applyFilters(activeBookings(), filters).count({ count: '*' }).first();
+  const dataQuery = applyFilters(activeBookings(), filters)
+    .select('b.*', db.raw(`${STATUS_SQL} AS status`))
+    .orderBy('b.created_at', 'desc')
     .limit(limit)
     .offset(offset);
 
@@ -46,8 +79,12 @@ async function findAll(filters = {}) {
   };
 }
 
+async function findOne(id) {
+  return activeBookings().where('b.id', id).select('b.*', db.raw(`${STATUS_SQL} AS status`)).first();
+}
+
 async function findById(id) {
-  const booking = await db(TABLE).where({ id }).whereNull('deleted_at').first();
+  const booking = await findOne(id);
   if (!booking) return null;
 
   const containers = await db('containers').where({ booking_id: id }).select('*');
@@ -72,9 +109,11 @@ async function create(data) {
   if (existing) {
     throw conflictError(`Le numéro de booking "${data.booking_number}" est déjà utilisé.`);
   }
+  await assertClientExists(data.client_id);
 
   const [booking] = await db(TABLE).insert(data).returning('*');
-  return booking;
+  // Un booking qui vient d'être créé n'a aucun conteneur.
+  return { ...booking, status: 'en_cours' };
 }
 
 async function update(id, data) {
@@ -84,17 +123,24 @@ async function update(id, data) {
       throw conflictError(`Le numéro de booking "${data.booking_number}" est déjà utilisé.`);
     }
   }
+  if (data.client_id) await assertClientExists(data.client_id);
 
   const [booking] = await db(TABLE).where({ id }).whereNull('deleted_at').update(data).returning('*');
-  return booking || null;
+  if (!booking) return null;
+  // La date de fin peut changer le statut (retard) : on le recalcule.
+  return findOne(id);
 }
 
 async function remove(id) {
   const booking = await db(TABLE).where({ id }).whereNull('deleted_at').first();
   if (!booking) return null;
 
-  if (booking.status !== 'cloture') {
-    throw conflictError('Seule une réservation clôturée peut être supprimée.');
+  const { count } = await db('containers')
+    .where({ booking_id: id, is_processed: false })
+    .count({ count: '*' })
+    .first();
+  if (Number(count) > 0) {
+    throw conflictError(`Impossible de supprimer cette réservation : ${count} conteneur(s) non traité(s).`);
   }
 
   await db(TABLE).where({ id }).update({ deleted_at: db.fn.now() });
@@ -119,7 +165,7 @@ async function getStats(id) {
     `SELECT b.id,
             b.booking_number,
             b.shipping_company,
-            b.status,
+            ${STATUS_SQL} AS status,
             to_char(b.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(b.end_date, 'YYYY-MM-DD') AS end_date,
             b.end_date < (now() AT TIME ZONE 'Africa/Douala')::date AS is_past_end_date,

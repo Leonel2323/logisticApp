@@ -72,7 +72,6 @@ const SHIPPING_COMPANIES = [
   'MAERSK', 'MSC', 'CMA CGM', 'COSCO', 'HAPAG-LLOYD', 'ONE', 'EVERGREEN',
   'HYUNDAI MERCHANT MARINE', 'YANG MING', 'PIL',
 ];
-const BOOKING_STATUSES = ['en_cours', 'cloture', 'retard'];
 
 const CONTAINER_TYPES = ['40FT', '20FT', '10FT'];
 const MERCHANDISE = [
@@ -112,6 +111,8 @@ function buildPlateNumber(i) {
 
 exports.seed = async function (knex) {
   await knex.transaction(async (trx) => {
+    // Les mouvements référencent les conteneurs (FK RESTRICT) : à vider en premier.
+    await trx('container_movements').del();
     await trx('containers').del();
     await trx('bookings').del();
     await trx('vehicles').del();
@@ -174,8 +175,9 @@ exports.seed = async function (knex) {
       const client = clients[clientIdx];
       const startDate = addDays(client.created_at, int(1, 400));
       const cappedStart = startDate.getTime() > NOW.getTime() ? NOW : startDate;
-      const status = pick(BOOKING_STATUSES);
-      const hasEndDate = status !== 'en_cours';
+      // Le statut est calculé (bookingModel) : seule la date de fin se tire au sort.
+      // Même tirage qu'avant (1 chance sur 3 sans date de fin) pour garder la même suite pseudo-aléatoire.
+      const hasEndDate = Math.floor(rng() * 3) !== 0;
       const endDate = hasEndDate ? addDays(cappedStart, int(5, 45)) : null;
 
       bookings.push({
@@ -184,7 +186,6 @@ exports.seed = async function (knex) {
         client_id: clientRow.id,
         start_date: toDateOnly(cappedStart),
         end_date: endDate ? toDateOnly(endDate) : null,
-        status,
         created_at: cappedStart,
         _client_id: clientRow.id,
         _start_date: cappedStart,
@@ -221,6 +222,18 @@ exports.seed = async function (knex) {
         created_at: cappedArrival,
       });
     }
-    await trx.batchInsert('containers', containers, 100);
+    const containerIds = await trx.batchInsert('containers', containers, 100).returning('id');
+
+    // Un conteneur traité a toujours son mouvement IN (comme via markAsProcessed),
+    // daté de son départ.
+    const movements = containers
+      .map((container, idx) => ({ container, id: containerIds[idx].id }))
+      .filter(({ container }) => container.is_processed)
+      .map(({ container, id }) => ({
+        container_id: id,
+        movement_type: 'IN',
+        movement_datetime: container.departure_datetime,
+      }));
+    await trx.batchInsert('container_movements', movements, 100);
   });
 };

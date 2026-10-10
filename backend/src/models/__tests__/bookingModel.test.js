@@ -66,3 +66,242 @@ describe('findByBookingNumbers', () => {
     expect(db).not.toHaveBeenCalled();
   });
 });
+
+// db('bookings') et db('clients') renvoient chacun leur propre requête simulée.
+function mockTables({ existingBooking, client, inserted, updated } = {}) {
+  const bookings = {
+    where: jest.fn().mockReturnThis(),
+    whereNot: jest.fn().mockReturnThis(),
+    whereNull: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    first: jest.fn().mockResolvedValue(existingBooking),
+    insert: jest.fn().mockReturnThis(),
+    update: jest.fn().mockReturnThis(),
+    returning: jest.fn().mockResolvedValue([inserted ?? updated]),
+  };
+  const clients = { where: jest.fn().mockReturnThis(), first: jest.fn().mockResolvedValue(client) };
+  db.mockImplementation((table) => (table === 'clients' ? clients : bookings));
+  db.raw = jest.fn((sql) => sql); // statut calculé (STATUS_SQL) dans le select
+  return { bookings, clients };
+}
+
+const NEW_BOOKING = { booking_number: 'BK0001', shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' };
+
+describe('create — vérification du client (FK)', () => {
+  it('rejects an unknown client with a French 404, without inserting', async () => {
+    const { bookings, clients } = mockTables({ client: undefined });
+
+    await expect(bookingModel.create(NEW_BOOKING)).rejects.toMatchObject({ status: 404, message: "Le client #999 n'existe pas." });
+    expect(clients.where).toHaveBeenCalledWith({ id: 999 });
+    expect(bookings.insert).not.toHaveBeenCalled();
+  });
+
+  it('inserts when the client exists', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1, ...NEW_BOOKING } });
+
+    await expect(bookingModel.create(NEW_BOOKING)).resolves.toMatchObject({ id: 1 });
+    expect(bookings.insert).toHaveBeenCalledWith(NEW_BOOKING);
+  });
+});
+
+describe('update — vérification du client (FK)', () => {
+  it('rejects an unknown client with a French 404, without updating', async () => {
+    const { bookings } = mockTables({ client: undefined });
+
+    await expect(bookingModel.update(7, { client_id: 999 })).rejects.toMatchObject({ status: 404, message: "Le client #999 n'existe pas." });
+    expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('does not look up the client when it is not changed', async () => {
+    // update relit le booking (findOne) pour renvoyer son statut recalculé.
+    const { clients } = mockTables({ updated: { id: 7 }, existingBooking: { id: 7, status: 'retard' } });
+
+    await expect(bookingModel.update(7, { end_date: '2026-01-01' })).resolves.toMatchObject({ id: 7, status: 'retard' });
+    expect(clients.where).not.toHaveBeenCalled();
+  });
+});
+
+describe('remove — conteneurs non traités', () => {
+  function mockRemove({ booking, pending }) {
+    const bookings = {
+      where: jest.fn().mockReturnThis(),
+      whereNull: jest.fn().mockReturnThis(),
+      first: jest.fn().mockResolvedValue(booking),
+      update: jest.fn().mockResolvedValue(1),
+    };
+    const containers = {
+      where: jest.fn().mockReturnThis(),
+      count: jest.fn().mockReturnThis(),
+      first: jest.fn().mockResolvedValue({ count: String(pending) }),
+    };
+    db.mockImplementation((table) => (table === 'containers' ? containers : bookings));
+    db.fn = { now: jest.fn(() => 'NOW()') };
+    return { bookings, containers };
+  }
+
+  it('refuses (409) while containers are still waiting to be processed', async () => {
+    const { bookings, containers } = mockRemove({ booking: { id: 7 }, pending: 2 });
+
+    await expect(bookingModel.remove(7)).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible de supprimer cette réservation : 2 conteneur(s) non traité(s).',
+    });
+    expect(containers.where).toHaveBeenCalledWith({ booking_id: 7, is_processed: false });
+    expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('soft-deletes a booking whose containers are all processed (or that has none)', async () => {
+    const { bookings } = mockRemove({ booking: { id: 7 }, pending: 0 });
+
+    await expect(bookingModel.remove(7)).resolves.toEqual({ id: 7 });
+    expect(bookings.update).toHaveBeenCalledWith({ deleted_at: 'NOW()' });
+  });
+
+  it('returns null for an unknown or already deleted booking', async () => {
+    mockRemove({ booking: undefined, pending: 0 });
+
+    await expect(bookingModel.remove(99)).resolves.toBeNull();
+  });
+});
+
+// Requête Knex simulée : chaque méthode est chaînable et la requête est
+// « thenable » (await renvoie `rows`) ; first() renvoie `first`.
+function chain({ rows = [], first } = {}) {
+  const query = {};
+  ['where', 'whereNot', 'whereNull', 'whereRaw', 'whereILike', 'orWhereILike', 'select', 'count', 'orderBy', 'limit', 'offset', 'distinct'].forEach((method) => {
+    query[method] = jest.fn(() => query);
+  });
+  query.where = jest.fn((arg, ...rest) => {
+    if (typeof arg === 'function') arg(query);
+    return query;
+  });
+  query.first = jest.fn().mockResolvedValue(first);
+  query.then = (resolve, reject) => Promise.resolve(rows).then(resolve, reject);
+  return query;
+}
+
+describe('findAll — pagination et filtres', () => {
+  beforeEach(() => {
+    db.raw = jest.fn((sql) => sql);
+  });
+
+  it('pages with the defaults (20 per page) and computes totalPages', async () => {
+    const countQuery = chain({ first: { count: '45' } });
+    const dataQuery = chain({ rows: [{ id: 1 }] });
+    db.mockReturnValueOnce(countQuery).mockReturnValueOnce(dataQuery);
+
+    const result = await bookingModel.findAll({});
+
+    expect(db).toHaveBeenCalledWith('bookings as b');
+    expect(dataQuery.whereNull).toHaveBeenCalledWith('b.deleted_at');
+    expect(dataQuery.limit).toHaveBeenCalledWith(20);
+    expect(dataQuery.offset).toHaveBeenCalledWith(0);
+    expect(result).toEqual({ data: [{ id: 1 }], pagination: { page: 1, limit: 20, total: 45, totalPages: 3 } });
+  });
+
+  it('applies every filter, the computed status included, to both queries', async () => {
+    const countQuery = chain({ first: { count: '0' } });
+    const dataQuery = chain();
+    db.mockReturnValueOnce(countQuery).mockReturnValueOnce(dataQuery);
+
+    const result = await bookingModel.findAll({ status: 'retard', shipping_company: 'MSC', client_id: 5, search: 'BK', page: 3, limit: 10 });
+
+    for (const query of [countQuery, dataQuery]) {
+      expect(query.whereRaw).toHaveBeenCalledWith(expect.stringContaining('= ?'), ['retard']);
+      expect(query.where).toHaveBeenCalledWith('b.shipping_company', 'MSC');
+      expect(query.where).toHaveBeenCalledWith('b.client_id', 5);
+      expect(query.whereILike).toHaveBeenCalledWith('b.booking_number', '%BK%');
+      expect(query.orWhereILike).toHaveBeenCalledWith('b.shipping_company', '%BK%');
+    }
+    expect(dataQuery.offset).toHaveBeenCalledWith(20);
+    expect(result.pagination).toEqual({ page: 3, limit: 10, total: 0, totalPages: 0 });
+  });
+
+  it('falls back to page 1 for an invalid page number', async () => {
+    db.mockReturnValueOnce(chain({ first: { count: '1' } })).mockReturnValueOnce(chain());
+
+    const result = await bookingModel.findAll({ page: -2, limit: 0 });
+
+    expect(result.pagination).toMatchObject({ page: 1, limit: 20 });
+  });
+});
+
+describe('findById', () => {
+  beforeEach(() => {
+    db.raw = jest.fn((sql) => sql);
+  });
+
+  it('returns the booking with its containers', async () => {
+    const containers = [{ id: 501, booking_id: 7 }];
+    db.mockReturnValueOnce(chain({ first: { id: 7, status: 'en_cours' } })).mockReturnValueOnce(chain({ rows: containers }));
+
+    await expect(bookingModel.findById(7)).resolves.toEqual({ id: 7, status: 'en_cours', containers });
+    expect(db).toHaveBeenLastCalledWith('containers');
+  });
+
+  it('returns null (without loading containers) for an unknown or deleted booking', async () => {
+    db.mockReturnValueOnce(chain({ first: undefined }));
+
+    await expect(bookingModel.findById(99)).resolves.toBeNull();
+    expect(db).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('create / update — numéro déjà utilisé', () => {
+  it('create refuses a booking number already used (409), even by a deleted booking', async () => {
+    const { bookings } = mockTables({ existingBooking: { id: 3, deleted_at: '2026-01-01' } });
+
+    await expect(bookingModel.create(NEW_BOOKING)).rejects.toMatchObject({
+      status: 409,
+      message: 'Le numéro de booking "BK0001" est déjà utilisé.',
+    });
+    expect(bookings.insert).not.toHaveBeenCalled();
+  });
+
+  it('create returns the new booking with the "en_cours" status (no container yet)', async () => {
+    mockTables({ client: { id: 999 }, inserted: { id: 1, ...NEW_BOOKING } });
+
+    await expect(bookingModel.create(NEW_BOOKING)).resolves.toMatchObject({ status: 'en_cours' });
+  });
+
+  it('update refuses a number used by another booking (409), excluding itself', async () => {
+    const { bookings } = mockTables({ existingBooking: { id: 3 } });
+
+    await expect(bookingModel.update(7, { booking_number: 'BK0001' })).rejects.toMatchObject({ status: 409 });
+    expect(bookings.whereNot).toHaveBeenCalledWith({ id: 7 });
+    expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('update returns null for an unknown or deleted booking', async () => {
+    const { bookings } = mockTables({ updated: undefined });
+
+    await expect(bookingModel.update(99, { shipping_company: 'MSC' })).resolves.toBeNull();
+    expect(bookings.whereNull).toHaveBeenCalledWith('deleted_at');
+  });
+});
+
+describe('listShippingCompanies', () => {
+  it('returns the distinct companies of active bookings, as plain strings', async () => {
+    const query = chain({ rows: [{ shipping_company: 'MAERSK' }, { shipping_company: 'MSC' }] });
+    db.mockReturnValue(query);
+
+    await expect(bookingModel.listShippingCompanies()).resolves.toEqual(['MAERSK', 'MSC']);
+    expect(query.whereNull).toHaveBeenCalledWith('deleted_at');
+    expect(query.distinct).toHaveBeenCalledWith('shipping_company');
+  });
+});
+
+describe('getStats', () => {
+  it('runs one parameterised aggregate (one row per type), never interpolating the id', async () => {
+    const rows = [{ type: '40FT', qte_bk: 2, qte_enl: 1 }];
+    db.raw = jest.fn().mockResolvedValue({ rows });
+
+    await expect(bookingModel.getStats('7; DROP TABLE bookings')).resolves.toEqual(rows);
+
+    const [sql, bindings] = db.raw.mock.calls[0];
+    expect(bindings).toEqual(['7; DROP TABLE bookings']);
+    expect(sql).not.toContain('DROP TABLE');
+    expect(sql).toContain('b.deleted_at IS NULL');
+    expect(sql).toContain("('40FT', 1), ('20FT', 2), ('10FT', 3)");
+  });
+});

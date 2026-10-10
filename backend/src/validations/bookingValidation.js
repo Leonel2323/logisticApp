@@ -20,7 +20,10 @@ const create = Joi.object({
   end_date: Joi.date().iso().min(Joi.ref('start_date')).allow(null).messages({
     'date.min': 'La date de fin doit être postérieure ou égale à la date de début.',
   }),
-  status: Joi.string().valid('en_cours', 'cloture', 'retard').default('en_cours'),
+  // Calculé par bookingModel (conteneurs + dates) : jamais saisi.
+  status: Joi.any().forbidden().messages({
+    'any.unknown': 'Le statut est calculé automatiquement à partir des conteneurs et des dates.',
+  }),
 });
 
 const update = create.fork(

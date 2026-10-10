@@ -5,7 +5,7 @@ function success(res, data = null, status = 200) {
   return res.status(status).json({ success: true, data, error: null });
 }
 
-function failure(res, error = 'Internal server error', status = 500) {
+function failure(res, error = 'Erreur interne du serveur.', status = 500) {
   return res.status(status).json({ success: false, data: null, error });
 }
 
