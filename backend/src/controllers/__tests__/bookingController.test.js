@@ -9,7 +9,7 @@ jest.mock('../../models/bookingModel', () => ({
 }));
 
 const bookingModel = require('../../models/bookingModel');
-const { stats } = require('../bookingController');
+const { stats, detail, update, remove, shippingCompanies } = require('../bookingController');
 
 function mockRes() {
   return {
@@ -80,6 +80,55 @@ describe('stats', () => {
     await stats(req, res, next);
 
     expect(next).toHaveBeenCalledWith(expect.any(Error));
+    expect(res.json).not.toHaveBeenCalled();
+  });
+});
+
+describe('detail / update / remove', () => {
+  it('detail returns the booking with its containers', async () => {
+    bookingModel.findById.mockResolvedValue({ id: 7, containers: [] });
+    const res = mockRes();
+
+    await detail({ params: { id: '7' } }, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ success: true, data: { id: 7, containers: [] }, error: null });
+  });
+
+  it('update returns the booking with its recomputed status', async () => {
+    bookingModel.update.mockResolvedValue({ id: 7, status: 'retard' });
+    const res = mockRes();
+
+    await update({ params: { id: '7' }, body: { end_date: '2026-01-01' } }, res, jest.fn());
+
+    expect(bookingModel.update).toHaveBeenCalledWith('7', { end_date: '2026-01-01' });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { id: 7, status: 'retard' } }));
+  });
+
+  it('remove returns 404 for an unknown booking', async () => {
+    bookingModel.remove.mockResolvedValue(null);
+    const res = mockRes();
+
+    await remove({ params: { id: '99' } }, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.end).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['detail', detail, 'findById'],
+    ['update', update, 'update'],
+    ['remove', remove, 'remove'],
+    ['shippingCompanies', shippingCompanies, 'listShippingCompanies'],
+  ])('%s forwards model errors to next', async (name, handler, method) => {
+    const error = new Error('connexion perdue');
+    bookingModel[method].mockRejectedValue(error);
+    const res = mockRes();
+    const next = jest.fn();
+
+    await handler({ params: { id: '7' }, body: {} }, res, next);
+
+    expect(next).toHaveBeenCalledWith(error);
     expect(res.json).not.toHaveBeenCalled();
   });
 });

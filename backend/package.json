@@ -32,7 +32,26 @@
     "pg": "^8.12.0"
   },
   "devDependencies": {
-    "jest": "^30.5.2"
+    "jest": "^30.5.2",
+    "supertest": "~7.2.2"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "scripts/**/*.js",
+      "!**/__tests__/**",
+      "!src/db/migrations/**",
+      "!src/db/seeds/**"
+    ],
+    "coverageThreshold": {
+      "./src/**/{auth,user,booking,container}{Controller,Model,Service,Middleware,Validation,Routes,StatsService}.js": {
+        "statements": 70,
+        "branches": 70,
+        "functions": 70,
+        "lines": 70
+      }
+    }
   },
   "overrides": {
     "@istanbuljs/load-nyc-config": {
