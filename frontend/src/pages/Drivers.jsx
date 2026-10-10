@@ -10,7 +10,7 @@ export default function Drivers() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-slate-800">Drivers</h1>
+      <h1 className="text-2xl font-semibold text-slate-800">Chauffeurs</h1>
       <p className="mt-2 text-slate-500">{drivers.length} chauffeur(s)</p>
     </div>
   );

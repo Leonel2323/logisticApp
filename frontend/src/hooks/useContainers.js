@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as containerService from '../services/containerService';
 import { useToast } from '../context/ToastContext';
+import { applyProcessedContainer, markContainerProcessedInList } from '../utils/bookingStats';
 
 export function useContainers(filters = {}) {
   return useQuery({
@@ -73,16 +74,37 @@ export function useMarkContainerProcessed() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
+  // Variables : { id, data } et, depuis le détail d'un booking, { bookingId, type }
+  // pour mettre ses stats à jour immédiatement (sans attendre le serveur).
   return useMutation({
     mutationFn: ({ id, data }) => containerService.markContainerProcessed(id, data),
-    onSuccess: (_result, { id }) => {
+    onMutate: async ({ id, bookingId, type }) => {
+      const statsKey = ['booking-stats', bookingId];
+      await queryClient.cancelQueries({ queryKey: ['containers'] });
+      if (bookingId) await queryClient.cancelQueries({ queryKey: statsKey });
+
+      // Instantané pour revenir en arrière si le serveur refuse.
+      const previousLists = queryClient.getQueriesData({ queryKey: ['containers'] });
+      const previousStats = bookingId ? queryClient.getQueryData(statsKey) : undefined;
+
+      queryClient.setQueriesData({ queryKey: ['containers'] }, (list) => markContainerProcessedInList(list, id));
+      if (previousStats) queryClient.setQueryData(statsKey, applyProcessedContainer(previousStats, type));
+
+      return { previousLists, previousStats, statsKey };
+    },
+    onSuccess: () => {
+      showToast('Conteneur marqué comme traité.', 'success');
+    },
+    onError: (err, _variables, context) => {
+      context?.previousLists?.forEach(([key, list]) => queryClient.setQueryData(key, list));
+      if (context?.previousStats) queryClient.setQueryData(context.statsKey, context.previousStats);
+      showToast(err.message || 'Impossible de marquer le conteneur comme traité.', 'error');
+    },
+    // Succès ou échec : on resynchronise avec le serveur, qui reste la référence.
+    onSettled: (_result, _error, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['containers'] });
       queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
       queryClient.invalidateQueries({ queryKey: ['container', id] });
-      showToast('Conteneur marqué comme traité.', 'success');
-    },
-    onError: (err) => {
-      showToast(err.message || 'Impossible de marquer le conteneur comme traité.', 'error');
     },
   });
 }

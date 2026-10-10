@@ -186,7 +186,8 @@ describe('BookingDetail — interactions', () => {
 
     expect(useMarkContainerProcessed).toHaveBeenCalled();
     expect(markProcessedMutate).toHaveBeenCalledTimes(1);
-    expect(markProcessedMutate.mock.calls[0][0]).toMatchObject({ id: 501 });
+    // bookingId (clé des stats, telle que dans l'URL) et type : mise à jour immédiate des stats.
+    expect(markProcessedMutate.mock.calls[0][0]).toEqual({ id: 501, data: {}, bookingId: '103', type: '40FT' });
   });
 
   it('ne propose pas « Marquer traité » pour un conteneur déjà traité', () => {
@@ -215,5 +216,61 @@ describe('BookingDetail — cas d\'erreur', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Réservation introuvable.');
     expect(screen.queryByRole('group', { name: 'QTE_BK' })).not.toBeInTheDocument();
+  });
+
+  it('affiche un message générique si l\'erreur n\'en fournit pas', () => {
+    useBookingStats.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: null });
+
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Impossible de charger le booking.');
+  });
+});
+
+describe('BookingDetail — états intermédiaires', () => {
+  it('affiche un état de chargement tant que les stats ne sont pas arrivées', () => {
+    useBookingStats.mockReturnValue({ data: undefined, isLoading: true, isError: false, error: null });
+
+    renderPage();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Chargement...');
+    expect(screen.getByRole('link', { name: /Retour à la liste/ })).toHaveAttribute('href', '/bookings');
+  });
+
+  it('pendant un traitement, indique la ligne concernée et bloque les autres boutons (pas de double envoi)', () => {
+    useContainers.mockReturnValue({
+      data: { containers: [...CONTAINERS, { id: 503, container_number: 'MSCU0000003', type: '20FT', state: 'PLEIN', is_processed: false }] },
+      isLoading: false,
+    });
+    useMarkContainerProcessed.mockReturnValue({ mutate: markProcessedMutate, isPending: true, variables: { id: 501 } });
+
+    renderPage();
+
+    expect(within(screen.getByRole('row', { name: /MSCU0000001/ })).getByRole('button')).toHaveTextContent('Traitement...');
+    const other = within(screen.getByRole('row', { name: /MSCU0000003/ })).getByRole('button');
+    expect(other).toHaveTextContent('Marquer traité');
+    expect(other).toBeDisabled();
+  });
+
+  it('signale quand la liste des conteneurs est tronquée (limite de l\'API)', () => {
+    useContainers.mockReturnValue({
+      data: { containers: CONTAINERS, pagination: { page: 1, limit: 100, total: 130, totalPages: 2 } },
+      isLoading: false,
+    });
+
+    renderPage();
+
+    expect(screen.getByText('Affichage des 2 premiers conteneurs sur 130.')).toBeInTheDocument();
+  });
+
+  it('gère un booking sans client ni date de fin, et sans conteneur chargé', () => {
+    const stats = statsFixture({ is_empty: true });
+    mockStats({ ...stats, booking: { ...stats.booking, client: null, end_date: null } });
+    useContainers.mockReturnValue({ data: undefined, isLoading: false });
+
+    renderPage();
+
+    expect(screen.getByText(/Sans client/)).toHaveTextContent('du 01/04/2026 au —');
+    expect(screen.getByText('Aucun conteneur pour ce booking.')).toBeInTheDocument();
   });
 });

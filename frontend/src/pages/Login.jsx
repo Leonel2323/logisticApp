@@ -51,7 +51,7 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+    <div className="flex min-h-dvh items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-sm rounded-lg bg-white p-8 shadow">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-lg bg-slate-900 text-lg font-bold text-white">
@@ -76,7 +76,7 @@ export default function Login() {
               placeholder="vous@sobro.cm"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className={`w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400 ${
+              className={`min-h-11 w-full rounded border px-3 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-400 ${
                 fieldErrors.email ? 'border-red-400' : 'border-slate-300'
               }`}
             />
@@ -95,7 +95,7 @@ export default function Login() {
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className={`w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400 ${
+              className={`min-h-11 w-full rounded border px-3 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-400 ${
                 fieldErrors.password ? 'border-red-400' : 'border-slate-300'
               }`}
             />
@@ -107,7 +107,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="min-h-11 w-full rounded bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? 'Connexion...' : 'Se connecter'}
           </button>

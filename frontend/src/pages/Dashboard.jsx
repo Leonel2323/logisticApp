@@ -13,7 +13,7 @@ export default function Dashboard() {
       </div>
       <button
         onClick={logout}
-        className="shrink-0 self-start rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+        className="min-h-11 shrink-0 self-start rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
       >
         Déconnexion
       </button>

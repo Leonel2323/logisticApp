@@ -122,8 +122,8 @@ export default function Bookings() {
         </Link>
       ),
     },
-    { key: 'shipping_company', label: 'Compagnie maritime' },
-    { key: 'client_id', label: 'Client', render: (row) => clientLabel(row.client_id) },
+    { key: 'shipping_company', label: 'Compagnie maritime', wrap: true },
+    { key: 'client_id', label: 'Client', wrap: true, render: (row) => clientLabel(row.client_id) },
     { key: 'start_date', label: 'Date début', render: (row) => formatDate(row.start_date) },
     { key: 'end_date', label: 'Date fin', render: (row) => formatDate(row.end_date) },
     { key: 'status', label: 'Statut', render: (row) => <StatusBadge status={row.status} /> },
@@ -187,13 +187,13 @@ export default function Bookings() {
           </div>
         ) : (
           <>
-            {/* Desktop/tablette : tableau */}
-            <div className="hidden sm:block">
+            {/* Grand écran (≥ 1280 px) : tableau — ses 7 colonnes ne tiennent pas en dessous */}
+            <div className="hidden xl:block">
               <Table columns={columns} data={bookings} loading={isLoading} emptyMessage="Aucun booking trouvé." />
             </div>
 
-            {/* Mobile : cartes */}
-            <div className="sm:hidden">
+            {/* Mobile, tablette et petit portable : cartes */}
+            <div className="xl:hidden">
               {isLoading ? (
                 <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-10 text-slate-500">
                   <span
@@ -207,13 +207,13 @@ export default function Bookings() {
                   Aucun booking trouvé.
                 </div>
               ) : (
-                <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {bookings.map((row) => (
                     <div key={row.id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
                       <div className="flex items-center justify-between gap-2">
                         <Link
                           to={`/bookings/${row.id}`}
-                          className="rounded font-medium text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                          className="inline-flex min-h-11 items-center rounded font-medium text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                         >
                           {row.booking_number}
                         </Link>

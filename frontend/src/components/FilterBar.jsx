@@ -69,7 +69,7 @@ function SelectFilter({ field, value, onChange }) {
         id={`filter-${field.key}`}
         value={value}
         onChange={(e) => onChange(field.key, e.target.value)}
-        className="min-h-11 rounded border border-slate-300 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        className="min-h-11 rounded border border-slate-300 px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
       >
         <option value="">{field.placeholder || 'Tous'}</option>
         {(field.options || []).map((option) => (
@@ -121,7 +121,7 @@ function TextFilter({ field, value, onChange }) {
         value={localValue}
         placeholder={field.placeholder}
         onChange={handleChange}
-        className="min-h-11 rounded border border-slate-300 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        className="min-h-11 rounded border border-slate-300 px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
       />
     </div>
   );

@@ -61,7 +61,7 @@ export default function BookingDetail() {
   const backLink = (
     <Link
       to="/bookings"
-      className="inline-block rounded text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+      className="inline-flex min-h-11 items-center rounded text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
     >
       ← Retour à la liste des bookings
     </Link>
@@ -122,7 +122,7 @@ export default function BookingDetail() {
         return (
           <button
             type="button"
-            onClick={() => markProcessed.mutate({ id: row.id, data: {} })}
+            onClick={() => markProcessed.mutate({ id: row.id, data: {}, bookingId: id, type: row.type })}
             disabled={markProcessed.isPending}
             className="min-h-11 rounded border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -171,7 +171,8 @@ export default function BookingDetail() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* Les 3 quantités restent côte à côte, même sur petit écran : information principale de la page. */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <StatCard code="QTE_BK" label="Quantité prévue" value={total.qte_bk} />
         <StatCard code="QTE_ENL" label="Quantité enlevée" value={total.qte_enl} hint={`${total.pct}% enlevés`} />
         <StatCard code="SOLDE" label="Solde restant" value={total.solde} />
@@ -179,7 +180,7 @@ export default function BookingDetail() {
 
       <section>
         <h2 className="mb-3 text-lg font-semibold text-slate-800">Détail par type</h2>
-        <Table columns={DETAIL_COLUMNS} data={details} />
+        <Table columns={DETAIL_COLUMNS} data={details} stack={false} />
       </section>
 
       <section>

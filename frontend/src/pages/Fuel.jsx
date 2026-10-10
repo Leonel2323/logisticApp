@@ -10,7 +10,7 @@ export default function Fuel() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-slate-800">Fuel</h1>
+      <h1 className="text-2xl font-semibold text-slate-800">Carburant</h1>
       <p className="mt-2 text-slate-500">{transactions.length} transaction(s)</p>
     </div>
   );
