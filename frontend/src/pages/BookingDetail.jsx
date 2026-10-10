@@ -4,6 +4,7 @@ import { useContainers, useMarkContainerProcessed } from '../hooks/useContainers
 import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import Table from '../components/Table';
+import { formatDate } from '../utils/date';
 
 // Limite max acceptée par GET /api/containers.
 const CONTAINERS_LIMIT = 100;
@@ -28,14 +29,6 @@ const DETAIL_COLUMNS = [
   { key: 'solde', label: 'SOLDE' },
   { key: 'pct', label: '%', render: (row) => `${row.pct}%` },
 ];
-
-// Les dates arrivent en "YYYY-MM-DD" : on les découpe plutôt que de passer par
-// new Date(), qui les interpréterait en UTC et pourrait afficher la veille.
-function formatDate(value) {
-  if (!value) return '—';
-  const [year, month, day] = value.split('-');
-  return `${day}/${month}/${year}`;
-}
 
 function WarningIcon() {
   return (

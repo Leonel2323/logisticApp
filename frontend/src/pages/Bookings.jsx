@@ -7,17 +7,13 @@ import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { formatDate } from '../utils/date';
 
 const STATUS_OPTIONS = [
   { value: 'en_cours', label: 'En cours' },
   { value: 'cloture', label: 'Clôturé' },
   { value: 'retard', label: 'En retard' },
 ];
-
-function formatDate(value) {
-  if (!value) return '—';
-  return new Date(value).toLocaleDateString('fr-FR');
-}
 
 export default function Bookings() {
   const navigate = useNavigate();
