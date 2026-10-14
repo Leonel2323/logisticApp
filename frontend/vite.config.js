@@ -13,10 +13,10 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{js,jsx}'],
       exclude: ['src/**/__tests__/**', 'src/test/**', 'src/main.jsx'],
-      // Modules auth, bookings et containers : 70 % minimum, fichier par fichier.
+      // Modules auth, comptes, droits, bookings et containers : 70 % minimum, fichier par fichier.
       // (BookingNew et BookingEdit sont encore des pages provisoires.)
       thresholds: {
-        'src/{context/AuthContext.jsx,services/{api,apiUtils,authService,bookingService,containerService}.js,pages/{Login,Bookings,BookingDetail,Containers,ContainerNew}.jsx,components/PrivateRoute.jsx,hooks/{useBookings,useContainers}.js,utils/bookingStats.js}': {
+        'src/{context/AuthContext.jsx,services/{api,apiUtils,authService,bookingService,containerService,userService}.js,pages/{Login,Bookings,BookingDetail,Containers,ContainerNew,Profile,ChangePassword,UsersAdmin}.jsx,components/{PrivateRoute,Layout,RoleGuard,RequirePermission,AccessDenied,PasswordInput,PasswordStrength,ChangePasswordForm,ReasonDialog,ErrorBoundary,Modal,CopyButton,RoleRadioGroup,TemporaryPasswordField,UserDialogs}.jsx,hooks/{useBookings,useContainers,useAccount,useUsers}.js,utils/{bookingStats,access,passwordStrength,passwordGenerator,date}.js,router/AppRouter.jsx}': {
           perFile: true,
           statements: 70,
           branches: 70,

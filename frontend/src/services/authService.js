@@ -4,12 +4,17 @@ export function login(email, password) {
   return api.post('/auth/login', { email, password });
 }
 
-export function register(payload) {
-  return api.post('/auth/register', payload);
-}
-
 export function me() {
   return api.get('/auth/me');
+}
+
+/** Mon profil : seul le nom se modifie (rôle, statut, délégation : admin). */
+export function updateProfile(data) {
+  return api.patch('/auth/me', data);
+}
+
+export function changePassword({ current_password, new_password }) {
+  return api.post('/auth/change-password', { current_password, new_password });
 }
 
 export function logout() {

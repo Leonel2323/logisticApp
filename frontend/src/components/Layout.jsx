@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { initials, roleLabel } from '../utils/access';
+import ErrorBoundary from './ErrorBoundary';
+import { LogOutIcon } from './icons';
 
+// Chaque lien n'apparaît qu'avec la permission de la page (mêmes gardes que les routes).
 const links = [
   { to: '/dashboard', label: 'Tableau de bord' },
-  { to: '/bookings', label: 'Bookings' },
-  { to: '/containers', label: 'Conteneurs' },
-  { to: '/clients', label: 'Clients' },
-  { to: '/vehicles', label: 'Véhicules' },
-  { to: '/drivers', label: 'Chauffeurs' },
-  { to: '/fuel', label: 'Carburant' },
-  { to: '/import', label: 'Import Excel', adminOnly: true },
+  { to: '/bookings', label: 'Bookings', permission: 'bookings:read' },
+  { to: '/containers', label: 'Conteneurs', permission: 'containers:read' },
+  { to: '/clients', label: 'Clients', permission: 'clients:read' },
+  { to: '/vehicles', label: 'Véhicules', permission: 'vehicles:read' },
+  { to: '/drivers', label: 'Chauffeurs', permission: 'drivers:read' },
+  { to: '/fuel', label: 'Carburant', permission: 'fuel:read' },
+  { to: '/import', label: 'Import Excel', permission: 'imports:create' },
+  { to: '/admin/users', label: 'Comptes', permission: 'users:read' },
 ];
 
 // Au-delà de ce seuil (Tailwind lg), la barre latérale est affichée en permanence.
@@ -61,15 +66,43 @@ function LogoutButton({ onLogout }) {
     <button
       type="button"
       onClick={onLogout}
-      className={`flex min-h-11 w-full items-center rounded px-3 text-left text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white ${FOCUS_RING}`}
+      className={`flex min-h-11 w-full cursor-pointer items-center gap-3 rounded px-3 text-left text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white ${FOCUS_RING}`}
     >
+      <LogOutIcon className="h-4 w-4" />
       Déconnexion
     </button>
   );
 }
 
+// Compte connecté : avatar, nom et rôle ; mène à « Mon profil ».
+function AccountLink({ user, onNavigate }) {
+  return (
+    <NavLink
+      to="/profil"
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        `flex min-h-11 items-center gap-3 rounded px-2 py-2 transition-colors ${FOCUS_RING} ${
+          isActive ? 'bg-slate-700' : 'hover:bg-slate-800'
+        }`
+      }
+    >
+      <span
+        aria-hidden="true"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-700 text-xs font-semibold tracking-wide text-white ring-1 ring-white/10"
+      >
+        {initials(user?.full_name)}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="sr-only">Mon profil : </span>
+        <span className="truncate text-sm font-medium text-white">{user?.full_name}</span>
+        <span className="truncate text-xs text-slate-400">{roleLabel(user?.role)}</span>
+      </span>
+    </NavLink>
+  );
+}
+
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const location = useLocation();
   const drawerId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -78,7 +111,7 @@ export default function Layout() {
   const mainRef = useRef(null);
   const firstRender = useRef(true);
 
-  const visibleLinks = links.filter((link) => !link.adminOnly || user?.role === 'admin');
+  const visibleLinks = links.filter((link) => !link.permission || can(link.permission));
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
@@ -157,7 +190,8 @@ export default function Layout() {
         <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-2 py-4">
           <NavLinks items={visibleLinks} />
         </nav>
-        <div className="border-t border-slate-700 p-2">
+        <div className="space-y-1 border-t border-slate-700 p-2">
+          <AccountLink user={user} />
           <LogoutButton onLogout={logout} />
         </div>
       </aside>
@@ -176,7 +210,19 @@ export default function Layout() {
           >
             <MenuIcon />
           </button>
-          <span className="truncate text-base font-semibold">SOBRO Logistics</span>
+          <span className="min-w-0 flex-1 truncate text-base font-semibold">SOBRO Logistics</span>
+          <NavLink
+            to="/profil"
+            aria-label="Mon profil"
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded transition-colors hover:bg-slate-800 ${FOCUS_RING}`}
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-700 text-xs font-semibold text-white ring-1 ring-white/10"
+            >
+              {initials(user?.full_name)}
+            </span>
+          </NavLink>
         </header>
 
         <main
@@ -185,7 +231,10 @@ export default function Layout() {
           tabIndex={-1}
           className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
         >
-          <Outlet />
+          {/* Une erreur de rendu reste dans la page ; changer de page la réinitialise. */}
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -220,7 +269,8 @@ export default function Layout() {
             <nav aria-label="Menu de navigation" className="flex-1 overflow-y-auto px-2 py-4">
               <NavLinks items={visibleLinks} onNavigate={() => setMenuOpen(false)} />
             </nav>
-            <div className="border-t border-slate-700 p-2">
+            <div className="space-y-1 border-t border-slate-700 p-2">
+              <AccountLink user={user} onNavigate={() => setMenuOpen(false)} />
               <LogoutButton onLogout={logout} />
             </div>
           </div>

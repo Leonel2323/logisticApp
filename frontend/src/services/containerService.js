@@ -25,6 +25,11 @@ export function markContainerProcessed(id, data = {}) {
   return unwrapResponse(api.post(`/containers/${id}/mark-processed`, data));
 }
 
+/** Annule un traitement fait par erreur (admin, supervisor) ; le motif est obligatoire. */
+export function cancelContainerProcessing(id, reason) {
+  return unwrapResponse(api.post(`/containers/${id}/cancel-processing`, { reason }));
+}
+
 export function getContainerMovements(id) {
   return unwrapResponse(api.get(`/containers/${id}/movements`));
 }

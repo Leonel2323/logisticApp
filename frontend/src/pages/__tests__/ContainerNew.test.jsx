@@ -4,20 +4,21 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ContainerNew from '../ContainerNew';
 
-const { useBookings, useBooking, useClients, useCreateContainer, createMutate } = vi.hoisted(() => ({
+const { useBookings, useBooking, useClients, useClient, useCreateContainer, createMutate } = vi.hoisted(() => ({
   useBookings: vi.fn(),
   useBooking: vi.fn(),
   useClients: vi.fn(),
+  useClient: vi.fn(),
   useCreateContainer: vi.fn(),
   createMutate: vi.fn(),
 }));
 
 vi.mock('../../hooks/useBookings', () => ({ useBookings, useBooking }));
-vi.mock('../../hooks/useClients', () => ({ useClients }));
+vi.mock('../../hooks/useClients', () => ({ useClients, useClient }));
 vi.mock('../../hooks/useContainers', () => ({ useCreateContainer }));
 
-const BOOKING_103 = { id: 103, booking_number: 'ZU1400003', shipping_company: 'YANG MING', client_id: 62 };
-const BOOKING_104 = { id: 104, booking_number: 'ZU1400004', shipping_company: 'MAERSK', client_id: 62 };
+const BOOKING_103 = { id: 103, booking_number: 'ZU1400003', shipping_company: 'YANG MING', client_id: 62, client_name: 'WOURI LOGISTICS 11' };
+const BOOKING_104 = { id: 104, booking_number: 'ZU1400004', shipping_company: 'MAERSK', client_id: 62, client_name: 'WOURI LOGISTICS 11' };
 const BOOKING_103_LABEL = 'ZU1400003 — YANG MING — WOURI LOGISTICS 11';
 
 const notFound = Object.assign(new Error('Réservation introuvable.'), { status: 404 });
@@ -51,7 +52,8 @@ beforeEach(() => {
     isLoading: false,
   });
   useBooking.mockImplementation(bookingById);
-  useClients.mockReturnValue({ data: [{ id: 62, name: 'WOURI LOGISTICS 11', code: 'CLI0062' }], isLoading: false });
+  useClients.mockReturnValue({ data: { clients: [{ id: 62, name: 'WOURI LOGISTICS 11', code: 'CLI0062' }] }, isFetching: false });
+  useClient.mockReturnValue({ data: undefined });
   useCreateContainer.mockReturnValue({ mutate: createMutate, isPending: false });
 });
 
@@ -64,7 +66,7 @@ describe('ContainerNew — paramètre ?booking_id', () => {
     expect(screen.queryByText('Booking introuvable')).not.toBeInTheDocument();
   });
 
-  it('affiche le booking présélectionné même s\'il n\'est pas dans les 100 chargés', async () => {
+  it('affiche le booking présélectionné même s\'il n\'est pas dans les résultats de recherche', async () => {
     useBookings.mockReturnValue({
       data: { bookings: [BOOKING_104], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } },
       isLoading: false,

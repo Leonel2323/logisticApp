@@ -73,6 +73,7 @@ function mockTables({ existingBooking, client, inserted, updated } = {}) {
     where: jest.fn().mockReturnThis(),
     whereNot: jest.fn().mockReturnThis(),
     whereNull: jest.fn().mockReturnThis(),
+    leftJoin: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     first: jest.fn().mockResolvedValue(existingBooking),
     insert: jest.fn().mockReturnThis(),
@@ -86,6 +87,56 @@ function mockTables({ existingBooking, client, inserted, updated } = {}) {
 }
 
 const NEW_BOOKING = { booking_number: 'BK0001', shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' };
+
+describe('create — numéro attribué automatiquement (BK0001, BK0002…)', () => {
+  // nextval sur la séquence dédiée : db.raw / trx.raw renvoie { rows: [{ value }] }.
+  function mockSequence(...values) {
+    const raw = jest.fn();
+    values.forEach((value) => raw.mockResolvedValueOnce({ rows: [{ value: String(value) }] }));
+    return raw;
+  }
+
+  it('generates the next number from the dedicated sequence when none is given', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
+    db.raw = mockSequence(7);
+
+    await bookingModel.create({ shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' });
+
+    expect(db.raw).toHaveBeenCalledWith('SELECT nextval(?::regclass) AS value', ['booking_number_seq']);
+    expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'BK0007' }));
+  });
+
+  it('skips a generated number already taken (e.g. by an imported booking)', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
+    // 1er numéro (BK0001) déjà pris, 2e (BK0002) libre.
+    bookings.first.mockResolvedValueOnce({ id: 3, booking_number: 'BK0001' }).mockResolvedValueOnce(undefined);
+    db.raw = mockSequence(1, 2);
+
+    await bookingModel.create({ shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' });
+
+    expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'BK0002' }));
+  });
+
+  it('checks the client before consuming a number (no gap for an unknown client)', async () => {
+    mockTables({ client: undefined });
+    db.raw = mockSequence(7);
+
+    await expect(bookingModel.create({ shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' })).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(db.raw).not.toHaveBeenCalled();
+  });
+
+  it('keeps a given number (Excel import), without touching the sequence', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
+    db.raw = mockSequence();
+
+    await bookingModel.create({ ...NEW_BOOKING, booking_number: 'ZU1400003' });
+
+    expect(db.raw).not.toHaveBeenCalled();
+    expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'ZU1400003' }));
+  });
+});
 
 describe('create — vérification du client (FK)', () => {
   it('rejects an unknown client with a French 404, without inserting', async () => {
@@ -118,6 +169,39 @@ describe('update — vérification du client (FK)', () => {
 
     await expect(bookingModel.update(7, { end_date: '2026-01-01' })).resolves.toMatchObject({ id: 7, status: 'retard' });
     expect(clients.where).not.toHaveBeenCalled();
+  });
+});
+
+describe('update — cohérence des dates avec le booking enregistré', () => {
+  it('rejects an end date before the stored start date, without updating', async () => {
+    const { bookings } = mockTables({ existingBooking: { id: 7, start_date: '2026-05-01', end_date: null } });
+
+    await expect(bookingModel.update(7, { end_date: new Date('2026-04-01') })).rejects.toMatchObject({
+      status: 400,
+      message: 'La date de fin doit être postérieure ou égale à la date de début.',
+    });
+    expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a start date after the stored end date', async () => {
+    mockTables({ existingBooking: { id: 7, start_date: '2026-05-01', end_date: '2026-05-31' } });
+
+    await expect(bookingModel.update(7, { start_date: '2026-06-15' })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('accepts removing the end date', async () => {
+    const { bookings } = mockTables({ updated: { id: 7 }, existingBooking: { id: 7, start_date: '2026-05-01', end_date: '2026-05-31' } });
+
+    await bookingModel.update(7, { end_date: null });
+
+    expect(bookings.update).toHaveBeenCalledWith({ end_date: null });
+  });
+
+  it('returns null for an unknown booking when changing its dates', async () => {
+    const { bookings } = mockTables({ existingBooking: undefined });
+
+    await expect(bookingModel.update(999, { end_date: '2026-05-31' })).resolves.toBeNull();
+    expect(bookings.update).not.toHaveBeenCalled();
   });
 });
 
@@ -168,7 +252,7 @@ describe('remove — conteneurs non traités', () => {
 // « thenable » (await renvoie `rows`) ; first() renvoie `first`.
 function chain({ rows = [], first } = {}) {
   const query = {};
-  ['where', 'whereNot', 'whereNull', 'whereRaw', 'whereILike', 'orWhereILike', 'select', 'count', 'orderBy', 'limit', 'offset', 'distinct'].forEach((method) => {
+  ['where', 'whereNot', 'whereNull', 'whereRaw', 'whereILike', 'orWhereILike', 'leftJoin', 'select', 'count', 'orderBy', 'limit', 'offset', 'distinct'].forEach((method) => {
     query[method] = jest.fn(() => query);
   });
   query.where = jest.fn((arg, ...rest) => {
@@ -185,7 +269,7 @@ describe('findAll — pagination et filtres', () => {
     db.raw = jest.fn((sql) => sql);
   });
 
-  it('pages with the defaults (20 per page) and computes totalPages', async () => {
+  it('pages with the defaults (10 per page) and computes totalPages', async () => {
     const countQuery = chain({ first: { count: '45' } });
     const dataQuery = chain({ rows: [{ id: 1 }] });
     db.mockReturnValueOnce(countQuery).mockReturnValueOnce(dataQuery);
@@ -194,9 +278,9 @@ describe('findAll — pagination et filtres', () => {
 
     expect(db).toHaveBeenCalledWith('bookings as b');
     expect(dataQuery.whereNull).toHaveBeenCalledWith('b.deleted_at');
-    expect(dataQuery.limit).toHaveBeenCalledWith(20);
+    expect(dataQuery.limit).toHaveBeenCalledWith(10);
     expect(dataQuery.offset).toHaveBeenCalledWith(0);
-    expect(result).toEqual({ data: [{ id: 1 }], pagination: { page: 1, limit: 20, total: 45, totalPages: 3 } });
+    expect(result).toEqual({ data: [{ id: 1 }], pagination: { page: 1, limit: 10, total: 45, totalPages: 5 } });
   });
 
   it('applies every filter, the computed status included, to both queries', async () => {
@@ -212,6 +296,8 @@ describe('findAll — pagination et filtres', () => {
       expect(query.where).toHaveBeenCalledWith('b.client_id', 5);
       expect(query.whereILike).toHaveBeenCalledWith('b.booking_number', '%BK%');
       expect(query.orWhereILike).toHaveBeenCalledWith('b.shipping_company', '%BK%');
+      expect(query.orWhereILike).toHaveBeenCalledWith('c.name', '%BK%');
+      expect(query.leftJoin).toHaveBeenCalledWith('clients as c', 'c.id', 'b.client_id');
     }
     expect(dataQuery.offset).toHaveBeenCalledWith(20);
     expect(result.pagination).toEqual({ page: 3, limit: 10, total: 0, totalPages: 0 });
@@ -222,7 +308,38 @@ describe('findAll — pagination et filtres', () => {
 
     const result = await bookingModel.findAll({ page: -2, limit: 0 });
 
-    expect(result.pagination).toMatchObject({ page: 1, limit: 20 });
+    expect(result.pagination).toMatchObject({ page: 1, limit: 10 });
+  });
+
+  it('returns the client name and code with each booking', async () => {
+    const dataQuery = chain();
+    db.mockReturnValueOnce(chain({ first: { count: '0' } })).mockReturnValueOnce(dataQuery);
+
+    await bookingModel.findAll({});
+
+    expect(dataQuery.select).toHaveBeenCalledWith('b.*', expect.anything(), 'c.name as client_name', 'c.code as client_code');
+  });
+
+  it('breaks created_at ties by id, so that paging never repeats or skips a booking', async () => {
+    const dataQuery = chain();
+    db.mockReturnValueOnce(chain({ first: { count: '0' } })).mockReturnValueOnce(dataQuery);
+
+    await bookingModel.findAll({});
+
+    expect(dataQuery.orderBy.mock.calls).toEqual([
+      ['b.created_at', 'desc'],
+      ['b.id', 'desc'],
+    ]);
+  });
+
+  it('escapes the LIKE wildcards of the search', async () => {
+    const dataQuery = chain();
+    db.mockReturnValueOnce(chain({ first: { count: '0' } })).mockReturnValueOnce(dataQuery);
+
+    // Saisie : 50%_a\b
+    await bookingModel.findAll({ search: '50%_a\\b' });
+
+    expect(dataQuery.whereILike).toHaveBeenCalledWith('b.booking_number', '%50\\%\\_a\\\\b%');
   });
 });
 
@@ -237,6 +354,16 @@ describe('findById', () => {
 
     await expect(bookingModel.findById(7)).resolves.toEqual({ id: 7, status: 'en_cours', containers });
     expect(db).toHaveBeenLastCalledWith('containers');
+  });
+
+  it('returns the client name and code with the booking', async () => {
+    const bookingQuery = chain({ first: { id: 7 } });
+    db.mockReturnValueOnce(bookingQuery).mockReturnValueOnce(chain({ rows: [] }));
+
+    await bookingModel.findById(7);
+
+    expect(bookingQuery.leftJoin).toHaveBeenCalledWith('clients as c', 'c.id', 'b.client_id');
+    expect(bookingQuery.select).toHaveBeenCalledWith('b.*', expect.anything(), 'c.name as client_name', 'c.code as client_code');
   });
 
   it('returns null (without loading containers) for an unknown or deleted booking', async () => {

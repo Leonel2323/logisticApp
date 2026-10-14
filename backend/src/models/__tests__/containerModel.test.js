@@ -8,22 +8,25 @@ const db = require('../../config/db');
 const containerModel = require('../containerModel');
 const { markProcessed: markProcessedSchema } = require('../../validations/containerValidation');
 
-// Simule db(table).where().first() puis la transaction update + insert.
-function mockMarkAsProcessed(container) {
-  db.mockReturnValue({
-    where: jest.fn().mockReturnThis(),
-    first: jest.fn().mockResolvedValue(container),
-  });
-
-  const update = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([{ ...container, is_processed: true }]) });
+// Simule, dans la transaction : lecture du conteneur, mise à jour conditionnelle
+// (seulement s'il n'est pas encore traité), puis insertion du mouvement IN.
+function mockMarkAsProcessed(container, { updatedRows } = {}) {
+  const rows = updatedRows ?? (container ? [{ ...container, is_processed: true }] : []);
+  const update = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue(rows) });
   const insert = jest.fn().mockResolvedValue([1]);
-  const trx = jest.fn((table) =>
-    table === 'container_movements' ? { insert } : { where: jest.fn().mockReturnValue({ update }) }
-  );
+  const conditionalWhere = jest.fn().mockReturnValue({ update });
+  const trx = jest.fn((table) => {
+    if (table === 'container_movements') return { insert };
+    return {
+      where: jest.fn((criteria) =>
+        'is_processed' in criteria ? conditionalWhere(criteria) : { first: jest.fn().mockResolvedValue(container) }
+      ),
+    };
+  });
   trx.fn = { now: jest.fn(() => 'NOW()') };
   db.transaction.mockImplementation((callback) => callback(trx));
 
-  return { update, insert };
+  return { update, insert, trx, conditionalWhere };
 }
 
 afterEach(() => {
@@ -43,7 +46,16 @@ describe('markAsProcessed', () => {
       movement_datetime: 'NOW()',
       vehicle_id: 7,
       driver_id: null,
+      user_id: null,
     });
+  });
+
+  it('records who processed the container on the movement', async () => {
+    const { insert } = mockMarkAsProcessed({ id: 5, is_processed: false });
+
+    await containerModel.markAsProcessed(5, { user_id: 7 });
+
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 7 }));
   });
 
   it('uses processed_at when provided (historical import)', async () => {
@@ -57,11 +69,40 @@ describe('markAsProcessed', () => {
     );
   });
 
-  it('returns null when the container does not exist', async () => {
-    mockMarkAsProcessed(undefined);
+  it('returns null when the container does not exist, without writing', async () => {
+    const { update, insert } = mockMarkAsProcessed(undefined);
 
     await expect(containerModel.markAsProcessed(99)).resolves.toBeNull();
+    expect(update).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('only updates a container still unprocessed (guard against two simultaneous requests)', async () => {
+    const { conditionalWhere } = mockMarkAsProcessed({ id: 5, is_processed: false });
+
+    await containerModel.markAsProcessed(5);
+
+    expect(conditionalWhere).toHaveBeenCalledWith({ id: 5, is_processed: false });
+  });
+
+  it('refuses (409) without creating a movement when another request processed it first', async () => {
+    // Lu non traité, mais la mise à jour conditionnelle ne trouve plus de ligne.
+    const { insert } = mockMarkAsProcessed({ id: 5, is_processed: false }, { updatedRows: [] });
+
+    await expect(containerModel.markAsProcessed(5)).rejects.toMatchObject({
+      status: 409,
+      message: 'Ce conteneur est déjà marqué comme traité.',
+    });
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('runs inside the caller transaction when one is given (audit), without opening another', async () => {
+    const { trx, insert } = mockMarkAsProcessed({ id: 5, is_processed: false });
+
+    await containerModel.markAsProcessed(5, {}, trx);
+
     expect(db.transaction).not.toHaveBeenCalled();
+    expect(insert).toHaveBeenCalled();
   });
 
   it('refuses a container already processed', async () => {
@@ -285,5 +326,101 @@ describe('getMovements', () => {
 
     mockTables({ containers: [chain({ first: { id: 1 } })], container_movements: [chain({ rows: [{ id: 3 }] })] });
     await expect(containerModel.getMovements(1)).resolves.toEqual([{ id: 3 }]);
+  });
+});
+
+describe('lockById', () => {
+  it('reads the container with a row lock (FOR UPDATE) inside the transaction', async () => {
+    const query = chain({ first: { id: 5 } });
+    query.forUpdate = jest.fn(() => query);
+    const trx = jest.fn(() => query);
+
+    await expect(containerModel.lockById(5, trx)).resolves.toEqual({ id: 5 });
+    expect(trx).toHaveBeenCalledWith('containers');
+    expect(query.where).toHaveBeenCalledWith({ id: 5 });
+    expect(query.forUpdate).toHaveBeenCalled();
+  });
+});
+
+describe('cancelProcessing', () => {
+  // Transaction simulée : conteneur (lecture), mise à jour conditionnelle, mouvement IN actif.
+  function mockCancel({ container, updatedRows, movementRows = [{ id: 31 }] }) {
+    const rows = updatedRows ?? (container ? [{ ...container, is_processed: false, departure_datetime: null }] : []);
+    const containerUpdate = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue(rows) });
+    const conditionalWhere = jest.fn().mockReturnValue({ update: containerUpdate });
+    const movementQuery = {
+      where: jest.fn().mockReturnThis(),
+      whereNull: jest.fn().mockReturnThis(),
+      update: jest.fn().mockReturnThis(),
+      returning: jest.fn().mockResolvedValue(movementRows),
+    };
+    const bookingQuery = { where: jest.fn().mockReturnThis(), first: jest.fn().mockResolvedValue(container?.booking ?? { id: 10, deleted_at: null }) };
+    const trx = jest.fn((table) => {
+      if (table === 'container_movements') return movementQuery;
+      if (table === 'bookings') return bookingQuery;
+      return {
+        where: jest.fn((criteria) =>
+          'is_processed' in criteria ? conditionalWhere(criteria) : { first: jest.fn().mockResolvedValue(container) }
+        ),
+      };
+    });
+    trx.fn = { now: jest.fn(() => 'NOW()') };
+    db.transaction.mockImplementation((callback) => callback(trx));
+    return { trx, containerUpdate, conditionalWhere, movementQuery };
+  }
+
+  const PROCESSED = { id: 5, booking_id: 10, is_processed: true };
+
+  it('sets the container back to unprocessed and marks its active IN movement as cancelled (never deleted)', async () => {
+    const { containerUpdate, conditionalWhere, movementQuery } = mockCancel({ container: PROCESSED });
+
+    const result = await containerModel.cancelProcessing(5, { reason: 'Mauvais conteneur scanné', userId: 2 });
+
+    expect(conditionalWhere).toHaveBeenCalledWith({ id: 5, is_processed: true });
+    expect(containerUpdate).toHaveBeenCalledWith({ is_processed: false, departure_datetime: null });
+    expect(movementQuery.where).toHaveBeenCalledWith({ container_id: 5, movement_type: 'IN' });
+    expect(movementQuery.whereNull).toHaveBeenCalledWith('cancelled_at');
+    expect(movementQuery.update).toHaveBeenCalledWith({ cancelled_at: 'NOW()', cancelled_by: 2, cancel_reason: 'Mauvais conteneur scanné' });
+    expect(result).toMatchObject({ id: 5, is_processed: false, cancelled_movement_id: 31 });
+  });
+
+  it('returns null for an unknown container', async () => {
+    mockCancel({ container: undefined });
+
+    await expect(containerModel.cancelProcessing(99, { reason: 'x', userId: 2 })).resolves.toBeNull();
+  });
+
+  it('refuses (409) a container that is not processed', async () => {
+    mockCancel({ container: { ...PROCESSED, is_processed: false } });
+
+    await expect(containerModel.cancelProcessing(5, { reason: 'x', userId: 2 })).rejects.toMatchObject({
+      status: 409,
+      message: "Ce conteneur n'est pas marqué comme traité.",
+    });
+  });
+
+  it('refuses (409) when another request cancelled it first', async () => {
+    const { movementQuery } = mockCancel({ container: PROCESSED, updatedRows: [] });
+
+    await expect(containerModel.cancelProcessing(5, { reason: 'x', userId: 2 })).rejects.toMatchObject({ status: 409 });
+    expect(movementQuery.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses (409) on a deleted booking: it would hold an unprocessed container again', async () => {
+    const { containerUpdate } = mockCancel({ container: { ...PROCESSED, booking: { id: 10, deleted_at: '2026-10-01' } } });
+
+    await expect(containerModel.cancelProcessing(5, { reason: 'x', userId: 2 })).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible : le booking de ce conteneur a été supprimé.',
+    });
+    expect(containerUpdate).not.toHaveBeenCalled();
+  });
+
+  it('runs inside the caller transaction when one is given (audit)', async () => {
+    const { trx } = mockCancel({ container: PROCESSED });
+
+    await containerModel.cancelProcessing(5, { reason: 'x', userId: 2 }, trx);
+
+    expect(db.transaction).not.toHaveBeenCalled();
   });
 });

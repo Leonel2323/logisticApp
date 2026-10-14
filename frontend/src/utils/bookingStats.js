@@ -45,3 +45,41 @@ export function markContainerProcessedInList(list, containerId) {
     ),
   };
 }
+
+function withOneLessProcessed(row) {
+  const qteEnl = row.qte_enl - 1;
+  return { ...row, qte_enl: qteEnl, solde: row.qte_bk - qteEnl, pct: pct(qteEnl, row.qte_bk) };
+}
+
+/**
+ * Stats après l'annulation du traitement d'un conteneur du type donné : il repasse de
+ * QTE_ENL à SOLDE. Le booking redevient « en cours », ou « en retard » si sa date de fin
+ * est dépassée. Renvoie l'objet d'origine si aucun conteneur de ce type n'est traité.
+ * @param {string} today - date du jour à Douala (AAAA-MM-JJ), comme le serveur
+ */
+export function revertProcessedContainer(stats, type, today) {
+  const target = stats?.details.find((row) => row.type === type);
+  if (!target || target.qte_enl <= 0) return stats;
+
+  const total = withOneLessProcessed(stats.total);
+  const late = Boolean(stats.booking.end_date) && stats.booking.end_date < today;
+
+  return {
+    ...stats,
+    booking: { ...stats.booking, status: late ? 'retard' : 'en_cours' },
+    details: stats.details.map((row) => (row.type === type ? withOneLessProcessed(row) : row)),
+    total,
+    alerts: { ...stats.alerts, is_late: late, is_almost_done: total.pct >= 80 },
+  };
+}
+
+/** Liste de conteneurs (cache React Query) avec ce conteneur repassé « à traiter ». */
+export function markContainerUnprocessedInList(list, containerId) {
+  if (!list?.containers) return list;
+  return {
+    ...list,
+    containers: list.containers.map((container) =>
+      container.id === containerId ? { ...container, is_processed: false } : container
+    ),
+  };
+}

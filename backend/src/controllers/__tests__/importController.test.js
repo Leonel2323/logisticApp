@@ -1,3 +1,4 @@
+jest.mock('../../services/auditService', () => ({ logSafely: jest.fn(async () => {}) }));
 jest.mock('../../services/excelImportService', () => ({
   readWorkbook: jest.fn(),
   importRows: jest.fn(),
@@ -39,7 +40,7 @@ describe('excel', () => {
     await excel(req, res, jest.fn());
 
     expect(readWorkbook).toHaveBeenCalledWith(req.file.buffer);
-    expect(importRows).toHaveBeenCalledWith(WORKBOOK.rows, { dryRun: true });
+    expect(importRows).toHaveBeenCalledWith(WORKBOOK.rows, { dryRun: true, userId: 1 });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       success: true,
@@ -57,7 +58,7 @@ describe('excel', () => {
 
     await excel(mockReq('commit'), mockRes(), jest.fn());
 
-    expect(importRows).toHaveBeenCalledWith(WORKBOOK.rows, { dryRun: false });
+    expect(importRows).toHaveBeenCalledWith(WORKBOOK.rows, { dryRun: false, userId: 1 });
   });
 
   it('refuses a second commit while one is running (409)', async () => {

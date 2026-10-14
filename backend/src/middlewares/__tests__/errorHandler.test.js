@@ -35,6 +35,34 @@ describe('notFoundHandler', () => {
   });
 });
 
+describe('journalisation serveur', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it('does not log deliberate business refusals (4xx): they are expected, not errors', () => {
+    handle(Object.assign(new Error('Ce conteneur est déjà marqué comme traité.'), { status: 409 }));
+
+    expect(console.error).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('logs unexpected errors (5xx) in full, stack included', () => {
+    const err = new Error('connect ECONNREFUSED');
+
+    handle(err);
+
+    expect(console.error).toHaveBeenCalledWith(err);
+  });
+
+  it('warns in one line, without the SQL, when a database constraint stops a request (a check was missed)', () => {
+    handle(pgError('23505', 'Key (booking_number)=(BK9900001) already exists.'));
+
+    expect(console.error).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith('[contrainte PostgreSQL 23505] POST /api/bookings');
+  });
+});
+
 describe('errorHandler', () => {
   it('keeps the message of deliberate 4xx errors', () => {
     const err = Object.assign(new Error('Le booking #12 n\'existe pas.'), { status: 404 });
@@ -57,19 +85,12 @@ describe('errorHandler', () => {
     ['23502', 400, 'Une valeur obligatoire est manquante.'],
     ['22P02', 400, 'Format de donnée invalide.'],
     ['22001', 400, 'Une valeur dépasse la longueur autorisée.'],
+    ['22003', 400, 'Une valeur numérique dépasse les limites autorisées.'],
   ])('translates PostgreSQL error %s without leaking SQL', (code, expectedStatus, expectedMessage) => {
     const { status, body } = handle(pgError(code, 'Key (client_id)=(999) is not present in table "clients".'));
 
     expect(status).toBe(expectedStatus);
     expect(body.error).toBe(expectedMessage);
     expect(JSON.stringify(body)).not.toMatch(/insert into|clients|Key \(/);
-  });
-
-  it('logs the full error server-side', () => {
-    const err = pgError('23503', 'detail');
-
-    handle(err);
-
-    expect(console.error).toHaveBeenCalledWith(err);
   });
 });

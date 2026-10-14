@@ -7,6 +7,7 @@ import BookingSelect from '../components/BookingSelect';
 import ClientSelect from '../components/ClientSelect';
 import { useCreateContainer } from '../hooks/useContainers';
 import { useBooking } from '../hooks/useBookings';
+import { useReturnTo } from '../hooks/useReturnTo';
 
 const TYPE_OPTIONS = [
   { value: '40FT', label: '40FT' },
@@ -21,6 +22,8 @@ const STATE_OPTIONS = [
 
 export default function ContainerNew() {
   const navigate = useNavigate();
+  // Annuler → page déclencheur (ex. fiche booking) ; création réussie → liste des conteneurs.
+  const { returnTo } = useReturnTo('/containers');
   const [submitError, setSubmitError] = useState(null);
   const createContainer = useCreateContainer();
 
@@ -83,7 +86,8 @@ export default function ContainerNew() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-800">Nouveau conteneur</h1>
         <Link
-          to="/containers"
+          to={returnTo.to}
+          state={returnTo.state}
           className="flex min-h-11 items-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
         >
           Annuler
@@ -178,7 +182,8 @@ export default function ContainerNew() {
 
         <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-end">
           <Link
-            to="/containers"
+            to={returnTo.to}
+          state={returnTo.state}
             className="flex min-h-11 items-center justify-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 sm:order-1"
           >
             Annuler

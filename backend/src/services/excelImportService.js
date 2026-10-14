@@ -17,10 +17,11 @@ const bookingValidation = require('../validations/bookingValidation');
 const vehicleValidation = require('../validations/vehicleValidation');
 const containerValidation = require('../validations/containerValidation');
 const { joiPrefs, formatJoiError } = require('../validations/joiMessages');
+const { parseClientCodeNumber, formatClientCode } = require('../utils/clientCode');
+const { toE164, extractPhones, PHONE_EXAMPLES } = require('../utils/phone');
 
 // Africa/Douala : UTC+1 toute l'année (pas d'heure d'été).
 const DOUALA_OFFSET = '+01:00';
-const PHONE_MAX_LENGTH = 20;
 // Un client a au maximum 2 numéros (clients.phone et clients.phone_2).
 const MAX_CLIENT_PHONES = 2;
 const HEADER_SEARCH_ROWS = 20;
@@ -89,9 +90,12 @@ function nameKey(name) {
   return text ? stripAccents(text).toUpperCase() : null;
 }
 
-/** Clé de comparaison des téléphones : chiffres seuls ("699 00 01 15" = "699000115"). */
+/**
+ * Clé de comparaison des téléphones : format E.164 ("699 00 01 15" =
+ * "+237699000115"), ou chiffres seuls pour un numéro ancien illisible.
+ */
 function phoneKey(phone) {
-  return phone.replace(/\D/g, '') || phone.toUpperCase();
+  return toE164(phone) ?? (phone.replace(/\D/g, '') || phone.toUpperCase());
 }
 
 function headerKey(value) {
@@ -324,7 +328,8 @@ function parseRow(raw) {
   const isIn = parseIn(raw.in);
   if (isIn === null) throw new RowError(`Valeur IN invalide : "${cleanText(raw.in)}" (attendu 1 ou 0).`);
 
-  const phone = cleanText(raw.phone);
+  // Une cellule peut contenir plusieurs numéros ("699001122 / 677001122").
+  const { phones, invalid: invalidPhones } = extractPhones(cleanText(raw.phone));
 
   return {
     date,
@@ -336,7 +341,8 @@ function parseRow(raw) {
     bookingNumber,
     shippingCompany,
     clientName,
-    phone: phone ? phone.slice(0, PHONE_MAX_LENGTH) : null,
+    phones,
+    invalidPhones,
     tractorPlate: normalizePlate(raw.tractor),
     trailerPlate: normalizePlate(raw.trailer),
     isIn,
@@ -352,8 +358,11 @@ function parseRow(raw) {
  * simulées et mémorisées pour les lignes suivantes. Leurs id dépassent la plage
  * des colonnes integer PostgreSQL : valides pour Joi, jamais égaux à un vrai id.
  */
-function createWriter(dryRun, existingContainers) {
-  let simulatedId = 2 ** 31;
+// userId : auteur des conteneurs et des mouvements IN (null pour le script en ligne de commande).
+function createWriter(dryRun, existingContainers, userId = null) {
+  // Aperçu : ids fictifs en haut de la plage des integer PostgreSQL (≤ 2 147 483 647,
+  // la borne validée par l'API), jamais atteinte par les vrais ids.
+  let simulatedId = 2 ** 31 - 2 ** 20;
   // Conteneurs connus : préchargés, puis tenus à jour au fil des lignes.
   const containers = new Map(existingContainers);
   const simulate = (data) => ({ id: (simulatedId += 1), ...data });
@@ -367,7 +376,9 @@ function createWriter(dryRun, existingContainers) {
       return containers.get(number) ?? null;
     },
     async createContainer(data) {
-      const container = dryRun ? simulate({ is_processed: false, ...data }) : await containerModel.create(data);
+      const container = dryRun
+        ? simulate({ is_processed: false, ...data })
+        : await containerModel.create({ ...data, created_by: userId });
       containers.set(data.container_number, container);
       return container;
     },
@@ -375,7 +386,7 @@ function createWriter(dryRun, existingContainers) {
       // En aperçu, on mémorise une copie « traitée » sans écrire.
       const processed = dryRun
         ? { ...container, is_processed: true }
-        : await containerModel.markAsProcessed(container.id, options);
+        : await containerModel.markAsProcessed(container.id, { ...options, user_id: userId });
       containers.set(container.container_number, processed);
       return processed;
     },
@@ -395,16 +406,25 @@ async function loadExisting(findMany, keys, keyField) {
 }
 
 /**
- * Numéros distincts de chaque client sur l'ensemble des lignes valides, dans
- * l'ordre du fichier (clé client → téléphones).
+ * Numéros distincts (E.164) de chaque client sur l'ensemble des lignes valides,
+ * dans l'ordre du fichier (clé client → téléphones). Un numéro illisible est
+ * ignoré avec un avertissement : la ligne reste importée.
  */
-function collectClientPhones(parsed) {
+function collectClientPhones(parsed, warnings) {
   const phonesByClient = new Map();
-  parsed.forEach(({ data }) => {
-    if (!data?.phone) return;
+  parsed.forEach(({ raw, data }) => {
+    if (!data) return;
+    data.invalidPhones.forEach((value) => {
+      warnings.push(
+        `Ligne ${raw.excelRow} : numéro de téléphone illisible ignoré ("${value}"). Formats acceptés : ${PHONE_EXAMPLES}.`
+      );
+    });
+    if (data.phones.length === 0) return;
     const key = nameKey(data.clientName);
     const phones = phonesByClient.get(key) ?? [];
-    if (!phones.some((phone) => phoneKey(phone) === phoneKey(data.phone))) phones.push(data.phone);
+    data.phones.forEach((phone) => {
+      if (!phones.includes(phone)) phones.push(phone);
+    });
     phonesByClient.set(key, phones);
   });
   return phonesByClient;
@@ -445,8 +465,7 @@ function createResolvers(report, writer, existing, phonesByClient) {
       .forEach((client) => {
         const key = nameKey(client.name);
         if (key) clientsByKey.set(key, [...(clientsByKey.get(key) ?? []), client]);
-        const match = /^CLI(\d+)$/.exec(client.code ?? '');
-        if (match) lastClientCode = Math.max(lastClientCode, Number(match[1]));
+        lastClientCode = Math.max(lastClientCode, parseClientCodeNumber(client.code) ?? 0);
       });
 
     // Noms identiques à la casse/aux accents/aux espaces près : on prend le plus ancien.
@@ -499,7 +518,7 @@ function createResolvers(report, writer, existing, phonesByClient) {
     }
 
     const [phone = null, phone2 = null, ...ignored] = phonesByClient.get(key) ?? [];
-    const payload = { code: `CLI${pad(lastClientCode + 1, 4)}`, name, phone, phone_2: phone2, type: 'client' };
+    const payload = { code: formatClientCode(lastClientCode + 1), name, phone, phone_2: phone2, type: 'client' };
     assertValid(clientValidation.create, payload);
     const created = await writer.createClient(payload);
     lastClientCode += 1;
@@ -525,7 +544,8 @@ function createResolvers(report, writer, existing, phonesByClient) {
     if (existing) return existing;
 
     const payload = { booking_number: number, shipping_company: shippingCompany, client_id: clientId, start_date: startDate };
-    assertValid(bookingValidation.create, payload);
+    // Schéma d'import : le booking garde le numéro du fichier.
+    assertValid(bookingValidation.importCreate, payload);
     const created = await writer.createBooking(payload);
     bookingsByNumber.set(number, created);
     report.created.bookings += 1;
@@ -562,7 +582,7 @@ function createResolvers(report, writer, existing, phonesByClient) {
  * @param {boolean} [options.dryRun] - Aperçu : mêmes contrôles et mêmes
  *   compteurs (« serait créé »), mais aucune écriture en base.
  */
-async function importRows(rows, { log = () => {}, onProgress = () => {}, dryRun = false } = {}) {
+async function importRows(rows, { log = () => {}, onProgress = () => {}, dryRun = false, userId = null } = {}) {
   const report = {
     dryRun,
     total: rows.length,
@@ -593,8 +613,8 @@ async function importRows(rows, { log = () => {}, onProgress = () => {}, dryRun 
   });
 
   const existing = await preloadExisting(parsed.filter(({ data }) => data).map(({ data }) => data));
-  const writer = createWriter(dryRun, existing.containers);
-  const resolve = createResolvers(report, writer, existing, collectClientPhones(parsed));
+  const writer = createWriter(dryRun, existing.containers, userId);
+  const resolve = createResolvers(report, writer, existing, collectClientPhones(parsed, report.warnings));
   await resolve.init();
 
   for (let index = 0; index < parsed.length; index += 1) {

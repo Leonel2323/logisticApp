@@ -1,0 +1,342 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import UsersAdmin from '../UsersAdmin';
+
+const mocks = vi.hoisted(() => ({
+  useAuth: vi.fn(),
+  useUsers: vi.fn(),
+  useCreateUser: vi.fn(),
+  useUpdateUser: vi.fn(),
+  useResetUserPassword: vi.fn(),
+  createUser: vi.fn(),
+  updateUser: vi.fn(),
+  resetPassword: vi.fn(),
+  refetch: vi.fn(),
+  showToast: vi.fn(),
+}));
+
+vi.mock('../../context/AuthContext', () => ({ useAuth: mocks.useAuth }));
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
+vi.mock('../../hooks/useUsers', () => ({
+  useUsers: mocks.useUsers,
+  useCreateUser: mocks.useCreateUser,
+  useUpdateUser: mocks.useUpdateUser,
+  useResetUserPassword: mocks.useResetUserPassword,
+}));
+
+const account = (id, full_name, role, extra = {}) => ({
+  id,
+  full_name,
+  email: `compte${id}@example.com`,
+  role,
+  is_active: true,
+  can_import: false,
+  must_change_password: false,
+  ...extra,
+});
+const USERS = [
+  account(1, 'Awa Ndjock', 'admin'),
+  account(2, 'Paul Mbarga', 'supervisor', { can_import: true }),
+  account(3, 'Jean Eto', 'operator', { must_change_password: true }),
+  account(4, 'Marie Fotso', 'viewer', { is_active: false }),
+];
+
+function asUser(permissions = ['users:read', 'users:create', 'users:update'], id = 1) {
+  mocks.useAuth.mockReturnValue({ user: { id }, can: (permission) => permissions.includes(permission) });
+}
+
+function mockList({ users = USERS, total = users.length, ...state } = {}) {
+  mocks.useUsers.mockReturnValue({
+    data: { users, pagination: { page: 1, limit: 20, total, totalPages: Math.ceil(total / 20) } },
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: mocks.refetch,
+    ...state,
+  });
+}
+
+function LocationDisplay() {
+  const location = useLocation();
+  return <p data-testid="location">{location.pathname + location.search}</p>;
+}
+
+function renderPage(path = '/admin/users') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route
+          path="/admin/users"
+          element={
+            <>
+              <UsersAdmin />
+              <LocationDisplay />
+            </>
+          }
+        />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+const row = (name) => screen.getAllByRole('row').find((r) => r.textContent.includes(name));
+const location = () => screen.getByTestId('location').textContent;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  asUser();
+  mockList();
+  mocks.useCreateUser.mockReturnValue({ mutateAsync: mocks.createUser, isPending: false });
+  mocks.useUpdateUser.mockReturnValue({ mutateAsync: mocks.updateUser, mutate: mocks.updateUser, isPending: false });
+  mocks.useResetUserPassword.mockReturnValue({ mutateAsync: mocks.resetPassword, isPending: false });
+});
+
+describe('UsersAdmin — liste', () => {
+  it('lists the accounts with role, delegation, status and temporary password, in words', () => {
+    renderPage();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Comptes utilisateurs' })).toBeInTheDocument();
+    expect(screen.getByText('4 comptes')).toBeInTheDocument();
+    expect(row('Paul Mbarga')).toHaveTextContent('Superviseur');
+    expect(row('Paul Mbarga')).toHaveTextContent('Import délégué');
+    expect(row('Jean Eto')).toHaveTextContent('Mot de passe temporaire');
+    expect(row('Marie Fotso')).toHaveTextContent('Désactivé');
+    expect(row('Awa Ndjock')).toHaveTextContent('Actif');
+  });
+
+  it('marks the logged-in account and offers neither deactivation nor role change on it', () => {
+    renderPage();
+
+    expect(row('Awa Ndjock')).toHaveTextContent('(vous)');
+    expect(within(row('Awa Ndjock')).queryByRole('button', { name: /Désactiver/ })).not.toBeInTheDocument();
+    expect(within(row('Paul Mbarga')).getByRole('button', { name: 'Désactiver le compte de Paul Mbarga' })).toBeInTheDocument();
+  });
+
+  it('filters by role and status through the URL (shareable view), back to page 1', async () => {
+    const user = userEvent.setup();
+    renderPage('/admin/users?page=3');
+
+    await user.selectOptions(screen.getByLabelText('Rôle'), 'viewer');
+    expect(location()).toBe('/admin/users?page=1&role=viewer');
+
+    await user.selectOptions(screen.getByLabelText('Statut'), 'false');
+    expect(location()).toBe('/admin/users?page=1&role=viewer&is_active=false');
+    expect(mocks.useUsers).toHaveBeenLastCalledWith({ role: 'viewer', is_active: 'false', page: 1, limit: 20 });
+  });
+
+  it('shows an empty state and the API error with a retry button', async () => {
+    const user = userEvent.setup();
+    mockList({ users: [] });
+    const { unmount } = renderPage();
+    expect(screen.getByText('Aucun compte ne correspond à ces filtres.')).toBeInTheDocument();
+    unmount();
+
+    mockList({ isError: true, error: new Error('Erreur interne du serveur.') });
+    renderPage();
+    expect(screen.getByText('Erreur interne du serveur.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(mocks.refetch).toHaveBeenCalled();
+  });
+});
+
+describe('UsersAdmin — superviseur (lecture seule)', () => {
+  it('sees the list without any action', () => {
+    asUser(['users:read'], 2);
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Nouveau compte' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Modifier|Désactiver|Réinitialiser/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('UsersAdmin — création', () => {
+  async function openCreate(user) {
+    await user.click(screen.getByRole('button', { name: 'Nouveau compte' }));
+    return screen.getByRole('dialog', { name: 'Nouveau compte' });
+  }
+
+  it('explains each role and only offers the import delegation to a supervisor', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const dialog = await openCreate(user);
+
+    const roles = within(dialog).getByRole('radiogroup', { name: 'Rôle' });
+    expect(within(roles).getAllByRole('radio')).toHaveLength(4);
+    expect(within(roles).getByRole('radio', { name: /Lecteur/ })).toHaveAccessibleDescription(/ne modifie rien/);
+    expect(within(dialog).queryByLabelText(/Autoriser l’import Excel/)).not.toBeInTheDocument();
+
+    await user.click(within(roles).getByRole('radio', { name: /Superviseur/ }));
+    expect(within(dialog).getByLabelText(/Autoriser l’import Excel/)).toBeInTheDocument();
+  });
+
+  it('checks the fields before sending', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const dialog = await openCreate(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Créer le compte' }));
+
+    expect(within(dialog).getByText('Le nom complet est requis.')).toBeInTheDocument();
+    expect(within(dialog).getByText("L'adresse e-mail est requise.")).toBeInTheDocument();
+    expect(within(dialog).getByText('Choisissez un rôle.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Le mot de passe temporaire doit contenir au moins 12 caractères.')).toBeInTheDocument();
+    expect(mocks.createUser).not.toHaveBeenCalled();
+  });
+
+  it('generates a strong temporary password on demand', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const dialog = await openCreate(user);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Générer' }));
+
+    expect(within(dialog).getByLabelText('Mot de passe temporaire').value).toHaveLength(16);
+    expect(within(dialog).getByText('Robustesse : Excellent')).toBeInTheDocument();
+  });
+
+  it('creates the account, then shows the password to hand over, with a copy button', async () => {
+    const user = userEvent.setup();
+    mocks.createUser.mockResolvedValue(account(9, 'Nadia Kotto', 'supervisor', { can_import: true, must_change_password: true }));
+    renderPage();
+    const dialog = await openCreate(user);
+
+    await user.type(within(dialog).getByLabelText('Nom complet'), '  Nadia Kotto ');
+    await user.type(within(dialog).getByLabelText('Adresse e-mail'), 'Nadia.Kotto@Example.com');
+    await user.click(within(dialog).getByRole('radio', { name: /Superviseur/ }));
+    await user.click(within(dialog).getByLabelText(/Autoriser l’import Excel/));
+    await user.type(within(dialog).getByLabelText('Mot de passe temporaire'), 'Temporaire-2026!');
+    await user.click(within(dialog).getByRole('button', { name: 'Créer le compte' }));
+
+    expect(mocks.createUser).toHaveBeenCalledWith({
+      full_name: 'Nadia Kotto',
+      email: 'nadia.kotto@example.com',
+      role: 'supervisor',
+      can_import: true,
+      temporary_password: 'Temporaire-2026!',
+    });
+    const done = await screen.findByRole('dialog', { name: 'Compte créé' });
+    expect(done).toHaveTextContent('Nadia Kotto');
+    // Champ en lecture seule : sélectionnable en un clic pour une copie manuelle.
+    expect(within(done).getByLabelText('Mot de passe temporaire')).toHaveValue('Temporaire-2026!');
+    expect(within(done).getByLabelText('Mot de passe temporaire')).toHaveAttribute('readonly');
+    expect(within(done).getByRole('button', { name: 'Copier le mot de passe' })).toBeInTheDocument();
+
+    await user.click(within(done).getByRole('button', { name: 'Terminer' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('puts « email already used » under the email field', async () => {
+    const user = userEvent.setup();
+    mocks.createUser.mockRejectedValue(Object.assign(new Error('Cet email est déjà utilisé.'), { status: 409 }));
+    renderPage();
+    const dialog = await openCreate(user);
+
+    await user.type(within(dialog).getByLabelText('Nom complet'), 'Nadia Kotto');
+    await user.type(within(dialog).getByLabelText('Adresse e-mail'), 'compte2@example.com');
+    await user.click(within(dialog).getByRole('radio', { name: /Lecteur/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Générer' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Créer le compte' }));
+
+    expect(await within(dialog).findByText('Cet email est déjà utilisé.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Adresse e-mail')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('UsersAdmin — modification', () => {
+  it('changes a role and drops the delegation when the account stops being supervisor', async () => {
+    const user = userEvent.setup();
+    mocks.updateUser.mockResolvedValue({});
+    renderPage();
+
+    await user.click(within(row('Paul Mbarga')).getByRole('button', { name: 'Modifier le compte de Paul Mbarga' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modifier le compte' });
+    expect(within(dialog).getByLabelText(/Autoriser l’import Excel/)).toBeChecked();
+
+    await user.click(within(dialog).getByRole('radio', { name: /Opérateur/ }));
+    expect(within(dialog).queryByLabelText(/Autoriser l’import Excel/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    expect(mocks.updateUser).toHaveBeenCalledWith({ id: 2, data: { role: 'operator', can_import: false }, successMessage: 'Compte de Paul Mbarga mis à jour.' });
+  });
+
+  it('on one\'s own account, the role cannot be changed (explained)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(within(row('Awa Ndjock')).getByRole('button', { name: 'Modifier le compte de Awa Ndjock' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modifier le compte' });
+
+    within(dialog).getAllByRole('radio').forEach((radio) => expect(radio).toBeDisabled());
+    expect(within(dialog).getByText('Vous ne pouvez pas modifier votre propre rôle.')).toBeInTheDocument();
+  });
+
+  it('sends nothing when nothing changed', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(within(row('Jean Eto')).getByRole('button', { name: 'Modifier le compte de Jean Eto' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modifier le compte' });
+
+    expect(within(dialog).getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+  });
+});
+
+describe('UsersAdmin — mot de passe et statut', () => {
+  it('resets a password with a generated one, shown once to hand over', async () => {
+    const user = userEvent.setup();
+    mocks.resetPassword.mockResolvedValue(account(3, 'Jean Eto', 'operator', { must_change_password: true }));
+    renderPage();
+
+    await user.click(within(row('Jean Eto')).getByRole('button', { name: 'Réinitialiser le mot de passe de Jean Eto' }));
+    const dialog = screen.getByRole('dialog', { name: 'Réinitialiser le mot de passe' });
+    const generated = within(dialog).getByLabelText('Mot de passe temporaire').value;
+    expect(generated).toHaveLength(16);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Réinitialiser' }));
+
+    expect(mocks.resetPassword).toHaveBeenCalledWith({ id: 3, temporaryPassword: generated });
+    const done = await screen.findByRole('dialog', { name: 'Mot de passe réinitialisé' });
+    expect(within(done).getByLabelText('Mot de passe temporaire')).toHaveValue(generated);
+  });
+
+  it('deactivates after confirmation, and shows the « last admin » refusal in the dialog', async () => {
+    const user = userEvent.setup();
+    mocks.updateUser.mockRejectedValueOnce(new Error("Impossible : c'est le dernier administrateur actif."));
+    renderPage();
+
+    await user.click(within(row('Paul Mbarga')).getByRole('button', { name: 'Désactiver le compte de Paul Mbarga' }));
+    const dialog = screen.getByRole('dialog', { name: 'Désactiver le compte ?' });
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('Paul Mbarga'));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Désactiver' }));
+    expect(mocks.updateUser).toHaveBeenCalledWith({ id: 2, data: { is_active: false }, successMessage: 'Compte de Paul Mbarga désactivé.' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('dernier administrateur actif');
+
+    mocks.updateUser.mockResolvedValueOnce({});
+    await user.click(within(dialog).getByRole('button', { name: 'Désactiver' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reactivates a deactivated account in one click', async () => {
+    const user = userEvent.setup();
+    mocks.updateUser.mockResolvedValue({});
+    renderPage();
+
+    await user.click(within(row('Marie Fotso')).getByRole('button', { name: 'Réactiver le compte de Marie Fotso' }));
+
+    expect(mocks.updateUser).toHaveBeenCalledWith({ id: 4, data: { is_active: true }, successMessage: 'Compte de Marie Fotso réactivé.' });
+  });
+
+  it('reports a failed reactivation in a toast', async () => {
+    const user = userEvent.setup();
+    mocks.updateUser.mockRejectedValue(new Error('Erreur interne du serveur.'));
+    renderPage();
+
+    await user.click(within(row('Marie Fotso')).getByRole('button', { name: 'Réactiver le compte de Marie Fotso' }));
+
+    expect(mocks.showToast).toHaveBeenCalledWith('Erreur interne du serveur.', 'error');
+  });
+});

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PrivateRoute from '../PrivateRoute';
 
@@ -7,13 +7,19 @@ const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
 
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 
+function LoginProbe() {
+  const location = useLocation();
+  return <h1>Page de connexion (retour : {location.state?.from ?? 'aucun'})</h1>;
+}
+
 function renderAt(path) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/login" element={<h1>Page de connexion</h1>} />
+        <Route path="/login" element={<LoginProbe />} />
         <Route element={<PrivateRoute />}>
           <Route path="/bookings" element={<h1>Page bookings</h1>} />
+          <Route path="/changer-mot-de-passe" element={<h1>Changer le mot de passe</h1>} />
         </Route>
       </Routes>
     </MemoryRouter>
@@ -25,28 +31,54 @@ beforeEach(() => {
 });
 
 describe('PrivateRoute', () => {
-  it('redirects a visitor without session to the login page', () => {
-    useAuth.mockReturnValue({ isAuthenticated: false, loading: false });
+  it('redirects a visitor without session to the login page, remembering where they were going', () => {
+    useAuth.mockReturnValue({ isAuthenticated: false, loading: false, mustChangePassword: false });
 
-    renderAt('/bookings');
+    renderAt('/bookings?status=retard');
 
-    expect(screen.getByRole('heading', { name: 'Page de connexion' })).toBeInTheDocument();
+    expect(screen.getByRole('heading')).toHaveTextContent('Page de connexion (retour : /bookings?status=retard)');
     expect(screen.queryByRole('heading', { name: 'Page bookings' })).not.toBeInTheDocument();
   });
 
   it('waits for the session check before deciding (no flash of the login page)', () => {
-    useAuth.mockReturnValue({ isAuthenticated: false, loading: true });
+    useAuth.mockReturnValue({ isAuthenticated: false, loading: true, mustChangePassword: false });
 
     renderAt('/bookings');
 
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Chargement');
   });
 
   it('renders the protected page for an authenticated user', () => {
-    useAuth.mockReturnValue({ isAuthenticated: true, loading: false });
+    useAuth.mockReturnValue({ isAuthenticated: true, loading: false, mustChangePassword: false });
 
     renderAt('/bookings');
 
     expect(screen.getByRole('heading', { name: 'Page bookings' })).toBeInTheDocument();
+  });
+
+  it('forces the change of a temporary password before any other page', () => {
+    useAuth.mockReturnValue({ isAuthenticated: true, loading: false, mustChangePassword: true });
+
+    renderAt('/bookings');
+
+    expect(screen.getByRole('heading', { name: 'Changer le mot de passe' })).toBeInTheDocument();
+  });
+
+  it('sends back to the dashboard once the password no longer needs changing', () => {
+    useAuth.mockReturnValue({ isAuthenticated: true, loading: false, mustChangePassword: false });
+
+    render(
+      <MemoryRouter initialEntries={['/changer-mot-de-passe']}>
+        <Routes>
+          <Route element={<PrivateRoute />}>
+            <Route path="/changer-mot-de-passe" element={<h1>Changer le mot de passe</h1>} />
+            <Route path="/dashboard" element={<h1>Tableau de bord</h1>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
   });
 });

@@ -9,6 +9,8 @@ const PG_ERRORS = {
   23502: { status: 400, message: 'Une valeur obligatoire est manquante.' },
   '22P02': { status: 400, message: 'Format de donnée invalide.' },
   22001: { status: 400, message: 'Une valeur dépasse la longueur autorisée.' },
+  // Entier hors des limites d'une colonne integer (ex. un id saisi à 10 chiffres).
+  22003: { status: 400, message: 'Une valeur numérique dépasse les limites autorisées.' },
 };
 
 const INTERNAL_ERROR = 'Erreur interne du serveur.';
@@ -19,15 +21,20 @@ function notFoundHandler(req, res) {
 
 // eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
-  // Détail complet côté serveur uniquement.
-  console.error(err);
-
   const pgError = PG_ERRORS[err.code];
-  if (pgError) return failure(res, pgError.message, pgError.status);
+  if (pgError) {
+    // Une contrainte en base a arrêté la requête : un contrôle préalable a été contourné
+    // (concurrence) ou manque. Une ligne, sans le SQL ni les valeurs.
+    console.warn(`[contrainte PostgreSQL ${err.code}] ${req.method} ${req.originalUrl}`);
+    return failure(res, pgError.message, pgError.status);
+  }
 
   // Seules les erreurs métier volontaires (4xx) gardent leur message ; une 5xx
   // ne renvoie jamais son message, même en développement.
   const status = err.status || 500;
+  // Un refus métier (4xx) est attendu : pas de bruit dans les logs. Une 5xx est
+  // journalisée en entier (pile comprise), côté serveur uniquement.
+  if (status >= 500) console.error(err);
   const message = status < 500 && err.message ? err.message : INTERNAL_ERROR;
   return failure(res, message, status);
 }

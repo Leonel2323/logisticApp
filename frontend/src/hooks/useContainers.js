@@ -1,12 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as containerService from '../services/containerService';
 import { useToast } from '../context/ToastContext';
-import { applyProcessedContainer, markContainerProcessedInList } from '../utils/bookingStats';
+import {
+  applyProcessedContainer,
+  markContainerProcessedInList,
+  markContainerUnprocessedInList,
+  revertProcessedContainer,
+} from '../utils/bookingStats';
+import { todayInDouala } from '../utils/date';
+import { bookingStatsKey } from './useBookings';
 
 export function useContainers(filters = {}) {
   return useQuery({
     queryKey: ['containers', filters],
     queryFn: () => containerService.getContainers(filters),
+    // Changement de page ou de filtre : la liste affichée reste en place.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -79,7 +88,7 @@ export function useMarkContainerProcessed() {
   return useMutation({
     mutationFn: ({ id, data }) => containerService.markContainerProcessed(id, data),
     onMutate: async ({ id, bookingId, type }) => {
-      const statsKey = ['booking-stats', bookingId];
+      const statsKey = bookingStatsKey(bookingId);
       await queryClient.cancelQueries({ queryKey: ['containers'] });
       if (bookingId) await queryClient.cancelQueries({ queryKey: statsKey });
 
@@ -114,5 +123,33 @@ export function useContainerMovements(id) {
     queryKey: ['container', id, 'movements'],
     queryFn: () => containerService.getContainerMovements(id),
     enabled: Boolean(id),
+  });
+}
+
+/**
+ * Annule le traitement d'un conteneur (admin, supervisor), avec un motif obligatoire.
+ * Pas d'affichage anticipé : le serveur peut refuser (booking supprimé…), la boîte de
+ * dialogue affiche alors la raison. À la réponse, les stats et la liste sont mises à jour
+ * tout de suite, puis resynchronisées avec le serveur.
+ * Variables : { id, reason } et, depuis le détail d'un booking, { bookingId, type }.
+ */
+export function useCancelContainerProcessing() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, reason }) => containerService.cancelContainerProcessing(id, reason),
+    onSuccess: (_result, { id, bookingId, type }) => {
+      queryClient.setQueriesData({ queryKey: ['containers'] }, (list) => markContainerUnprocessedInList(list, id));
+      if (bookingId) {
+        const statsKey = bookingStatsKey(bookingId);
+        const stats = queryClient.getQueryData(statsKey);
+        if (stats) queryClient.setQueryData(statsKey, revertProcessedContainer(stats, type, todayInDouala()));
+      }
+      showToast('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
+      queryClient.invalidateQueries({ queryKey: ['containers'] });
+      queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['container', id] });
+    },
   });
 }

@@ -3,6 +3,8 @@ jest.mock('../../models/userModel', () => ({
   findById: jest.fn(),
   create: jest.fn(),
 }));
+jest.mock('../../services/auditService', () => ({ logSafely: jest.fn() }));
+jest.mock('../../services/userService', () => ({ changePassword: jest.fn() }));
 jest.mock('../../services/authService', () => ({
   hashPassword: jest.fn(),
   comparePassword: jest.fn(),
@@ -11,8 +13,9 @@ jest.mock('../../services/authService', () => ({
 }));
 
 const userModel = require('../../models/userModel');
-const { hashPassword, comparePassword, generateToken } = require('../../services/authService');
-const { register, login, me, logout } = require('../authController');
+const { comparePassword, generateToken } = require('../../services/authService');
+const userService = require('../../services/userService');
+const { login, me, changePassword, logout } = require('../authController');
 
 function mockRes() {
   return {
@@ -26,64 +29,8 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-describe('register', () => {
-  it('creates a user and returns it without password_hash', async () => {
-    userModel.findByEmail.mockResolvedValue(null);
-    hashPassword.mockResolvedValue('hashed');
-    userModel.create.mockResolvedValue({
-      id: 1,
-      full_name: 'Test',
-      email: 'a@b.com',
-      role: 'operator',
-      password_hash: 'hashed',
-    });
-
-    const req = { body: { full_name: 'Test', email: 'a@b.com', password: 'password123' } };
-    const res = mockRes();
-    const next = jest.fn();
-
-    await register(req, res, next);
-
-    expect(userModel.create).toHaveBeenCalledWith({
-      full_name: 'Test',
-      email: 'a@b.com',
-      password_hash: 'hashed',
-      role: 'operator',
-    });
-    expect(res.status).toHaveBeenCalledWith(201);
-    const payload = res.json.mock.calls[0][0];
-    expect(payload.data).not.toHaveProperty('password_hash');
-  });
-
-  it('rejects when the email is already in use', async () => {
-    userModel.findByEmail.mockResolvedValue({ id: 1 });
-
-    const req = { body: { full_name: 'Test', email: 'a@b.com', password: 'password123' } };
-    const res = mockRes();
-    const next = jest.fn();
-
-    await register(req, res, next);
-
-    expect(res.status).toHaveBeenCalledWith(409);
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Cet email est déjà utilisé.' }));
-    expect(userModel.create).not.toHaveBeenCalled();
-  });
-
-  it('forwards unexpected errors to next', async () => {
-    userModel.findByEmail.mockRejectedValue(new Error('db down'));
-
-    const req = { body: { full_name: 'Test', email: 'a@b.com', password: 'password123' } };
-    const res = mockRes();
-    const next = jest.fn();
-
-    await register(req, res, next);
-
-    expect(next).toHaveBeenCalledWith(expect.any(Error));
-  });
-});
-
 describe('login', () => {
-  const user = { id: 1, email: 'a@b.com', role: 'operator', password_hash: 'hashed' };
+  const user = { id: 1, email: 'a@b.com', role: 'operator', is_active: true, can_import: false, password_hash: 'hashed' };
 
   it('returns a token and the user without password_hash on valid credentials', async () => {
     userModel.findByEmail.mockResolvedValue(user);
@@ -100,6 +47,35 @@ describe('login', () => {
     expect(payload.data.token).toBe('jwt.token.value');
     expect(payload.data.user).not.toHaveProperty('password_hash');
     expect(payload.data.user.id).toBe(1);
+    // Permissions effectives : l'interface s'adapte dès la connexion.
+    expect(payload.data.user.permissions).toEqual(expect.arrayContaining(['bookings:read', 'fuel:create']));
+    expect(payload.data.user.permissions).not.toContain('cash:read');
+  });
+
+  it('refuses a deactivated account (403) once the password is checked, without a token', async () => {
+    userModel.findByEmail.mockResolvedValue({ ...user, is_active: false });
+    comparePassword.mockResolvedValue(true);
+
+    const req = { body: { email: 'a@b.com', password: 'password123' } };
+    const res = mockRes();
+
+    await login(req, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Ce compte est désactivé. Contactez un administrateur.' }));
+    expect(generateToken).not.toHaveBeenCalled();
+  });
+
+  it('answers a deactivated account with a wrong password like any wrong password (401)', async () => {
+    userModel.findByEmail.mockResolvedValue({ ...user, is_active: false });
+    comparePassword.mockResolvedValue(false);
+
+    const req = { body: { email: 'a@b.com', password: 'wrong' } };
+    const res = mockRes();
+
+    await login(req, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(401);
   });
 
   it('rejects with a generic message when the user does not exist', async () => {
@@ -131,31 +107,40 @@ describe('login', () => {
 });
 
 describe('me', () => {
-  it('returns the authenticated user', async () => {
-    userModel.findById.mockResolvedValue({ id: 1, email: 'a@b.com', role: 'operator' });
-
-    const req = { user: { id: 1 } };
+  it('returns the user loaded by authenticate, with its effective permissions, without a database call', async () => {
+    const req = { user: { id: 3, email: 's@b.com', role: 'supervisor', is_active: true, can_import: true } };
     const res = mockRes();
-    const next = jest.fn();
 
-    await me(req, res, next);
+    await me(req, res, jest.fn());
 
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { id: 1, email: 'a@b.com', role: 'operator' } }),
-    );
+    const { data } = res.json.mock.calls[0][0];
+    expect(data).toMatchObject({ id: 3, email: 's@b.com', role: 'supervisor', can_import: true });
+    expect(data.permissions).toContain('imports:create');
+    expect(data.permissions).not.toContain('bookings:delete');
+    expect(userModel.findById).not.toHaveBeenCalled();
+  });
+});
+
+describe('changePassword', () => {
+  it('changes the password of the logged-in user only', async () => {
+    userService.changePassword.mockResolvedValue({ id: 4 });
+    const req = { user: { id: 4 }, body: { current_password: 'Ancien-mot-2026', new_password: 'Nouveau-mot-2026' } };
+    const res = mockRes();
+
+    await changePassword(req, res, jest.fn());
+
+    expect(userService.changePassword).toHaveBeenCalledWith({ id: 4 }, 'Ancien-mot-2026', 'Nouveau-mot-2026');
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { message: 'Mot de passe modifié.' } }));
   });
 
-  it('returns 404 when the user no longer exists', async () => {
-    userModel.findById.mockResolvedValue(null);
-
-    const req = { user: { id: 999 } };
-    const res = mockRes();
+  it('forwards a refusal to the error handler', async () => {
+    const error = Object.assign(new Error('Le mot de passe actuel est incorrect.'), { status: 400 });
+    userService.changePassword.mockRejectedValue(error);
     const next = jest.fn();
 
-    await me(req, res, next);
+    await changePassword({ user: { id: 4 }, body: {} }, mockRes(), next);
 
-    expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Utilisateur introuvable.' }));
+    expect(next).toHaveBeenCalledWith(error);
   });
 });
 

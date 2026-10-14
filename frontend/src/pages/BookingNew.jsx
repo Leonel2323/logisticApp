@@ -1,16 +1,35 @@
-import { Link } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import BookingForm, { EMPTY_BOOKING } from '../components/BookingForm';
+import { useCreateBooking } from '../hooks/useBookings';
+import { useToast } from '../context/ToastContext';
+import { readId } from '../utils/listParams';
+import { listOriginOf, useReturnTo } from '../hooks/useReturnTo';
+
+const BREADCRUMB = [{ label: 'Bookings', to: '/bookings' }, { label: 'Nouveau booking' }];
 
 export default function BookingNew() {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+  const createBooking = useCreateBooking();
+  // Annuler → page déclencheur (ex. fiche client) ; création réussie → fiche du booking.
+  const { returnTo, goBack } = useReturnTo('/bookings');
+  // ?client_id=<id> (depuis la fiche d'un client) : client présélectionné.
+  const [searchParams] = useSearchParams();
+  const clientId = readId(searchParams.get('client_id'));
+
   return (
-    <div>
-      <h1 className="text-2xl font-semibold text-slate-800">Nouveau booking</h1>
-      <p className="mt-2 text-slate-500">Cette page sera bientôt disponible.</p>
-      <Link
-        to="/bookings"
-        className="mt-4 inline-flex min-h-11 items-center rounded text-sm font-medium text-slate-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-      >
-        ← Retour à la liste des bookings
-      </Link>
-    </div>
+    <BookingForm
+      mode="create"
+      title="Nouveau booking"
+      description="Le statut (en cours, en retard, clôturé) est calculé automatiquement à partir des conteneurs et des dates."
+      breadcrumb={BREADCRUMB}
+      defaultValues={{ ...EMPTY_BOOKING, client_id: clientId ? Number(clientId) : '' }}
+      save={(payload) => createBooking.mutateAsync(payload)}
+      onSaved={(booking) => {
+        showToast(`Booking « ${booking.booking_number} » créé.`);
+        navigate(`/bookings/${booking.id}`, { state: { from: listOriginOf(returnTo, '/bookings') } });
+      }}
+      onLeave={goBack}
+    />
   );
 }

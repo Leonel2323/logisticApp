@@ -1,32 +1,67 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Bookings from '../Bookings';
+import LocationProbe from '../../test/LocationProbe';
 
-// Seuls les hooks de données sont simulés : Table, FilterBar, Pagination,
-// StatusBadge et ConfirmDialog sont rendus pour de vrai.
-const { useBookings, useDeleteBooking, useShippingCompanies, useClients, deleteMutate, refetch } = vi.hoisted(() => ({
-  useBookings: vi.fn(),
-  useDeleteBooking: vi.fn(),
-  useShippingCompanies: vi.fn(),
-  useClients: vi.fn(),
-  deleteMutate: vi.fn(),
-  refetch: vi.fn(),
-}));
+// Hooks de données, auth et toast simulés ; Table, FilterBar, Combobox,
+// Pagination, StatusBadge et ConfirmDialog sont rendus pour de vrai.
+const { useBookings, useDeleteBooking, useShippingCompanies, useClientSearch, clientSearch, deleteMutate, refetch, useAuth, showToast } =
+  vi.hoisted(() => ({
+    useAuth: vi.fn(),
+    useBookings: vi.fn(),
+    useDeleteBooking: vi.fn(),
+    useShippingCompanies: vi.fn(),
+    useClientSearch: vi.fn(),
+    clientSearch: vi.fn(),
+    deleteMutate: vi.fn(),
+    refetch: vi.fn(),
+    showToast: vi.fn(),
+  }));
 
 vi.mock('../../hooks/useBookings', () => ({ useBookings, useDeleteBooking, useShippingCompanies }));
-vi.mock('../../hooks/useClients', () => ({ useClients }));
+vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
+vi.mock('../../context/AuthContext', () => ({ useAuth }));
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+
+const ADMIN = ['bookings:read', 'bookings:create', 'bookings:update', 'bookings:delete'];
+const SUPERVISOR = ['bookings:read', 'bookings:create', 'bookings:update'];
+const VIEWER = ['bookings:read'];
+function asUser(permissions = ADMIN) {
+  useAuth.mockReturnValue({ can: (permission) => permissions.includes(permission) });
+}
 
 const BOOKINGS = [
-  { id: 7, booking_number: 'BK9900001', shipping_company: 'MAERSK', client_id: 5, start_date: '2026-04-01', end_date: '2026-04-15', status: 'retard' },
-  { id: 8, booking_number: 'BK9900002', shipping_company: 'MSC', client_id: 6, start_date: '2026-05-01', end_date: null, status: 'en_cours' },
+  {
+    id: 7,
+    booking_number: 'BK9900001',
+    shipping_company: 'MAERSK',
+    client_id: 5,
+    client_name: 'CLIENT ALPHA',
+    client_code: 'CLI0005',
+    start_date: '2026-04-01',
+    end_date: '2026-04-15',
+    status: 'retard',
+  },
+  {
+    id: 8,
+    booking_number: 'BK9900002',
+    shipping_company: 'MSC',
+    client_id: 6,
+    client_name: 'CLIENT BETA',
+    client_code: 'CLI0006',
+    start_date: '2026-05-01',
+    end_date: null,
+    status: 'en_cours',
+  },
 ];
 
-function mockList({ bookings = BOOKINGS, total = bookings.length, ...state } = {}) {
+function mockList({ bookings = BOOKINGS, total = bookings.length, page = 1, limit = 10, ...state } = {}) {
   useBookings.mockReturnValue({
-    data: { bookings, pagination: { page: 1, limit: 20, total } },
+    data: { bookings, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } },
     isLoading: false,
+    isFetching: false,
     isError: false,
     error: null,
     refetch,
@@ -58,32 +93,54 @@ function renderPage(path = '/bookings') {
   );
 }
 
-// La page rend le tableau (≥ 1280 px) et les cartes (< 1280 px) ; jsdom
-// n'applique pas le CSS, on cible donc le tableau.
 const table = () => screen.getByRole('table');
 const location = () => screen.getByTestId('location').textContent;
+const lastFilters = () => useBookings.mock.calls.at(-1)[0];
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockList();
   useDeleteBooking.mockReturnValue({ mutate: deleteMutate, isPending: false });
-  useShippingCompanies.mockReturnValue({ data: ['MAERSK', 'MSC'] });
-  useClients.mockReturnValue({ data: [{ id: 5, name: 'CLIENT ALPHA' }] });
+  useShippingCompanies.mockReturnValue({ data: ['CMA CGM', 'MAERSK', 'MSC'] });
+  useClientSearch.mockImplementation((selectedId) => ({
+    options: [
+      { value: '5', label: 'CLIENT ALPHA', hint: 'CLI0005' },
+      { value: '6', label: 'CLIENT BETA', hint: 'CLI0006' },
+    ],
+    loading: false,
+    onSearch: clientSearch,
+    selectedLabel: selectedId === '5' ? 'CLIENT ALPHA' : null,
+  }));
+  asUser();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('Bookings — liste', () => {
-  it('shows each booking with its client name, dates and computed status', () => {
+  it('shows the header with the total count', () => {
+    mockList({ total: 114 });
+    renderPage();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Bookings' })).toBeInTheDocument();
+    expect(screen.getByText('114 bookings')).toBeInTheDocument();
+  });
+
+  it('shows number (link), company, client (link with code), period and computed status', () => {
     renderPage();
 
     const rows = within(table()).getAllByRole('row');
     expect(rows).toHaveLength(3);
     expect(within(rows[1]).getByRole('link', { name: 'BK9900001' })).toHaveAttribute('href', '/bookings/7');
-    expect(rows[1]).toHaveTextContent('CLIENT ALPHA');
+    expect(rows[1]).toHaveTextContent('MAERSK');
+    expect(within(rows[1]).getByRole('link', { name: 'CLIENT ALPHA' })).toHaveAttribute('href', '/clients/5');
+    expect(rows[1]).toHaveTextContent('CLI0005');
     expect(rows[1]).toHaveTextContent('01/04/2026');
+    expect(rows[1]).toHaveTextContent('15/04/2026');
     expect(rows[1]).toHaveTextContent('En retard');
-    // Client absent de la liste chargée : identifiant affiché ; pas de date de fin : tiret.
-    expect(rows[2]).toHaveTextContent('#6');
-    expect(rows[2]).toHaveTextContent('—');
+    // Pas de date de fin : « Sans fin » plutôt qu'un vide.
+    expect(rows[2]).toHaveTextContent('Sans date de fin');
   });
 
   it('shows the same bookings as cards on smaller screens', () => {
@@ -92,122 +149,265 @@ describe('Bookings — liste', () => {
     expect(screen.getAllByRole('link', { name: 'BK9900001' })).toHaveLength(2);
   });
 
-  it('shows an empty state', () => {
-    mockList({ bookings: [] });
+  it('shows a busy skeleton while loading', () => {
+    mockList({ bookings: [], data: undefined, isLoading: true });
     renderPage();
 
-    expect(screen.getAllByText('Aucun booking trouvé.')).toHaveLength(2);
+    expect(screen.getByRole('status', { name: 'Chargement des bookings' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('keeps the current page visible, dimmed, while the next one loads', () => {
+    mockList({ isFetching: true });
+    renderPage();
+
+    expect(screen.getByTestId('bookings-results')).toHaveAttribute('aria-busy', 'true');
+    expect(within(table()).getAllByRole('row')).toHaveLength(3);
   });
 
   it('shows the API error with a retry button', async () => {
-    const user = userEvent.setup();
     mockList({ isError: true, error: new Error('Erreur interne du serveur.') });
     renderPage();
 
-    expect(screen.getByText('Erreur interne du serveur.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Erreur interne du serveur.');
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(refetch).toHaveBeenCalled();
-  });
-
-  it('opens the creation page', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole('button', { name: 'Nouveau booking' }));
-
-    expect(location()).toBe('/bookings/new');
   });
 });
 
-describe('Bookings — filtres et pagination (dans l\'URL)', () => {
-  it('reads the filters from the URL', () => {
-    renderPage('/bookings?status=retard&page=2&limit=50');
+describe('Bookings — état vide', () => {
+  it('invites to create the first booking when there is no filter', async () => {
+    mockList({ bookings: [] });
+    renderPage();
 
-    expect(useBookings).toHaveBeenCalledWith({ status: 'retard', page: 2, limit: 50 });
-    expect(screen.getByLabelText('Statut')).toHaveValue('retard');
+    expect(screen.getByText('Aucun booking trouvé')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Créer un booking' }));
+    expect(location()).toBe('/bookings/new');
   });
 
-  it('a filter change goes back to page 1', async () => {
-    const user = userEvent.setup();
-    renderPage('/bookings?page=3');
+  it('offers to reset the filters when they hide every booking', async () => {
+    mockList({ bookings: [] });
+    renderPage('/bookings?status=retard&search=ZZZ');
 
-    await user.selectOptions(screen.getByLabelText('Compagnie maritime'), 'MSC');
+    await userEvent.click(screen.getByRole('button', { name: 'Effacer les filtres' }));
 
-    expect(location()).toBe('/bookings?page=1&shipping_company=MSC');
+    expect(location()).toBe('/bookings');
+  });
+});
+
+describe('Bookings — filtres dans l’URL', () => {
+  it('reads every filter, the page and the size from the URL (10 per page by default)', () => {
+    mockList({ total: 200, page: 2, limit: 20 });
+    renderPage('/bookings?status=retard&shipping_company=MSC&client_id=5&search=BK&page=2&limit=20');
+
+    expect(lastFilters()).toEqual({ status: 'retard', shipping_company: 'MSC', client_id: '5', search: 'BK', page: 2, limit: 20 });
+    expect(screen.getByRole('combobox', { name: 'Compagnie maritime' })).toHaveValue('MSC');
+    expect(screen.getByRole('combobox', { name: 'Client' })).toHaveValue('CLIENT ALPHA');
   });
 
-  it('reset clears every filter', async () => {
-    const user = userEvent.setup();
+  it('uses 10 rows per page by default', () => {
+    renderPage();
+
+    expect(lastFilters()).toEqual({ page: 1, limit: 10 });
+  });
+
+  it('ignores invalid values from a hand-edited URL (the API would answer 400)', () => {
+    renderPage('/bookings?status=perdu&client_id=abc&page=-1&limit=5000');
+
+    expect(lastFilters()).toEqual({ page: 1, limit: 10 });
+  });
+
+  it('filters by status and goes back to the first page', async () => {
+    renderPage('/bookings?page=2');
+
+    await userEvent.selectOptions(screen.getByLabelText('Statut'), 'retard');
+
+    expect(location()).toBe('/bookings?status=retard');
+  });
+
+  it('searches a shipping company in the combobox, then filters on it', async () => {
+    renderPage();
+
+    await userEvent.type(screen.getByRole('combobox', { name: 'Compagnie maritime' }), 'ms');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['MSC']);
+    await userEvent.keyboard('{Enter}');
+
+    expect(location()).toBe('/bookings?shipping_company=MSC');
+  });
+
+  it('searches a client on the server, then filters on it', async () => {
+    renderPage();
+
+    await userEvent.type(screen.getByRole('combobox', { name: 'Client' }), 'alp');
+    expect(clientSearch).toHaveBeenLastCalledWith('alp');
+    await userEvent.click(screen.getByRole('option', { name: /CLIENT ALPHA/ }));
+
+    expect(location()).toBe('/bookings?client_id=5');
+  });
+
+  it('clears a combobox filter with its button', async () => {
+    renderPage('/bookings?client_id=5');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Effacer : Client' }));
+
+    expect(location()).toBe('/bookings');
+  });
+
+  it('searches 300 ms after the last keystroke', () => {
+    vi.useFakeTimers();
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'BK99' } });
+    expect(location()).toBe('/bookings');
+    act(() => vi.advanceTimersByTime(300));
+
+    expect(location()).toBe('/bookings?search=BK99');
+  });
+
+  it('resets every filter', async () => {
     renderPage('/bookings?status=retard&client_id=5');
 
-    await user.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
 
     expect(location()).toBe('/bookings');
   });
 
   it('pages forward and changes the page size', async () => {
-    const user = userEvent.setup();
     mockList({ total: 45 });
+    renderPage('/bookings?status=retard');
+
+    await userEvent.click(screen.getByRole('button', { name: /suivant/i }));
+    expect(location()).toBe('/bookings?status=retard&page=2');
+
+    await userEvent.selectOptions(screen.getByLabelText('Lignes par page'), '20');
+    expect(location()).toBe('/bookings?status=retard&limit=20');
+  });
+
+  it('goes back to the last page when the current one no longer exists', () => {
+    mockList({ bookings: [], total: 15, page: 3 });
+    renderPage('/bookings?page=3');
+
+    expect(location()).toBe('/bookings?page=2');
+  });
+});
+
+describe('Bookings — droits', () => {
+  it('admin sees create, view, edit and delete', () => {
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Page suivante' }));
-    expect(location()).toBe('/bookings?page=2');
+    expect(screen.getByRole('button', { name: 'Nouveau booking' })).toBeInTheDocument();
+    const firstRow = within(table()).getAllByRole('row')[1];
+    expect(within(firstRow).getByRole('link', { name: 'Voir BK9900001' })).toHaveAttribute('href', '/bookings/7');
+    expect(within(firstRow).getByRole('link', { name: 'Modifier BK9900001' })).toHaveAttribute('href', '/bookings/7/edit');
+    expect(within(firstRow).getByRole('button', { name: 'Supprimer BK9900001' })).toBeInTheDocument();
+  });
 
-    await user.selectOptions(screen.getByLabelText('Lignes par page'), '50');
-    expect(location()).toBe('/bookings?page=1&limit=50');
+  it("le superviseur crée et modifie, sans supprimer (réservé à l'admin)", () => {
+    asUser(SUPERVISOR);
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'Nouveau booking' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /^Modifier/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Supprimer/ })).not.toBeInTheDocument();
+  });
+
+  it('le lecteur consulte : ni création, ni modification, ni suppression', () => {
+    asUser(VIEWER);
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Nouveau booking' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Modifier/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Supprimer/ })).not.toBeInTheDocument();
+  });
+
+  it('opens the creation page', async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nouveau booking' }));
+
+    expect(location()).toBe('/bookings/new');
   });
 });
 
 describe('Bookings — suppression', () => {
-  async function openDelete(user) {
-    await user.click(within(table()).getAllByRole('button', { name: 'Supprimer' })[0]);
+  async function openDialog() {
+    renderPage();
+    const firstRow = within(table()).getAllByRole('row')[1];
+    await userEvent.click(within(firstRow).getByRole('button', { name: 'Supprimer BK9900001' }));
     return screen.getByRole('dialog', { name: 'Supprimer ce booking ?' });
   }
 
-  it('asks for confirmation before deleting', async () => {
-    const user = userEvent.setup();
-    renderPage();
+  it('asks for confirmation, naming the booking', async () => {
+    const dialog = await openDialog();
 
-    const dialog = await openDelete(user);
     expect(dialog).toHaveTextContent('BK9900001');
     expect(deleteMutate).not.toHaveBeenCalled();
-
-    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
-    expect(deleteMutate).toHaveBeenCalledWith(7, expect.any(Object));
-  });
-
-  it('closes the dialog once deleted', async () => {
-    const user = userEvent.setup();
-    deleteMutate.mockImplementation((id, { onSuccess }) => onSuccess());
-    renderPage();
-
-    const dialog = await openDelete(user);
-    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('keeps the dialog open with the API reason when deletion is refused (409)', async () => {
-    const user = userEvent.setup();
-    deleteMutate.mockImplementation((id, { onError }) =>
-      onError(new Error('Impossible de supprimer cette réservation : 2 conteneur(s) non traité(s).'))
-    );
-    renderPage();
-
-    const dialog = await openDelete(user);
-    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
-
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('2 conteneur(s) non traité(s)');
   });
 
   it('cancels without deleting', async () => {
-    const user = userEvent.setup();
-    renderPage();
+    const dialog = await openDialog();
 
-    const dialog = await openDelete(user);
-    await user.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(deleteMutate).not.toHaveBeenCalled();
+  });
+
+  it('deletes, closes the dialog and confirms with a toast', async () => {
+    deleteMutate.mockImplementation((id, { onSuccess }) => onSuccess());
+    const dialog = await openDialog();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+
+    expect(deleteMutate).toHaveBeenCalledWith(7, expect.any(Object));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith('Booking « BK9900001 » supprimé.');
+  });
+
+  it('keeps the dialog open with the API reason when deletion is refused (409)', async () => {
+    deleteMutate.mockImplementation((id, { onError }) =>
+      onError(new Error('Impossible de supprimer cette réservation : 3 conteneur(s) non traité(s).'))
+    );
+    const dialog = await openDialog();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('3 conteneur(s) non traité(s)');
+    expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('Bookings — formulaires ouverts d’ici : « Annuler » y ramène', () => {
+  function renderWithForms(entry) {
+    return render(
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/bookings" element={<Bookings />} />
+          <Route path="/bookings/new" element={<LocationProbe />} />
+          <Route path="/bookings/:id/edit" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('Nouveau booking transmet la liste filtrée comme page de retour', async () => {
+    renderWithForms('/bookings?status=retard');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nouveau booking' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/bookings/new');
+    expect(screen.getByTestId('return-to')).toHaveTextContent('/bookings?status=retard');
+  });
+
+  it('Modifier (tableau et cartes) transmet la liste filtrée', async () => {
+    renderWithForms('/bookings?status=retard');
+
+    const [tableLink, cardLink] = screen.getAllByRole('link', { name: 'Modifier BK9900001' });
+    expect(tableLink).toBeDefined();
+    expect(cardLink).toBeDefined();
+    await userEvent.click(cardLink);
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/bookings/7/edit');
+    expect(screen.getByTestId('return-to')).toHaveTextContent('/bookings?status=retard');
   });
 });

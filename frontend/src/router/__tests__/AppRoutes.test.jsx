@@ -1,0 +1,141 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import AppRouter, { AppRoutes } from '../AppRouter';
+
+// Pages remplacées par leur titre : on teste ici l'aiguillage et les gardes, pas les pages.
+vi.mock('../../pages/Login', () => ({ default: () => <h1>Connexion</h1> }));
+vi.mock('../../pages/Dashboard', () => ({ default: () => <h1>Tableau de bord</h1> }));
+vi.mock('../../pages/Bookings', () => ({ default: () => <h1>Bookings</h1> }));
+vi.mock('../../pages/BookingNew', () => ({ default: () => <h1>Nouveau booking</h1> }));
+vi.mock('../../pages/BookingDetail', () => ({ default: () => <h1>Détail booking</h1> }));
+vi.mock('../../pages/BookingEdit', () => ({ default: () => <h1>Modifier booking</h1> }));
+vi.mock('../../pages/Containers', () => ({ default: () => <h1>Conteneurs</h1> }));
+vi.mock('../../pages/ContainerNew', () => ({ default: () => <h1>Nouveau conteneur</h1> }));
+vi.mock('../../pages/Clients', () => ({ default: () => <h1>Clients</h1> }));
+vi.mock('../../pages/Vehicles', () => ({ default: () => <h1>Véhicules</h1> }));
+vi.mock('../../pages/Drivers', () => ({ default: () => <h1>Chauffeurs</h1> }));
+vi.mock('../../pages/Fuel', () => ({ default: () => <h1>Carburant</h1> }));
+vi.mock('../../pages/ImportExcel', () => ({ default: () => <h1>Import Excel</h1> }));
+vi.mock('../../pages/Profile', () => ({ default: () => <h1>Mon profil</h1> }));
+vi.mock('../../pages/ChangePassword', () => ({ default: () => <h1>Choisissez votre mot de passe</h1> }));
+vi.mock('../../pages/UsersAdmin', () => ({ default: () => <h1>Comptes utilisateurs</h1> }));
+
+const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
+vi.mock('../../context/AuthContext', () => ({ useAuth }));
+
+const VIEWER = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read', 'fuel:read'];
+
+function asUser(permissions, extra = {}) {
+  useAuth.mockReturnValue({
+    isAuthenticated: true,
+    loading: false,
+    mustChangePassword: false,
+    user: { id: 4, role: 'viewer', full_name: 'Test Exemple' },
+    logout: vi.fn(),
+    can: (permission) => permissions.includes(permission),
+    ...extra,
+  });
+}
+
+function renderAt(path) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>
+  );
+}
+
+const pageTitle = () => screen.getByRole('heading', { level: 1 }).textContent;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  asUser(VIEWER);
+});
+
+describe('aiguillage et gardes', () => {
+  it.each([
+    ['/bookings', 'Bookings'],
+    ['/bookings/103', 'Détail booking'],
+    ['/containers', 'Conteneurs'],
+    ['/clients', 'Clients'],
+    ['/profil', 'Mon profil'],
+    ['/dashboard', 'Tableau de bord'],
+  ])('le lecteur ouvre %s', (path, title) => {
+    renderAt(path);
+
+    expect(pageTitle()).toBe(title);
+  });
+
+  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/import'], ['/admin/users']])(
+    'le lecteur reçoit « Accès refusé » sur %s',
+    (path) => {
+      renderAt(path);
+
+      expect(pageTitle()).toBe('Accès refusé');
+    }
+  );
+
+  it('un superviseur ouvre la liste des comptes (lecture)', () => {
+    asUser([...VIEWER, 'users:read']);
+    renderAt('/admin/users');
+
+    expect(pageTitle()).toBe('Comptes utilisateurs');
+  });
+
+  it('un superviseur délégué ouvre l\'import', () => {
+    asUser([...VIEWER, 'imports:create']);
+    renderAt('/import');
+
+    expect(pageTitle()).toBe('Import Excel');
+  });
+
+  it('un visiteur non connecté est envoyé vers la connexion', () => {
+    asUser([], { isAuthenticated: false, user: null });
+    renderAt('/bookings');
+
+    expect(pageTitle()).toBe('Connexion');
+  });
+
+  it('un mot de passe temporaire mène à l\'écran de changement, sans le menu', () => {
+    asUser(VIEWER, { mustChangePassword: true });
+    renderAt('/bookings');
+
+    expect(pageTitle()).toBe('Choisissez votre mot de passe');
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('une adresse inconnue renvoie au tableau de bord', () => {
+    renderAt('/nimporte-quoi');
+
+    expect(pageTitle()).toBe('Tableau de bord');
+  });
+});
+
+describe('racine « / »', () => {
+  it('mène au tableau de bord une fois connecté, à la connexion sinon', () => {
+    const { unmount } = renderAt('/');
+    expect(pageTitle()).toBe('Tableau de bord');
+    unmount();
+
+    asUser([], { isAuthenticated: false, user: null });
+    renderAt('/');
+    expect(pageTitle()).toBe('Connexion');
+  });
+
+  it('attend la vérification de session avant de décider', () => {
+    asUser([], { isAuthenticated: false, loading: true, user: null });
+    renderAt('/');
+
+    expect(screen.getByRole('status')).toHaveTextContent('Chargement');
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+
+  it("l'application complète (BrowserRouter) démarre sur la page de l'adresse courante", () => {
+    window.history.pushState({}, '', '/profil');
+    render(<AppRouter />);
+
+    expect(pageTitle()).toBe('Mon profil');
+    window.history.pushState({}, '', '/');
+  });
+});

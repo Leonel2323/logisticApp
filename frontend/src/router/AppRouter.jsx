@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Login from '../pages/Login';
 import Dashboard from '../pages/Dashboard';
 import Bookings from '../pages/Bookings';
@@ -8,13 +8,20 @@ import BookingEdit from '../pages/BookingEdit';
 import Containers from '../pages/Containers';
 import ContainerNew from '../pages/ContainerNew';
 import Clients from '../pages/Clients';
+import ClientNew from '../pages/ClientNew';
+import ClientDetail from '../pages/ClientDetail';
+import ClientEdit from '../pages/ClientEdit';
 import Vehicles from '../pages/Vehicles';
 import Drivers from '../pages/Drivers';
 import Fuel from '../pages/Fuel';
 import ImportExcel from '../pages/ImportExcel';
+import Profile from '../pages/Profile';
+import ChangePassword from '../pages/ChangePassword';
+import UsersAdmin from '../pages/UsersAdmin';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
-import PrivateRoute from '../components/PrivateRoute';
+import PrivateRoute, { CHANGE_PASSWORD_PATH } from '../components/PrivateRoute';
+import RequirePermission from '../components/RequirePermission';
 import { useAuth } from '../context/AuthContext';
 
 function RootRedirect() {
@@ -27,32 +34,80 @@ function RootRedirect() {
   return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
 }
 
+/**
+ * Routes de l'application. Chaque page métier exige la permission correspondante
+ * (mêmes noms que le backend) ; sans elle, « Accès refusé ».
+ */
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<RootRedirect />} />
+      <Route path="/login" element={<Login />} />
+
+      <Route element={<PrivateRoute />}>
+        {/* Écran plein, sans menu : rien d'autre n'est accessible avant le changement. */}
+        <Route path={CHANGE_PASSWORD_PATH} element={<ChangePassword />} />
+
+        <Route element={<Layout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/profil" element={<Profile />} />
+
+          <Route element={<RequirePermission permission="bookings:read" />}>
+            <Route path="/bookings" element={<Bookings />} />
+            <Route path="/bookings/:id" element={<BookingDetail />} />
+          </Route>
+          <Route element={<RequirePermission permission="bookings:create" />}>
+            <Route path="/bookings/new" element={<BookingNew />} />
+          </Route>
+          <Route element={<RequirePermission permission="bookings:update" />}>
+            <Route path="/bookings/:id/edit" element={<BookingEdit />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="containers:read" />}>
+            <Route path="/containers" element={<Containers />} />
+          </Route>
+          <Route element={<RequirePermission permission="containers:create" />}>
+            <Route path="/containers/new" element={<ContainerNew />} />
+          </Route>
+
+          <Route element={<RequirePermission permission="clients:read" />}>
+            <Route path="/clients" element={<Clients />} />
+            <Route path="/clients/:id" element={<ClientDetail />} />
+          </Route>
+          <Route element={<RequirePermission permission="clients:create" />}>
+            <Route path="/clients/new" element={<ClientNew />} />
+          </Route>
+          <Route element={<RequirePermission permission="clients:update" />}>
+            <Route path="/clients/:id/edit" element={<ClientEdit />} />
+          </Route>
+          <Route element={<RequirePermission permission="vehicles:read" />}>
+            <Route path="/vehicles" element={<Vehicles />} />
+          </Route>
+          <Route element={<RequirePermission permission="drivers:read" />}>
+            <Route path="/drivers" element={<Drivers />} />
+          </Route>
+          <Route element={<RequirePermission permission="fuel:read" />}>
+            <Route path="/fuel" element={<Fuel />} />
+          </Route>
+          <Route element={<RequirePermission permission="imports:create" />}>
+            <Route path="/import" element={<ImportExcel />} />
+          </Route>
+          {/* Lecture : admin et supervisor ; actions (création, modification) : admin. */}
+          <Route element={<RequirePermission permission="users:read" />}>
+            <Route path="/admin/users" element={<UsersAdmin />} />
+          </Route>
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
 export default function AppRouter() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<RootRedirect />} />
-        <Route path="/login" element={<Login />} />
-
-        <Route element={<PrivateRoute />}>
-          <Route element={<Layout />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/bookings" element={<Bookings />} />
-            <Route path="/bookings/new" element={<BookingNew />} />
-            <Route path="/bookings/:id" element={<BookingDetail />} />
-            <Route path="/bookings/:id/edit" element={<BookingEdit />} />
-            <Route path="/containers" element={<Containers />} />
-            <Route path="/containers/new" element={<ContainerNew />} />
-            <Route path="/clients" element={<Clients />} />
-            <Route path="/vehicles" element={<Vehicles />} />
-            <Route path="/drivers" element={<Drivers />} />
-            <Route path="/fuel" element={<Fuel />} />
-            <Route path="/import" element={<ImportExcel />} />
-          </Route>
-        </Route>
-
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <AppRoutes />
     </BrowserRouter>
   );
 }

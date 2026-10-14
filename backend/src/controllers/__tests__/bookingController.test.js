@@ -1,3 +1,6 @@
+jest.mock('../../services/auditService', () => ({
+  record: jest.fn(async (req, spec, work) => work('trx')),
+}));
 jest.mock('../../models/bookingModel', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
@@ -101,7 +104,7 @@ describe('detail / update / remove', () => {
 
     await update({ params: { id: '7' }, body: { end_date: '2026-01-01' } }, res, jest.fn());
 
-    expect(bookingModel.update).toHaveBeenCalledWith('7', { end_date: '2026-01-01' });
+    expect(bookingModel.update).toHaveBeenCalledWith('7', { end_date: '2026-01-01' }, 'trx');
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { id: 7, status: 'retard' } }));
   });
 

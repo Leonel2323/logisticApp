@@ -1,6 +1,5 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import { useCommitExcelImport, usePreviewExcelImport } from '../hooks/useImports';
 import StatusBadge from '../components/StatusBadge';
 import Table from '../components/Table';
@@ -71,7 +70,6 @@ function Summary({ report }) {
 }
 
 export default function ImportExcel() {
-  const { user } = useAuth();
   const inputId = useId();
   const hintId = useId();
   const inputRef = useRef(null);
@@ -81,17 +79,6 @@ export default function ImportExcel() {
 
   const preview = usePreviewExcelImport();
   const commit = useCommitExcelImport();
-
-  if (user?.role !== 'admin') {
-    return (
-      <div className="mx-auto max-w-5xl">
-        <h1 className="text-2xl font-semibold text-slate-800">Import Excel</h1>
-        <p role="alert" className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          L'import Excel est réservé aux administrateurs.
-        </p>
-      </div>
-    );
-  }
 
   function resetResults() {
     preview.reset();

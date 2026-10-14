@@ -43,4 +43,15 @@ const markProcessed = Joi.object({
   driver_id: Joi.number().integer().positive().allow(null),
 });
 
-module.exports = { create, update, list, markProcessed };
+// Annulation d'un traitement : le motif est obligatoire (journal d'audit, mouvement annulé).
+const cancelProcessing = Joi.object({
+  reason: Joi.string().trim().min(3).max(500).required().messages({
+    'string.base': "Le motif de l'annulation doit être une chaîne de caractères.",
+    'string.empty': "Le motif de l'annulation est requis.",
+    'string.min': "Le motif de l'annulation doit contenir au moins {#limit} caractères.",
+    'string.max': "Le motif de l'annulation ne doit pas dépasser {#limit} caractères.",
+    'any.required': "Le motif de l'annulation est requis.",
+  }),
+});
+
+module.exports = { create, update, list, markProcessed, cancelProcessing };

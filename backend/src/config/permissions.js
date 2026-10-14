@@ -1,0 +1,108 @@
+// Source unique des permissions : chaque route déclare celle qu'elle exige
+// (requirePermission), jamais une liste de rôles. Voir CLAUDE.md, « Rôles et Permissions ».
+//
+// Conteneurs : containers:update ouvre la route ; sans containers:update_any, on ne modifie
+// que ses propres conteneurs non traités (containerService). L'operator marque traité ;
+// seuls admin et supervisor annulent un traitement.
+// Mouvements, plan comptable, embeddings : hors matrice ; lecture pour tous, écriture admin
+// (un mouvement modifié à la main réécrirait l'historique).
+// Caisse : ajout seul ; ni modification ni suppression (aucune route, triggers en base),
+// correction par contre-écriture (cash:reverse).
+
+const ROLES = Object.freeze(['admin', 'supervisor', 'operator', 'viewer']);
+
+const EVERYONE = ['admin', 'supervisor', 'operator', 'viewer'];
+const STAFF = ['admin', 'supervisor', 'operator'];
+const MANAGERS = ['admin', 'supervisor'];
+const ADMIN = ['admin'];
+
+// Ressource métier : lecture pour tous, CRU admin/supervisor, D admin.
+function managed(resource) {
+  return {
+    [`${resource}:read`]: EVERYONE,
+    [`${resource}:create`]: MANAGERS,
+    [`${resource}:update`]: MANAGERS,
+    [`${resource}:delete`]: ADMIN,
+  };
+}
+
+// Données techniques : lecture pour tous, écriture réservée à l'admin.
+function adminWrite(resource) {
+  return {
+    [`${resource}:read`]: EVERYONE,
+    [`${resource}:create`]: ADMIN,
+    [`${resource}:update`]: ADMIN,
+    [`${resource}:delete`]: ADMIN,
+  };
+}
+
+const PERMISSIONS = Object.freeze({
+  'users:read': MANAGERS,
+  'users:create': ADMIN,
+  'users:update': ADMIN,
+  'audit:read': ADMIN,
+
+  ...managed('bookings'),
+
+  'containers:read': EVERYONE,
+  'containers:create': STAFF,
+  'containers:update': STAFF,
+  'containers:update_any': MANAGERS,
+  'containers:delete': ADMIN,
+  'containers:process': STAFF,
+  'containers:unprocess': MANAGERS,
+
+  'imports:create': ADMIN,
+
+  ...managed('clients'),
+  ...managed('vehicles'),
+  ...managed('drivers'),
+  ...managed('sales'),
+
+  'fuel:read': EVERYONE,
+  'fuel:create': STAFF,
+  'fuel:update': MANAGERS,
+  'fuel:delete': ADMIN,
+
+  'cash:read': ['admin', 'supervisor', 'viewer'],
+  'cash:create': MANAGERS,
+  'cash:reverse': MANAGERS,
+
+  'expenses:read': ['admin', 'supervisor', 'viewer'],
+  'expenses:create': MANAGERS,
+  'expenses:update': MANAGERS,
+  'expenses:delete': ADMIN,
+
+  ...adminWrite('movements'),
+  ...adminWrite('accounts'),
+  ...adminWrite('embeddings'),
+});
+
+// Permissions déléguées par l'admin à un utilisateur précis, en plus de son rôle.
+// can_import n'est valable que pour un supervisor (aussi garanti par une contrainte en base).
+const DELEGATIONS = Object.freeze({
+  'imports:create': (user) => user.role === 'supervisor' && user.can_import === true,
+});
+
+/**
+ * Refus par défaut : utilisateur absent ou inactif, rôle inconnu ou permission inconnue → false.
+ * @param {{ role?: string, is_active?: boolean, can_import?: boolean } | undefined} user
+ * @param {string} permission
+ */
+function hasPermission(user, permission) {
+  if (!user || user.is_active !== true) return false;
+  const roles = PERMISSIONS[permission];
+  if (!roles) return false;
+  if (roles.includes(user.role)) return true;
+  const delegation = DELEGATIONS[permission];
+  return Boolean(delegation && delegation(user));
+}
+
+/** Permissions effectives d'un utilisateur (rôle + délégations), triées. */
+function permissionsFor(user) {
+  return Object.keys(PERMISSIONS)
+    .filter((permission) => hasPermission(user, permission))
+    .sort();
+}
+
+module.exports = { ROLES, PERMISSIONS, hasPermission, permissionsFor };

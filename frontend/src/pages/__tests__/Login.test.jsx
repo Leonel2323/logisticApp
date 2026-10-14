@@ -4,16 +4,17 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Login from '../Login';
 
-const { login } = vi.hoisted(() => ({ login: vi.fn() }));
+const { login, auth } = vi.hoisted(() => ({ login: vi.fn(), auth: { current: {} } }));
 
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ login }) }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => auth.current }));
 
-function renderLogin() {
+function renderLogin(entry = '/login') {
   return render(
-    <MemoryRouter initialEntries={['/login']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/dashboard" element={<h1>Tableau de bord</h1>} />
+        <Route path="/bookings" element={<h1>Page bookings</h1>} />
       </Routes>
     </MemoryRouter>
   );
@@ -25,8 +26,11 @@ async function submit(user, { email = 'admin@example.com', password = 'secret' }
   await user.click(screen.getByRole('button', { name: 'Se connecter' }));
 }
 
+const clearSessionNotice = vi.fn();
+
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.current = { login, isAuthenticated: false, sessionNotice: null, clearSessionNotice };
 });
 
 describe('Login', () => {
@@ -81,5 +85,42 @@ describe('Login', () => {
     await submit(user);
 
     expect(screen.getByRole('button', { name: 'Connexion...' })).toBeDisabled();
+  });
+});
+
+describe('Login — session et confort', () => {
+  it('explains why the user was sent back to the login page', () => {
+    auth.current.sessionNotice = 'Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.';
+    renderLogin();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.');
+  });
+
+  it('returns to the page that was requested before logging in', async () => {
+    const user = userEvent.setup();
+    login.mockResolvedValue({ id: 1 });
+    renderLogin({ pathname: '/login', state: { from: '/bookings' } });
+
+    await submit(user);
+
+    expect(await screen.findByRole('heading', { name: 'Page bookings' })).toBeInTheDocument();
+  });
+
+  it('sends an already logged-in user straight to the dashboard', () => {
+    auth.current.isAuthenticated = true;
+    renderLogin();
+
+    expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument();
+  });
+
+  it('helps password managers (autocomplete) and lets the user show the password', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username');
+    const password = screen.getByLabelText('Mot de passe');
+    expect(password).toHaveAttribute('autocomplete', 'current-password');
+    await user.click(screen.getByRole('button', { name: 'Afficher le mot de passe' }));
+    expect(password).toHaveAttribute('type', 'text');
   });
 });

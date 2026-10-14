@@ -1,4 +1,5 @@
 const { readWorkbook, importRows } = require('../services/excelImportService');
+const audit = require('../services/auditService');
 const { success, failure } = require('../utils/apiResponse');
 
 // Une ligne nouvelle coûte ~1,8 s (une dizaine d'allers-retours Supabase via les
@@ -34,13 +35,20 @@ async function excel(req, res, next) {
       );
     }
 
-    const report = await importRows(rows, { dryRun });
+    const report = await importRows(rows, { dryRun, userId: req.user.id });
     if (!dryRun) {
       const { created } = report;
       console.info(
         `[import-excel] utilisateur #${req.user.id} : ${created.bookings} booking(s), ${created.containers} conteneur(s), ` +
           `${created.movements} mouvement(s) IN, ${report.errors.length} erreur(s).`
       );
+      await audit.logSafely({
+        userId: req.user.id,
+        action: 'import.commit',
+        resource: 'imports',
+        details: { file: req.file.originalname, total: report.total, created, errors: report.errors.length },
+        ip: req.ip,
+      });
     }
 
     return success(res, { file: { name: req.file.originalname, ...sheet }, report });

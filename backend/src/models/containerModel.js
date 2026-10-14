@@ -50,8 +50,8 @@ async function findAll(filters = {}) {
   };
 }
 
-async function findByContainerNumber(container_number, excludeId = null) {
-  const query = db(TABLE).where({ container_number });
+async function findByContainerNumber(container_number, excludeId = null, trx = db) {
+  const query = trx(TABLE).where({ container_number });
   if (excludeId) query.whereNot({ id: excludeId });
   return query.first();
 }
@@ -75,95 +75,143 @@ async function findById(id) {
   return { ...container, booking, client, movements };
 }
 
-async function create(data) {
-  const existingNumber = await findByContainerNumber(data.container_number);
+// trx : transaction de l'appelant (journal d'audit) ; par défaut, la connexion.
+async function create(data, trx = db) {
+  const existingNumber = await findByContainerNumber(data.container_number, null, trx);
   if (existingNumber) {
     throw conflictError(`Le numéro de conteneur "${data.container_number}" est déjà utilisé.`);
   }
 
-  const booking = await db('bookings').where({ id: data.booking_id }).whereNull('deleted_at').first();
+  const booking = await trx('bookings').where({ id: data.booking_id }).whereNull('deleted_at').first();
   if (!booking) {
     throw notFoundError(`Le booking #${data.booking_id} n'existe pas.`);
   }
 
   if (data.client_id) {
-    const client = await db('clients').where({ id: data.client_id }).first();
+    const client = await trx('clients').where({ id: data.client_id }).first();
     if (!client) {
       throw notFoundError(`Le client #${data.client_id} n'existe pas.`);
     }
   }
 
-  const [container] = await db(TABLE).insert(data).returning('*');
+  const [container] = await trx(TABLE).insert(data).returning('*');
   return container;
 }
 
-async function update(id, data) {
+async function update(id, data, trx = db) {
   if (data.container_number) {
-    const existingNumber = await findByContainerNumber(data.container_number, id);
+    const existingNumber = await findByContainerNumber(data.container_number, id, trx);
     if (existingNumber) {
       throw conflictError(`Le numéro de conteneur "${data.container_number}" est déjà utilisé.`);
     }
   }
 
   if (data.booking_id) {
-    const booking = await db('bookings').where({ id: data.booking_id }).whereNull('deleted_at').first();
+    const booking = await trx('bookings').where({ id: data.booking_id }).whereNull('deleted_at').first();
     if (!booking) {
       throw notFoundError(`Le booking #${data.booking_id} n'existe pas.`);
     }
   }
 
   if (data.client_id) {
-    const client = await db('clients').where({ id: data.client_id }).first();
+    const client = await trx('clients').where({ id: data.client_id }).first();
     if (!client) {
       throw notFoundError(`Le client #${data.client_id} n'existe pas.`);
     }
   }
 
-  const [container] = await db(TABLE).where({ id }).update(data).returning('*');
+  const [container] = await trx(TABLE).where({ id }).update(data).returning('*');
   return container || null;
 }
 
-async function remove(id) {
-  const container = await db(TABLE).where({ id }).first();
+async function remove(id, trx = db) {
+  const container = await trx(TABLE).where({ id }).first();
   if (!container) return null;
 
-  const { count } = await db('container_movements').where({ container_id: id }).count({ count: '*' }).first();
+  const { count } = await trx('container_movements').where({ container_id: id }).count({ count: '*' }).first();
   if (Number(count) > 0) {
     throw conflictError('Impossible de supprimer un conteneur ayant des mouvements associés.');
   }
 
-  await db(TABLE).where({ id }).del();
+  await trx(TABLE).where({ id }).del();
   return container;
 }
 
 // processed_at : date du traitement (import historique) ; par défaut maintenant.
 // Non exposé par l'API : le schéma Joi markProcessed ne l'accepte pas.
-async function markAsProcessed(id, { vehicle_id, driver_id, processed_at } = {}) {
-  const container = await db(TABLE).where({ id }).first();
-  if (!container) return null;
+/** Lit le conteneur en verrouillant sa ligne (SELECT … FOR UPDATE) dans la transaction. */
+async function lockById(id, trx) {
+  return trx(TABLE).where({ id }).forUpdate().first();
+}
 
-  if (container.is_processed) {
-    throw conflictError('Ce conteneur est déjà marqué comme traité.');
-  }
+// trx : transaction de l'appelant (journal d'audit) ; sinon, une transaction propre.
+// user_id : qui a traité le conteneur (enregistré sur le mouvement IN).
+async function markAsProcessed(id, { vehicle_id, driver_id, processed_at, user_id } = {}, trx = null) {
+  const alreadyProcessed = () => conflictError('Ce conteneur est déjà marqué comme traité.');
 
-  return db.transaction(async (trx) => {
-    const now = processed_at || trx.fn.now();
+  async function run(t) {
+    const container = await t(TABLE).where({ id }).first();
+    if (!container) return null;
+    if (container.is_processed) throw alreadyProcessed();
 
-    const [updated] = await trx(TABLE)
-      .where({ id })
+    const now = processed_at || t.fn.now();
+    // Mise à jour conditionnelle : si une autre requête l'a traité entre-temps, aucune
+    // ligne ne change et l'on refuse, sans créer un second mouvement IN.
+    const [updated] = await t(TABLE)
+      .where({ id, is_processed: false })
       .update({ is_processed: true, departure_datetime: now })
       .returning('*');
+    if (!updated) throw alreadyProcessed();
 
-    await trx('container_movements').insert({
+    await t('container_movements').insert({
       container_id: id,
       movement_type: 'IN',
       movement_datetime: now,
       vehicle_id: vehicle_id || null,
       driver_id: driver_id || null,
+      user_id: user_id || null,
     });
 
     return updated;
-  });
+  }
+
+  return trx ? run(trx) : db.transaction(run);
+}
+
+/**
+ * Annule le traitement d'un conteneur : il redevient « à traiter » et son mouvement IN actif
+ * est marqué annulé (qui, quand, pourquoi), jamais supprimé.
+ * @returns le conteneur avec `cancelled_movement_id`, ou null s'il n'existe pas.
+ */
+async function cancelProcessing(id, { reason, userId }, trx = null) {
+  const notProcessed = () => conflictError("Ce conteneur n'est pas marqué comme traité.");
+
+  async function run(t) {
+    const container = await t(TABLE).where({ id }).first();
+    if (!container) return null;
+    if (!container.is_processed) throw notProcessed();
+
+    // Un booking supprimé n'a plus aucun conteneur à traiter (règle de suppression).
+    const booking = await t('bookings').where({ id: container.booking_id }).first();
+    if (booking?.deleted_at) throw conflictError('Impossible : le booking de ce conteneur a été supprimé.');
+
+    // Conditionnelle : une annulation concurrente ne s'applique qu'une fois.
+    const [updated] = await t(TABLE)
+      .where({ id, is_processed: true })
+      .update({ is_processed: false, departure_datetime: null })
+      .returning('*');
+    if (!updated) throw notProcessed();
+
+    const [movement] = await t('container_movements')
+      .where({ container_id: id, movement_type: 'IN' })
+      .whereNull('cancelled_at')
+      .update({ cancelled_at: t.fn.now(), cancelled_by: userId, cancel_reason: reason })
+      .returning(['id']);
+
+    return { ...updated, cancelled_movement_id: movement?.id ?? null };
+  }
+
+  return trx ? run(trx) : db.transaction(run);
 }
 
 async function getMovements(id) {
@@ -182,5 +230,7 @@ module.exports = {
   update,
   remove,
   markAsProcessed,
+  cancelProcessing,
+  lockById,
   getMovements,
 };

@@ -1,55 +1,67 @@
 const userModel = require('../models/userModel');
-const { hashPassword, comparePassword, generateToken } = require('../services/authService');
+const { comparePassword, generateToken } = require('../services/authService');
+const { permissionsFor } = require('../config/permissions');
+const userService = require('../services/userService');
+const audit = require('../services/auditService');
 const { success, failure } = require('../utils/apiResponse');
-
-async function register(req, res, next) {
-  try {
-    const { full_name, email, password } = req.body;
-
-    const existing = await userModel.findByEmail(email);
-    if (existing) {
-      return failure(res, 'Cet email est déjà utilisé.', 409);
-    }
-
-    const password_hash = await hashPassword(password);
-    const user = await userModel.create({ full_name, email, password_hash, role: 'operator' });
-
-    return success(res, { id: user.id, full_name: user.full_name, email: user.email, role: user.role }, 201);
-  } catch (err) {
-    return next(err);
-  }
-}
 
 async function login(req, res, next) {
   try {
     const { email, password } = req.body;
 
+    // Journal de sécurité : jamais le mot de passe saisi.
+    const trace = (action, userId, details) => audit.logSafely({ userId, action, resource: 'auth', details, ip: req.ip });
+
     const user = await userModel.findByEmail(email);
     if (!user) {
+      await trace('auth.login_failed', null, { email });
       return failure(res, 'Email ou mot de passe incorrect.', 401);
     }
 
     const valid = await comparePassword(password, user.password_hash);
     if (!valid) {
+      await trace('auth.login_failed', user.id, { email });
       return failure(res, 'Email ou mot de passe incorrect.', 401);
+    }
+
+    // Vérifié après le mot de passe : sans lui, on ne révèle pas qu'un compte existe.
+    if (user.is_active !== true) {
+      await trace('auth.login_refused', user.id, { reason: 'compte désactivé' });
+      return failure(res, 'Ce compte est désactivé. Contactez un administrateur.', 403);
     }
 
     const token = generateToken(user);
     const { password_hash, ...safeUser } = user;
+    await trace('auth.login', user.id);
 
-    return success(res, { token, user: safeUser });
+    return success(res, { token, user: { ...safeUser, permissions: permissionsFor(user) } });
   } catch (err) {
     return next(err);
   }
 }
 
+// req.user a déjà été relu en base par authenticate (compte actif, rôle actuel).
 async function me(req, res, next) {
   try {
-    const user = await userModel.findById(req.user.id);
-    if (!user) {
-      return failure(res, 'Utilisateur introuvable.', 404);
-    }
-    return success(res, user);
+    return success(res, { ...req.user, permissions: permissionsFor(req.user) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function updateProfile(req, res, next) {
+  try {
+    const user = await userService.updateProfile(req.user, req.body);
+    return success(res, { ...user, permissions: permissionsFor(user) });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function changePassword(req, res, next) {
+  try {
+    await userService.changePassword(req.user, req.body.current_password, req.body.new_password);
+    return success(res, { message: 'Mot de passe modifié.' });
   } catch (err) {
     return next(err);
   }
@@ -63,4 +75,4 @@ async function logout(req, res, next) {
   }
 }
 
-module.exports = { register, login, me, logout };
+module.exports = { login, me, updateProfile, changePassword, logout };

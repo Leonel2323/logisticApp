@@ -14,6 +14,8 @@ const expenseRoutes = require('./expenseRoutes');
 const chartOfAccountRoutes = require('./chartOfAccountRoutes');
 const chatEmbeddingRoutes = require('./chatEmbeddingRoutes');
 const importRoutes = require('./importRoutes');
+const userRoutes = require('./userRoutes');
+const auditRoutes = require('./auditRoutes');
 
 const router = express.Router();
 
@@ -33,5 +35,7 @@ router.use('/expenses', expenseRoutes);
 router.use('/chart-of-accounts', chartOfAccountRoutes);
 router.use('/chat-embeddings', chatEmbeddingRoutes);
 router.use('/imports', importRoutes);
+router.use('/users', userRoutes);
+router.use('/audit-logs', auditRoutes);
 
 module.exports = router;

@@ -1,22 +1,28 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as bookingService from '../services/bookingService';
+import { retryUnlessNotFound } from './queryRetry';
 
-// Un 404 ne se corrigera pas en réessayant : on l'affiche tout de suite au lieu
-// d'attendre les 3 tentatives par défaut de React Query.
-function retryUnlessNotFound(failureCount, error) {
-  return error?.status !== 404 && failureCount < 3;
-}
+// Fiches clients : leur nombre de bookings (et le blocage de la suppression)
+// dépend des bookings. Préfixe de clientKey() (useClients).
+const CLIENT_DETAILS = ['client'];
+
+// Clés du détail : l'id arrive en texte depuis l'URL ("7") et en nombre depuis
+// l'API (7). Normalisé, sinon une mutation ne retrouve pas le détail en cache.
+export const bookingKey = (id) => ['booking', String(id)];
+export const bookingStatsKey = (id) => ['booking-stats', String(id)];
 
 export function useBookings(filters = {}) {
   return useQuery({
     queryKey: ['bookings', filters],
     queryFn: () => bookingService.getBookings(filters),
+    // Changement de page ou de filtre : la liste affichée reste en place (et le focus avec).
+    placeholderData: keepPreviousData,
   });
 }
 
 export function useBooking(id) {
   return useQuery({
-    queryKey: ['booking', id],
+    queryKey: bookingKey(id),
     queryFn: () => bookingService.getBookingById(id),
     enabled: Boolean(id),
     retry: retryUnlessNotFound,
@@ -25,7 +31,7 @@ export function useBooking(id) {
 
 export function useBookingStats(id) {
   return useQuery({
-    queryKey: ['booking-stats', id],
+    queryKey: bookingStatsKey(id),
     queryFn: () => bookingService.getBookingStats(id),
     enabled: !!id,
     staleTime: 30_000,
@@ -40,6 +46,7 @@ export function useCreateBooking() {
     mutationFn: (data) => bookingService.createBooking(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: CLIENT_DETAILS });
     },
   });
 }
@@ -51,8 +58,9 @@ export function useUpdateBooking() {
     mutationFn: ({ id, data }) => bookingService.updateBooking(id, data),
     onSuccess: (_result, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['booking', id] });
-      queryClient.invalidateQueries({ queryKey: ['booking-stats', id] });
+      queryClient.invalidateQueries({ queryKey: bookingKey(id) });
+      queryClient.invalidateQueries({ queryKey: bookingStatsKey(id) });
+      queryClient.invalidateQueries({ queryKey: CLIENT_DETAILS });
     },
   });
 }
@@ -70,8 +78,12 @@ export function useDeleteBooking() {
 
   return useMutation({
     mutationFn: (id) => bookingService.deleteBooking(id),
-    onSuccess: () => {
+    onSuccess: (_result, id) => {
+      // Retirés plutôt qu'invalidés : les recharger donnerait un 404.
+      queryClient.removeQueries({ queryKey: bookingKey(id) });
+      queryClient.removeQueries({ queryKey: bookingStatsKey(id) });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: CLIENT_DETAILS });
     },
   });
 }

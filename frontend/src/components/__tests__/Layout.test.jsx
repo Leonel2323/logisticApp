@@ -24,9 +24,16 @@ function renderLayout(path = '/bookings') {
 const menuButton = () => screen.getByRole('button', { name: 'Ouvrir le menu' });
 const drawer = () => screen.queryByRole('dialog', { name: 'Menu principal' });
 
+// Toutes les permissions de lecture + l'import : le menu complet.
+const ALL = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read', 'fuel:read', 'imports:create'];
+
+function asUser(permissions = ALL, user = { id: 1, role: 'admin', full_name: 'Awa Ndjock', email: 'admin@example.com' }) {
+  useAuth.mockReturnValue({ user, logout, can: (permission) => permissions.includes(permission) });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  useAuth.mockReturnValue({ user: { id: 1, role: 'admin' }, logout });
+  asUser();
 });
 
 afterEach(() => {
@@ -65,12 +72,47 @@ describe('Layout — structure', () => {
     ]);
   });
 
-  it('shows « Import Excel » to administrators only', () => {
-    useAuth.mockReturnValue({ user: { id: 2, role: 'operator' }, logout });
+  it('only lists the pages the user may open (permissions from the server, not the role)', () => {
+    // Superviseur sans délégation : pas d'import ; aucun droit sur le carburant.
+    asUser(['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read'], { id: 2, role: 'supervisor', full_name: 'Test Exemple' });
     renderLayout();
 
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
-    expect(within(nav).queryByRole('link', { name: 'Import Excel' })).not.toBeInTheDocument();
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Tableau de bord',
+      'Bookings',
+      'Conteneurs',
+      'Clients',
+      'Véhicules',
+      'Chauffeurs',
+    ]);
+  });
+
+  it('shows the delegated import to a supervisor who has the permission', () => {
+    asUser(['bookings:read', 'imports:create'], { id: 2, role: 'supervisor', full_name: 'Test Exemple' });
+    renderLayout();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).getByRole('link', { name: 'Import Excel' })).toBeInTheDocument();
+  });
+
+  it('shows « Comptes » (account administration) to whoever may read the accounts', () => {
+    asUser([...ALL, 'users:read']);
+    renderLayout();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).getByRole('link', { name: 'Comptes' })).toHaveAttribute('href', '/admin/users');
+  });
+
+  it('shows who is logged in, with a link to « Mon profil »', () => {
+    renderLayout();
+
+    const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
+    const profile = within(sidebar).getByRole('link', { name: /Mon profil/ });
+    expect(profile).toHaveAttribute('href', '/profil');
+    expect(profile).toHaveTextContent('Awa Ndjock');
+    expect(profile).toHaveTextContent('Administrateur');
+    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('link', { name: 'Mon profil' }));
   });
 });
 

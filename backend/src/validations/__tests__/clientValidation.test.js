@@ -15,10 +15,10 @@ describe('clientValidation — téléphones (2 maximum)', () => {
     expect(error.details[0].message).toBe('Le second numéro doit être différent du premier.');
   });
 
-  it('rejects a second phone longer than 20 characters', () => {
-    const { error } = create.validate({ ...BASE, phone: '699000115', phone_2: '6'.repeat(21) });
+  it('rejects a second phone longer than 30 characters (raw input)', () => {
+    const { error } = create.validate({ ...BASE, phone: '699000115', phone_2: '6'.repeat(31) });
 
-    expect(error.details[0].message).toBe('Le second numéro ne doit pas dépasser 20 caractères.');
+    expect(error.details[0].message).toBe('Le second numéro ne doit pas dépasser 30 caractères.');
   });
 
   it('allows updating only the second phone', () => {

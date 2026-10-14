@@ -1,7 +1,12 @@
 jest.mock('../../services/authService');
+jest.mock('../../services/auditService', () => ({ logSafely: jest.fn() }));
+jest.mock('../../services/currentUserService', () => ({ getActiveUser: jest.fn() }));
 
 const { verifyToken } = require('../../services/authService');
-const { authenticate, authorize } = require('../authMiddleware');
+const { getActiveUser } = require('../../services/currentUserService');
+const { authenticate, requirePermission } = require('../authMiddleware');
+
+const SUPERVISOR = { id: 3, email: 'superviseur@example.com', role: 'supervisor', is_active: true, can_import: false };
 
 function mockRes() {
   return {
@@ -56,40 +61,72 @@ describe('authenticate', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('attaches the decoded payload to req.user and calls next on a valid token', async () => {
-    verifyToken.mockReturnValue({ id: 1, email: 'a@b.com', role: 'admin' });
+  it('loads the user from the database: the role in the token is ignored', async () => {
+    // Token émis quand le compte était admin ; il a été rétrogradé depuis.
+    verifyToken.mockReturnValue({ id: 3, email: 'superviseur@example.com', role: 'admin' });
+    getActiveUser.mockResolvedValue(SUPERVISOR);
     const req = { headers: { authorization: 'Bearer goodtoken' } };
     const res = mockRes();
     const next = jest.fn();
 
     await authenticate(req, res, next);
 
-    expect(req.user).toEqual({ id: 1, email: 'a@b.com', role: 'admin' });
-    expect(next).toHaveBeenCalled();
+    expect(getActiveUser).toHaveBeenCalledWith(3);
+    expect(req.user).toEqual(SUPERVISOR);
+    expect(next).toHaveBeenCalledWith();
     expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it('rejects (401) a valid token whose account is deactivated or no longer exists', async () => {
+    verifyToken.mockReturnValue({ id: 3, role: 'supervisor' });
+    getActiveUser.mockResolvedValue(null);
+    const req = { headers: { authorization: 'Bearer goodtoken' } };
+    const res = mockRes();
+    const next = jest.fn();
+
+    await authenticate(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Compte désactivé ou introuvable.' }));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('forwards a database error to the error handler (500), never lets the request through', async () => {
+    verifyToken.mockReturnValue({ id: 3 });
+    const error = new Error('connexion perdue');
+    getActiveUser.mockRejectedValue(error);
+    const req = { headers: { authorization: 'Bearer goodtoken' } };
+    const res = mockRes();
+    const next = jest.fn();
+
+    await authenticate(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(error);
+    expect(req.user).toBeUndefined();
   });
 });
 
-describe('authorize', () => {
-  it('calls next when req.user.role is in the allowed list', () => {
-    const req = { user: { role: 'admin' } };
+describe('requirePermission', () => {
+  it('calls next when the role holds the permission', () => {
+    const req = { user: { role: 'supervisor', is_active: true } };
     const res = mockRes();
     const next = jest.fn();
 
-    authorize('admin', 'supervisor')(req, res, next);
+    requirePermission('bookings:create')(req, res, next);
 
     expect(next).toHaveBeenCalled();
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it('rejects with 403 when req.user.role is not in the allowed list', () => {
-    const req = { user: { role: 'operator' } };
+  it('rejects with a French 403 when the role lacks the permission', () => {
+    const req = { user: { role: 'operator', is_active: true } };
     const res = mockRes();
     const next = jest.fn();
 
-    authorize('admin')(req, res, next);
+    requirePermission('bookings:create')(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Accès refusé : permissions insuffisantes.' }));
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -98,9 +135,44 @@ describe('authorize', () => {
     const res = mockRes();
     const next = jest.fn();
 
-    authorize('admin')(req, res, next);
+    requirePermission('bookings:read')(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(403);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('grants the import to a supervisor only when the admin delegated it', () => {
+    const delegated = { user: { ...SUPERVISOR, can_import: true } };
+    const plain = { user: SUPERVISOR };
+    const next = jest.fn();
+    const res = mockRes();
+
+    requirePermission('imports:create')(delegated, mockRes(), next);
+    requirePermission('imports:create')(plain, res, jest.fn());
+
+    expect(next).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
+
+  it('blocks every protected route while a temporary password has not been changed (403)', () => {
+    const req = { user: { ...SUPERVISOR, must_change_password: true } };
+    const res = mockRes();
+    const next = jest.fn();
+
+    requirePermission('bookings:read')(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'Vous devez changer votre mot de passe avant de continuer.' })
+    );
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('exposes the permission it checks (used by the route audit test)', () => {
+    expect(requirePermission('cash:read').permission).toBe('cash:read');
+  });
+
+  it('refuses an unknown permission when the routes are declared (typo = crash at startup, not an open route)', () => {
+    expect(() => requirePermission('bookigns:create')).toThrow('Permission inconnue : bookigns:create');
   });
 });

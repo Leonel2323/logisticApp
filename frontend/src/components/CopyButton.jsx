@@ -1,0 +1,44 @@
+import { useEffect, useRef, useState } from 'react';
+import { CheckIcon, CopyIcon } from './icons';
+
+/**
+ * Copie un texte dans le presse-papiers, avec confirmation annoncée aux lecteurs d'écran.
+ * Si le navigateur refuse l'accès au presse-papiers, le texte est sélectionné pour une
+ * copie manuelle (Ctrl+C).
+ * @param {{ text: string, label: string, selectTargetId?: string }} props
+ */
+export default function CopyButton({ text, label, selectTargetId }) {
+  const [status, setStatus] = useState(null);
+  const timer = useRef(null);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  async function copy() {
+    clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('Copié dans le presse-papiers.');
+    } catch {
+      const target = selectTargetId ? document.getElementById(selectTargetId) : null;
+      if (target?.select) target.select();
+      setStatus('Copie automatique impossible : le texte est sélectionné, utilisez Ctrl+C.');
+    }
+    timer.current = setTimeout(() => setStatus(null), 4000);
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={copy}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+      >
+        {status?.startsWith('Copié') ? <CheckIcon className="h-4 w-4 text-emerald-600" /> : <CopyIcon className="h-4 w-4" />}
+        {label}
+      </button>
+      <p role="status" aria-live="polite" className="min-h-4 text-xs text-slate-500">
+        {status}
+      </p>
+    </div>
+  );
+}

@@ -67,13 +67,13 @@ beforeEach(() => {
 });
 
 describe('ImportExcel — accès', () => {
-  it('is reserved to administrators', () => {
-    useAuth.mockReturnValue({ user: { id: 2, role: 'operator' } });
+  it('ne vérifie plus le rôle elle-même : la route exige imports:create (superviseur délégué compris)', () => {
+    useAuth.mockReturnValue({ user: { id: 2, role: 'supervisor', can_import: true } });
 
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent("L'import Excel est réservé aux administrateurs.");
-    expect(screen.queryByLabelText(/fichier excel/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/fichier excel/i)).toBeInTheDocument();
+    expect(screen.queryByText(/réservé aux administrateurs/)).not.toBeInTheDocument();
   });
 });
 

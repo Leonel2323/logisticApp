@@ -1,15 +1,21 @@
-# API SOBRO Logistics : auth, bookings, conteneurs
+# API SOBRO Logistics
 
-Référence des endpoints du backend Express pour le Jalon 2 (version `v0.2-metier`).
+Référence des endpoints du backend Express : auth, comptes, permissions, bookings, conteneurs,
+import Excel, caisse et journal d'audit.
 Les exemples de réponses ont la forme exacte renvoyée par l'API. Les valeurs
 métier (numéros, compagnies, clients) sont fictives.
 
 - [Généralités](#généralités)
+- [Permissions](#permissions)
 - [Santé](#santé)
 - [Auth](#auth)
+- [Comptes utilisateurs](#comptes-utilisateurs)
 - [Bookings](#bookings)
+- [Clients](#clients)
 - [Conteneurs](#conteneurs)
 - [Import Excel](#import-excel)
+- [Caisse](#caisse)
+- [Journal d'audit](#journal-daudit)
 - [Récapitulatif des routes](#récapitulatif-des-routes)
 
 ## Généralités
@@ -38,31 +44,50 @@ Une suppression réussie renvoie `204 No Content`, sans corps.
 
 ### Authentification
 
-Toutes les routes sauf `/health`, `/auth/register` et `/auth/login` exigent un token JWT :
+Toutes les routes sauf `/health` et `/auth/login` exigent un token JWT :
 
 ```
 Authorization: Bearer <token>
 ```
 
 Le token est obtenu avec [`POST /auth/login`](#post-authlogin) et reste valable 7 jours.
+Il n'y a pas d'inscription publique : les comptes sont créés par un administrateur.
 
 ### Rôles
 
-| Rôle | Lecture | Création, modification, suppression, « Marquer traité » | Import Excel |
-|---|---|---|---|
-| `operator` | oui | non (403) | non (403) |
-| `supervisor` | oui | oui | non (403) |
-| `admin` | oui | oui | oui |
+Quatre rôles. Pour les bookings et les conteneurs :
 
-Les droits sont contrôlés par le backend, quel que soit l'affichage du frontend.
+| Rôle | Lecture | Création | Modification | Suppression | « Marquer traité » | Import Excel |
+|---|---|---|---|---|---|---|
+| `admin` | oui | oui | oui | oui | oui | oui |
+| `supervisor` | oui | oui | oui | non | oui | si délégué par l'admin |
+| `operator` | oui | conteneurs seulement | non | non | non | non |
+| `viewer` | oui | non | non | non | non | non |
+
+Chaque route exige une permission nommée (par exemple `bookings:create` ou `cash:read`) ;
+sans elle, la réponse est **403** `"Accès refusé : permissions insuffisantes."`, avant toute
+validation du payload. Les autres ressources suivent la matrice de CLAUDE.md : en particulier,
+un `operator` ne lit ni la caisse ni les dépenses, un `viewer` n'écrit jamais, et personne ne
+modifie ni ne supprime une écriture de caisse.
+
+Le rôle, le statut actif et les délégations sont **relus en base** à chaque requête (cache de
+30 secondes au plus) : un compte désactivé ou rétrogradé perd ses droits sans attendre
+l'expiration de son token. La liste des permissions effectives de l'utilisateur est renvoyée par
+`POST /auth/login` et `GET /auth/me` (champ `permissions`) pour adapter l'interface.
+
+Les droits sont contrôlés par le backend, quel que soit l'affichage du frontend. Détail complet : [Permissions](#permissions).
 
 ### Pagination
 
-Les listes acceptent `?page=1&limit=20`. `limit` vaut au maximum 100. Elles renvoient :
+Les listes acceptent `?page=1&limit=10`. `limit` vaut **10 par défaut** (clients, bookings) et au
+maximum 100. Elles renvoient :
 
 ```json
-"pagination": { "page": 1, "limit": 20, "total": 114, "totalPages": 6 }
+"pagination": { "page": 1, "limit": 10, "total": 114, "totalPages": 12 }
 ```
+
+Le tri est stable : à valeur égale du critère de tri, l'id départage, si bien qu'une ligne
+n'apparaît jamais sur deux pages ni ne disparaît entre deux pages.
 
 ### Codes d'erreur
 
@@ -71,8 +96,8 @@ Les messages sont en français. Une erreur SQL brute n'est jamais renvoyée.
 | Code | Cas |
 |---|---|
 | 400 | Payload, query ou identifiant invalide (validation Joi). Tous les problèmes sont listés dans une seule phrase. |
-| 401 | Token absent, mal formé, expiré ou invalide ; identifiants de connexion incorrects. |
-| 403 | Rôle insuffisant. |
+| 401 | Token absent, mal formé, expiré ou invalide ; compte désactivé ; identifiants de connexion incorrects. |
+| 403 | Permission manquante pour ce rôle ; connexion à un compte désactivé. |
 | 404 | Ressource introuvable, ou référence (booking, client) inexistante. |
 | 409 | Conflit : numéro déjà utilisé, suppression bloquée, conteneur déjà traité, import déjà en cours. |
 | 500 | Erreur inattendue : toujours `"Erreur interne du serveur."`. Le détail n'apparaît que dans les logs du serveur. |
@@ -98,6 +123,73 @@ Les champs inconnus d'un payload sont ignorés sans erreur. Seule exception : `s
     par `new Date()`, qui l'interpréterait en UTC et pourrait afficher la veille.
   - **Instants** (`created_at`, `arrival_datetime`, `movement_datetime`...) : horodatages ISO en UTC
     (`"2026-10-08T18:40:47.609Z"`).
+
+## Permissions
+
+### Principes
+
+- **Refus par défaut.** Chaque route, lecture comprise, exige une permission nommée
+  `ressource:action`. Sans elle : **403** `"Accès refusé : permissions insuffisantes."`, renvoyé
+  avant toute validation du payload. Seules exceptions : `GET /health` et `POST /auth/login`
+  (publiques), `GET /auth/me`, `PATCH /auth/me`, `POST /auth/logout` et `POST /auth/change-password`
+  (tout compte connecté, même avec un mot de passe temporaire).
+- **Le compte fait foi, pas le token.** Le rôle, le statut actif et les délégations sont relus
+  en base à chaque requête (cache de 30 secondes au plus). Un compte désactivé reçoit **401**
+  `"Compte désactivé ou introuvable."`, même avec un token encore valide.
+- **Délégation.** Un `supervisor` reçoit `imports:create` seulement si l'admin lui a délégué
+  l'import (`can_import`). Le flag n'a aucun effet sur un autre rôle, et la base le refuse.
+- **Permissions effectives** : renvoyées dans le champ `permissions` de `POST /auth/login` et
+  `GET /auth/me`. Le frontend s'en sert pour adapter l'affichage ; le backend reste seul juge.
+
+### Matrice
+
+C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
+
+| Ressource (permissions) | admin | supervisor | operator | viewer |
+|---|---|---|---|---|
+| Comptes (`users:*`) | CRU + désactivation | R | — | — |
+| Journal d'audit (`audit:read`) | R | — | — | — |
+| Bookings (`bookings:*`) | CRUD | CRU | R | R |
+| Conteneurs (`containers:*`) | CRUD | CRU | CRU\* | R |
+| Marquer traité (`containers:process`) | ✓ | ✓ | ✓ | — |
+| Annuler le traitement (`containers:unprocess`) | ✓ | ✓ | — | — |
+| Import Excel (`imports:create`) | ✓ | ✓ si délégué | — | — |
+| Clients (`clients:*`) | CRUD | CRU | R | R |
+| Véhicules (`vehicles:*`) | CRUD | CRU | R | R |
+| Chauffeurs (`drivers:*`) | CRUD | CRU | R | R |
+| Carburant (`fuel:*`) | CRUD | CRU | CR | R |
+| Ventes (`sales:*`) | CRUD | CRU | R | R |
+| Caisse (`cash:read`, `cash:create`) | CR | CR | — | R |
+| Contre-écriture de caisse (`cash:reverse`) | ✓ | ✓ | — | — |
+| Dépenses (`expenses:*`) | CRUD | CRU | — | R |
+| Mouvements de conteneurs (`movements:*`) | CRUD | R | R | R |
+| Plan comptable (`accounts:*`) | CRUD | R | R | R |
+| Embeddings du chatbot (`embeddings:*`) | CRUD | R | R | R |
+
+\* L'`operator` ne modifie que les conteneurs **qu'il a créés** et qui ne sont **pas encore traités**
+(sinon **403**). Il peut en revanche marquer traité n'importe quel conteneur. Techniquement :
+`containers:update` ouvre la route, et seule `containers:update_any` (admin, supervisor) lève la
+restriction de propriété.
+
+Caisse : aucune modification ni suppression, pour personne (les routes n'existent pas et la base
+les refuse) ; une erreur se corrige par une [contre-écriture](#caisse). Mouvements, plan comptable et embeddings ne s'écrivent pas depuis l'exploitation :
+un mouvement est créé par « Marquer traité ».
+
+### Correspondance méthode → permission
+
+| Méthode | Action | Exemple |
+|---|---|---|
+| `GET` | `read` | `GET /clients/:id` → `clients:read` |
+| `POST` | `create` | `POST /fuel` → `fuel:create` |
+| `PUT`, `PATCH` | `update` | `PUT /bookings/:id` → `bookings:update` |
+| `DELETE` | `delete` | `DELETE /expenses/:id` → `expenses:delete` |
+
+Exceptions : `POST /containers/:id/mark-processed` → `containers:process` ;
+`POST /containers/:id/cancel-processing` → `containers:unprocess` ;
+`PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update`.
+
+Cette matrice est vérifiée automatiquement : un test envoie une requête réelle sur chaque route
+pour chaque profil (admin, supervisor avec et sans délégation, operator, viewer, sans token).
 
 ## Santé
 
@@ -136,8 +228,12 @@ curl -X POST http://localhost:5000/api/auth/login \
       "email": "admin@example.com",
       "full_name": "Administrateur SOBRO",
       "role": "admin",
+      "is_active": true,
+      "can_import": false,
+      "must_change_password": false,
       "created_at": "2026-10-09T10:12:00.000Z",
-      "updated_at": "2026-10-09T10:12:00.000Z"
+      "updated_at": "2026-10-09T10:12:00.000Z",
+      "permissions": ["accounts:create", "accounts:delete", "...", "vehicles:update"]
     }
   },
   "error": null
@@ -146,35 +242,13 @@ curl -X POST http://localhost:5000/api/auth/login \
 
 **Erreurs**
 - **401** `"Email ou mot de passe incorrect."` : même message pour un email inconnu et pour un mauvais mot de passe.
+- **403** `"Ce compte est désactivé. Contactez un administrateur."` (seulement si le mot de passe est correct).
 - **400** `"L'email doit être une adresse valide. Le mot de passe est requis."`
-
-### `POST /auth/register`
-
-Crée un compte avec le rôle `operator`. Un champ `role` envoyé par le client est ignoré.
-
-| Champ | Type | Règle |
-|---|---|---|
-| `full_name` | string | requis, 2 à 255 caractères |
-| `email` | string | requis, adresse valide |
-| `password` | string | requis, 8 caractères minimum |
-
-**201**
-
-```json
-{
-  "success": true,
-  "data": { "id": 5, "full_name": "Test Exemple", "email": "nouveau@example.com", "role": "operator" },
-  "error": null
-}
-```
-
-**Erreurs**
-- **409** `"Cet email est déjà utilisé."`
-- **400** : validation.
 
 ### `GET /auth/me`
 
-Renvoie l'utilisateur du token, sans `password_hash`.
+Renvoie l'utilisateur connecté tel qu'il est en base (rôle, statut, délégation), avec ses
+permissions effectives, sans `password_hash`.
 
 **200**
 
@@ -186,23 +260,145 @@ Renvoie l'utilisateur du token, sans `password_hash`.
     "email": "admin@example.com",
     "full_name": "Administrateur SOBRO",
     "role": "admin",
+    "is_active": true,
+    "can_import": false,
+    "must_change_password": false,
     "created_at": "2026-10-09T10:12:00.000Z",
-    "updated_at": "2026-10-09T10:12:00.000Z"
+    "updated_at": "2026-10-09T10:12:00.000Z",
+    "permissions": ["accounts:create", "accounts:delete", "...", "vehicles:update"]
   },
   "error": null
 }
 ```
 
-**Erreurs**
+**Erreurs** (valables pour toutes les routes protégées)
 - **401** `"En-tête Authorization manquant ou invalide."` (pas de token)
 - **401** `"Token invalide ou expiré."`
-- **404** `"Utilisateur introuvable."`
+- **401** `"Compte désactivé ou introuvable."` (token valide, mais compte désactivé ou supprimé)
 
 ### `POST /auth/logout`
 
 **200** `{ "message": "Déconnexion réussie." }`
 
 Le JWT est sans état : la déconnexion consiste, côté client, à supprimer le token.
+
+### `PATCH /auth/me`
+
+Mon profil : chaque utilisateur connecté, quel que soit son rôle, modifie **son propre nom**. Le
+rôle, le statut, la délégation et l'e-mail ne se modifient pas ici (réservés à l'admin) : envoyés,
+ils sont ignorés. Changement journalisé (`user.profile_update`, avant/après).
+
+| Champ | Type | Règle |
+|---|---|---|
+| `full_name` | string | requis, 2 à 255 caractères (espaces de début et de fin retirés) |
+
+**200** : le compte, avec ses `permissions` (même forme que `GET /auth/me`).
+
+**Erreurs** : **400** `"Le nom complet est requis."` ; **401** sans session valide.
+
+### `POST /auth/change-password`
+
+Ouverte à tout compte connecté, y compris avec un mot de passe temporaire. Lève l'obligation de
+changer de mot de passe (`must_change_password` repasse à `false`).
+
+| Champ | Type | Règle |
+|---|---|---|
+| `current_password` | string | requis |
+| `new_password` | string | requis, 12 caractères minimum, 72 octets maximum, différent de l'actuel |
+
+**200** `{ "message": "Mot de passe modifié." }`
+
+**Erreurs**
+- **400** `"Le mot de passe actuel est incorrect."`
+- **400** `"Le nouveau mot de passe doit être différent de l'actuel."`, `"Le nouveau mot de passe doit contenir au moins 12 caractères."`, `"Le nouveau mot de passe ne doit pas dépasser 72 octets."`
+
+### Mot de passe temporaire
+
+Un compte créé ou réinitialisé par un admin a `must_change_password: true`. Il peut se connecter,
+mais **toute route protégée répond 403** `"Vous devez changer votre mot de passe avant de continuer."`
+tant qu'il n'a pas appelé `POST /auth/change-password`. Seules `GET /auth/me`, `POST /auth/logout`
+et `POST /auth/change-password` restent accessibles.
+
+## Comptes utilisateurs
+
+Il n'y a pas d'inscription publique : seul un admin crée les comptes. Un compte ne se supprime pas,
+il se **désactive** (`is_active: false`), pour garder l'historique. Les e-mails sont enregistrés en
+minuscules ; la connexion ignore la casse.
+
+Un compte renvoyé par l'API a cette forme (jamais de `password_hash`) :
+
+```json
+{
+  "id": 7,
+  "email": "lecteur@example.com",
+  "full_name": "Test Exemple",
+  "role": "viewer",
+  "is_active": true,
+  "can_import": false,
+  "must_change_password": true,
+  "created_at": "2026-10-11T08:00:00.000Z",
+  "updated_at": "2026-10-11T08:00:00.000Z"
+}
+```
+
+### `GET /users`
+
+Rôles : `admin`, `supervisor`. Filtres facultatifs : `role`, `is_active` (`true` ou `false`),
+`page`, `limit`. Tri par nom.
+
+**200** `{ "users": [ … ], "pagination": { "page": 1, "limit": 20, "total": 7, "totalPages": 1 } }`
+
+### `GET /users/:id`
+
+Rôles : `admin`, `supervisor`. **404** `"Utilisateur introuvable."`
+
+### `POST /users`
+
+Rôle : `admin`. Le compte devra changer son mot de passe à la première connexion.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `full_name` | string | requis, 2 à 255 caractères |
+| `email` | string | requis, adresse valide, unique (casse ignorée) |
+| `role` | string | requis : `admin`, `supervisor`, `operator` ou `viewer` |
+| `can_import` | booléen | facultatif ; `true` seulement pour un `supervisor` |
+| `temporary_password` | string | requis, 12 caractères minimum, 72 octets maximum |
+
+Le mot de passe temporaire est choisi par l'admin et transmis par lui à l'utilisateur ; l'API ne le
+renvoie jamais.
+
+**201** : le compte créé, avec `"must_change_password": true`.
+
+**Erreurs**
+- **400** : validation, ou `"La délégation de l'import Excel est réservée aux supervisors."`
+- **409** `"Cet email est déjà utilisé."`
+
+### `PATCH /users/:id`
+
+Rôle : `admin`. Champs facultatifs, au moins un : `full_name`, `role`, `can_import`, `is_active`.
+L'e-mail et le mot de passe ne se modifient pas par cette route.
+
+La modification s'applique **immédiatement** : le compte concerné voit ses nouveaux droits (ou est
+déconnecté, s'il est désactivé) dès sa requête suivante. Un `supervisor` qui change de rôle perd
+la délégation de l'import.
+
+**200** : le compte modifié.
+
+**Erreurs**
+- **400** : modification vide (`"Indiquez au moins un champ à modifier."`), délégation à un autre rôle que `supervisor`.
+- **404** `"Utilisateur introuvable."`
+- **409** `"Vous ne pouvez pas désactiver votre propre compte."`, `"Vous ne pouvez pas modifier votre propre rôle."`
+- **409** `"Impossible : c'est le dernier administrateur actif."` : la plateforme garde toujours au moins un admin actif (vérifié sous verrou, même si deux admins agissent en même temps).
+
+### `POST /users/:id/reset-password`
+
+Rôle : `admin`. Pour un utilisateur qui a oublié son mot de passe.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `temporary_password` | string | requis, 12 caractères minimum, 72 octets maximum |
+
+**200** : le compte, avec `"must_change_password": true`. **404** si le compte n'existe pas.
 
 ## Bookings
 
@@ -226,10 +422,11 @@ Paramètres de query, tous facultatifs :
 | `status` | `en_cours`, `cloture` ou `retard` |
 | `shipping_company` | égalité exacte |
 | `client_id` | entier positif |
-| `search` | contenu dans le numéro de booking ou la compagnie (sans tenir compte de la casse) |
+| `search` | contenu dans le numéro de booking, la compagnie **ou le nom du client** (sans tenir compte de la casse ; `%` et `_` sont cherchés tels quels) |
 | `page`, `limit` | voir [Pagination](#pagination) |
 
-Les bookings les plus récents sont renvoyés en premier.
+Les bookings les plus récents sont renvoyés en premier. Chaque booking est accompagné du nom et du
+code de son client (`client_name`, `client_code`) : inutile de charger la liste des clients pour les afficher.
 
 ```bash
 curl "http://localhost:5000/api/bookings?status=retard&page=1&limit=20" -H "Authorization: Bearer <token>"
@@ -252,10 +449,12 @@ curl "http://localhost:5000/api/bookings?status=retard&page=1&limit=20" -H "Auth
         "created_at": "2026-10-09T08:00:00.000Z",
         "updated_at": "2026-10-09T08:00:00.000Z",
         "deleted_at": null,
-        "status": "retard"
+        "status": "retard",
+        "client_name": "PULLMAN TRANSIT",
+        "client_code": "CLI0090"
       }
     ],
-    "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+    "pagination": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 }
   },
   "error": null
 }
@@ -275,7 +474,7 @@ Liste triée des compagnies maritimes des bookings actifs, sans doublon. Elle se
 
 ### `GET /bookings/:id`
 
-Le booking, son statut et **tous** ses conteneurs.
+Le booking, son statut, son client (`client_name`, `client_code`) et **tous** ses conteneurs.
 
 **200**
 
@@ -305,6 +504,7 @@ Le booking, son statut et **tous** ses conteneurs.
         "is_processed": false,
         "arrival_datetime": null,
         "departure_datetime": null,
+        "created_by": 3,
         "created_at": "2026-10-09T08:05:00.000Z",
         "updated_at": "2026-10-09T08:05:00.000Z"
       }
@@ -369,7 +569,7 @@ Rôles : `admin` ou `supervisor`.
 
 | Champ | Type | Règle |
 |---|---|---|
-| `booking_number` | string | requis, 2 à 50 caractères, unique (y compris parmi les bookings supprimés) |
+| `booking_number` | | **interdit** : attribué automatiquement (`BK0001`, `BK0002`…) |
 | `shipping_company` | string | requis, 2 à 100 caractères |
 | `client_id` | entier | requis, le client doit exister |
 | `start_date` | date ISO | requise |
@@ -379,35 +579,174 @@ Rôles : `admin` ou `supervisor`.
 ```bash
 curl -X POST http://localhost:5000/api/bookings \
   -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"booking_number":"BK9900002","shipping_company":"MSC","client_id":90,"start_date":"2026-10-10","end_date":"2026-10-31"}'
+  -d '{"shipping_company":"MSC","client_id":90,"start_date":"2026-10-10","end_date":"2026-10-31"}'
 ```
 
-**201** : le booking créé, avec `"status": "en_cours"` (il n'a encore aucun conteneur). Les champs sont ceux de [`GET /bookings`](#get-bookings).
+**201** : le booking créé, avec son numéro attribué (`"booking_number": "BK0001"`) et `"status": "en_cours"`
+(il n'a encore aucun conteneur). Les champs sont ceux de [`GET /bookings`](#get-bookings).
+
+**Numérotation.** Les numéros `BKnnnn` sont tirés d'une séquence PostgreSQL dédiée
+(`booking_number_seq`), propre à l'application : 4 chiffres au minimum (`BK0001`… `BK9999`, puis
+`BK10000`). Deux créations simultanées n'obtiennent jamais le même numéro ; un numéro déjà pris
+(par un booking importé ou supprimé) est sauté. Un numéro tiré par une création qui échoue n'est pas
+réutilisé : la suite peut avoir des trous. Les bookings **importés** (Excel) gardent le numéro du
+fichier (`ZU1400003`, `BK1400092`…) et ne font pas avancer la séquence.
 
 **Erreurs**
 - **400** `"Le statut est calculé automatiquement à partir des conteneurs et des dates."`
-- **400** : validation, par exemple `"Le numéro de booking est requis. La compagnie maritime est requise."`
+- **400** `"Le numéro de booking est attribué automatiquement."` (numéro envoyé)
+- **400** : validation, par exemple `"La compagnie maritime est requise. Le client est requis."`
 - **403** `"Accès refusé : permissions insuffisantes."`
 - **404** `"Le client #90 n'existe pas."`
-- **409** `"Le numéro de booking "BK9900002" est déjà utilisé."`
+- **409** `"Cette valeur existe déjà."` : très rare, un import a pris le même numéro au même instant ; réessayer.
 
 ### `PUT /bookings/:id`
 
-Rôles : `admin` ou `supervisor`. Mêmes champs que la création, tous facultatifs.
+Rôles : `admin` ou `supervisor`. Mêmes champs que la création, tous facultatifs ; au moins un champ
+(`"Aucune modification fournie."` sinon). Les textes sont débarrassés de leurs espaces de bord
+(« MSC » et « MSC  » ne font pas deux compagnies). Une date envoyée seule est comparée à l'autre date
+enregistrée : la fin ne peut jamais précéder le début. `"end_date": null` efface la date de fin.
 
-**200** : le booking modifié, avec son statut recalculé. Une nouvelle `end_date` peut le faire passer en `retard`.
+**200** : le booking modifié, avec son statut recalculé et son client (`client_name`, `client_code`).
+Une nouvelle `end_date` peut le faire passer en `retard`.
 
-**Erreurs** : 400, 403, 404 (booking ou client introuvable), 409 (numéro déjà utilisé par un autre booking).
+**Erreurs** : 400 (dont `"La date de fin doit être postérieure ou égale à la date de début."`), 403,
+404 (booking ou client introuvable), 409 (numéro déjà utilisé par un autre booking).
 
 ### `DELETE /bookings/:id`
 
-Rôles : `admin` ou `supervisor`. C'est une suppression logique.
+Rôle : `admin`. C'est une suppression logique.
 
 **204** sans corps.
 
 **Erreurs**
 - **409** `"Impossible de supprimer cette réservation : 7 conteneur(s) non traité(s)."`
 - **404** `"Réservation introuvable."`, aussi si le booking est déjà supprimé.
+- **403**
+
+## Clients
+
+Un client (ou fournisseur, ou salarié) est identifié par un **code** `CLI` + 4 chiffres. Le code est
+**généré** à la création s'il n'est pas fourni : plus grand numéro existant + 1 (`CLI0052` après
+`CLI0051`). Le **nom** est obligatoire et unique.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `code` | string | facultatif à la création (généré), 2 à 20 caractères, unique ; ne peut pas être vidé en modification |
+| `name` | string | requis à la création, 2 à 255 caractères, unique **sans tenir compte de la casse** (`Sobro` = `SOBRO`) |
+| `type` | string | `client`, `fournisseur` ou `salarie` ; `client` par défaut à la création |
+| `phone`, `phone_2` | string | saisie libre (30 caractères maximum), **enregistrée au format international E.164** (`+237699001122`) ; sans indicatif, le numéro est camerounais ; une chaîne vide est enregistrée `null` ; `phone_2` exige `phone` et doit en être un numéro différent |
+| `email` | string | adresse e-mail valide |
+| `country`, `region`, `city` | string | 100 caractères maximum |
+| `street` | string | 255 caractères maximum |
+
+Les champs inconnus (`id`, `created_at`…) sont ignorés.
+
+**Téléphones.** Toutes ces saisies donnent `+237699001122` : `699001122`, `699 00 11 22`,
+`699-00-11-22`, `+237 699 00 11 22`, `00237 699 00 11 22`, `237699001122`. Un numéro étranger garde
+son indicatif (`+33 6 12 34 56 78` → `+33612345678`). Un numéro impossible (longueur, préfixe) est
+refusé ; la base l'impose aussi (contraintes `clients_phone_e164_check`, `clients_phone_2_e164_check`).
+
+### `GET /clients`
+
+Paramètres de query, tous facultatifs :
+
+| Paramètre | Règle |
+|---|---|
+| `type` | `client`, `fournisseur` ou `salarie` |
+| `search` | contenu dans le nom **ou** le code (sans tenir compte de la casse ; `%` et `_` sont cherchés tels quels) |
+| `page`, `limit` | voir [Pagination](#pagination) |
+
+Les clients sont triés par code.
+
+```bash
+curl "http://localhost:5000/api/clients?type=client&search=PULLMAN&page=1&limit=20" -H "Authorization: Bearer <token>"
+```
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "clients": [
+      {
+        "id": 90,
+        "code": "CLI0090",
+        "name": "PULLMAN TRANSIT",
+        "type": "client",
+        "phone": "+237699000000",
+        "phone_2": null,
+        "email": null,
+        "country": "Cameroun",
+        "region": "Littoral",
+        "city": "Douala",
+        "street": null,
+        "created_at": "2026-10-09T08:00:00.000Z",
+        "updated_at": "2026-10-09T08:00:00.000Z"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  },
+  "error": null
+}
+```
+
+**Erreur 400** : `"Le type doit être l'une des valeurs : client, fournisseur, salarie."`
+
+### `GET /clients/:id`
+
+Le client et ses compteurs de bookings :
+- `bookings_count` : tous ses bookings, supprimés compris. Au-delà de 0, le client ne peut pas être supprimé ;
+- `deleted_bookings_count` : combien sont supprimés. Ils n'apparaissent pas dans
+  [`GET /bookings?client_id=:id`](#get-bookings), qui liste les bookings actifs du client.
+
+**200** : les champs de `GET /clients`, plus `"bookings_count": 3, "deleted_bookings_count": 1`.
+
+**Erreurs** : **404** `"Client introuvable."` ; **400** pour un identifiant invalide ou supérieur à 2147483647 (`"L'identifiant est trop grand."`, valable pour toutes les routes `/:id`).
+
+### `POST /clients`
+
+Rôles : `admin` ou `supervisor`.
+
+```bash
+curl -X POST http://localhost:5000/api/clients \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"name":"PULLMAN TRANSIT","phone":"699000000","city":"Douala"}'
+```
+
+**201** : le client créé, avec son code généré et `"type": "client"`.
+
+**Erreurs**
+- **400** : validation, par exemple `"Le nom du client est requis. L'adresse e-mail n'est pas valide."`
+- **400** `"Numéro de téléphone invalide : "12". Formats acceptés : +237 699 00 11 22, 699 00 11 22 ou 00237 699 00 11 22."`
+- **400** `"Le second numéro nécessite un premier numéro."`
+- **403** `"Accès refusé : permissions insuffisantes."`
+- **409** `"Le nom de client "PULLMAN TRANSIT" est déjà utilisé."`
+- **409** `"Le code client "CLI0090" est déjà utilisé."`
+- **409** `"Cette valeur existe déjà."` : deux créations simultanées ont obtenu le même code ou le même nom ; réessayer.
+
+### `PUT /clients/:id`
+
+Rôles : `admin` ou `supervisor`. Mêmes champs que la création, tous facultatifs ; au moins un champ.
+Le type n'est jamais remis à `client` par défaut.
+
+**200** : le client modifié.
+
+Les numéros non envoyés gardent leur valeur : on ne peut pas vider `phone` tant que `phone_2` est renseigné.
+
+**Erreurs** : **400** (dont `"Aucune modification fournie."` et `"Le code client ne peut pas être vide."`),
+403, **404** `"Client introuvable."` (vérifié avant l'unicité), **409** (nom ou code déjà utilisé par un autre client).
+
+### `DELETE /clients/:id`
+
+Rôle : `admin`. La suppression est définitive.
+
+**204** sans corps.
+
+**Erreurs**
+- **409** `"Impossible de supprimer le client "PULLMAN TRANSIT" : 3 booking(s), 2 conteneur(s), 1 vente(s) associé(s)."` : seuls les types présents sont cités ; les bookings supprimés comptent.
+- **404** `"Client introuvable."`
 - **403**
 
 ## Conteneurs
@@ -496,6 +835,10 @@ Le conteneur, avec :
       "movement_datetime": "2026-10-03T09:30:00.000Z",
       "vehicle_id": null,
       "driver_id": null,
+      "user_id": 3,
+      "cancelled_at": null,
+      "cancelled_by": null,
+      "cancel_reason": null,
       "created_at": "2026-10-03T09:30:00.000Z"
     }
   ],
@@ -507,7 +850,7 @@ Le conteneur, avec :
 
 ### `POST /containers`
 
-Rôles : `admin` ou `supervisor`.
+Rôles : `admin`, `supervisor` ou `operator` (saisie terrain).
 
 | Champ | Type | Règle |
 |---|---|---|
@@ -536,16 +879,20 @@ curl -X POST http://localhost:5000/api/containers \
 
 ### `PUT /containers/:id`
 
-Rôles : `admin` ou `supervisor`. Mêmes champs que la création, tous facultatifs. Les mêmes contrôles
-d'unicité et d'existence s'appliquent.
+Rôles : `admin` ou `supervisor` sur tout conteneur ; `operator` sur **ses** conteneurs non traités.
+Mêmes champs que la création, tous facultatifs. Les mêmes contrôles d'unicité et d'existence
+s'appliquent. Le contrôle de propriété se fait sous verrou : un conteneur ne peut pas être traité
+entre le contrôle et la modification.
 
 **200** : le conteneur modifié.
 
-**Erreurs** : 400, 403, 404 (conteneur, booking ou client introuvable), 409.
+**Erreurs**
+- **403** `"Vous ne pouvez modifier que les conteneurs que vous avez créés et qui ne sont pas encore traités."`
+- 400, 404 (conteneur, booking ou client introuvable), 409.
 
 ### `DELETE /containers/:id`
 
-Rôles : `admin` ou `supervisor`. C'est une suppression **définitive**.
+Rôle : `admin`. C'est une suppression **définitive**.
 
 **204** sans corps.
 
@@ -556,9 +903,10 @@ Rôles : `admin` ou `supervisor`. C'est une suppression **définitive**.
 
 ### `POST /containers/:id/mark-processed`
 
-Rôles : `admin` ou `supervisor`. Marque le conteneur comme traité et enregistre un mouvement `IN`,
-dans une seule transaction. La date du traitement est **celle du serveur**. Un champ de date envoyé
-par le client est ignoré, ce qui empêche d'antidater un traitement.
+Rôles : `admin`, `supervisor` ou `operator`, sur tout conteneur non traité. Marque le conteneur
+comme traité et enregistre un mouvement `IN`, dans une seule transaction. La date du traitement est
+**celle du serveur**, et l'auteur du mouvement (`user_id`) est **l'utilisateur connecté** : une date
+ou un auteur envoyés par le client sont ignorés.
 
 | Champ | Type | Règle |
 |---|---|---|
@@ -570,15 +918,36 @@ par le client est ignoré, ce qui empêche d'antidater un traitement.
 Les stats du booking (`QTE_ENL`, `SOLDE`, statut) en tiennent compte immédiatement.
 
 **Erreurs**
-- **409** `"Ce conteneur est déjà marqué comme traité."`
+- **409** `"Ce conteneur est déjà marqué comme traité."`, y compris si deux requêtes arrivent en même
+  temps : un seul mouvement `IN` actif peut exister par conteneur (garanti aussi par la base).
 - **404** `"Conteneur introuvable."`
 - **403**
+
+### `POST /containers/:id/cancel-processing`
+
+Rôles : `admin` ou `supervisor`. Annule un traitement fait par erreur : le conteneur redevient « à
+traiter » (`is_processed: false`, `departure_datetime: null`) et son mouvement `IN` est **marqué
+annulé** (`cancelled_at`, `cancelled_by`, `cancel_reason`), jamais supprimé. Les stats du booking
+reculent aussitôt, et le conteneur peut être traité de nouveau.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `reason` | string | requis, 3 à 500 caractères |
+
+**200** : le conteneur, avec `cancelled_movement_id` (le mouvement annulé).
+
+**Erreurs**
+- **400** `"Le motif de l'annulation est requis."`
+- **404** `"Conteneur introuvable."`
+- **409** `"Ce conteneur n'est pas marqué comme traité."`
+- **409** `"Impossible : le booking de ce conteneur a été supprimé."`
+- **403** pour l'`operator` et le `viewer`.
 
 ## Import Excel
 
 ### `POST /imports/excel?mode=preview|commit`
 
-Rôle : `admin`.
+Rôle : `admin`, ou un `supervisor` à qui l'admin a délégué l'import (`can_import`).
 
 - `preview` (par défaut) : effectue tous les contrôles, **sans écrire en base**.
 - `commit` : effectue l'import réel.
@@ -630,33 +999,213 @@ Le champ `rows[].status` vaut `new`, `existing` ou `error`.
 
 **Erreurs**
 - **400** : `"Seuls les fichiers Excel .xlsx sont acceptés."`, `"Fichier trop volumineux (5 Mo maximum)."`, `"Aucune ligne de données sous l'en-tête."`, `"Trop de lignes (…)"`, `"Le mode doit être « preview » ou « commit »."`
-- **403** : rôle autre que `admin`.
+- **403** : ni `admin`, ni `supervisor` avec délégation.
 - **409** `"Un import est déjà en cours. Réessayez dans quelques instants."` : un seul `commit` à la fois. Les aperçus restent possibles.
+
+## Caisse
+
+La caisse est un registre **en ajout seul** : une écriture ne se modifie ni ne se supprime, pour
+personne (il n'y a pas de route `PUT` ou `DELETE`, et la base refuse `UPDATE`, `DELETE` et
+`TRUNCATE`, même en SQL direct). Une erreur se corrige par une **contre-écriture**.
+
+- **Solde calculé par le serveur** (`balance_after`) : solde de la caisse après l'écriture, dans
+  l'ordre de saisie. Il est calculé en base, sous un verrou qui sérialise les écritures : deux
+  saisies simultanées ne peuvent pas produire un solde faux. Une valeur envoyée par le client est
+  ignorée, tout comme l'auteur (`created_by`).
+- **Montants en chaînes** (`"250000.00"`) : la valeur exacte de la base, sans arrondi de virgule
+  flottante. En entrée, un nombre positif avec au plus 2 décimales.
+- **Chaque écriture et contre-écriture est journalisée** (`cash.create`, `cash.reverse`).
+
+Une écriture :
+
+```json
+{
+  "id": 7,
+  "transaction_type": "IN",
+  "amount": "250000.00",
+  "balance_after": "250000.00",
+  "description": "Règlement client",
+  "beneficiary": null,
+  "reference": "REC-0007",
+  "transaction_date": "2026-10-09",
+  "created_by": 2,
+  "reversal_of": null,
+  "reversal_reason": null,
+  "created_at": "2026-10-09T10:15:00.000Z"
+}
+```
+
+### `GET /cash-transactions`
+
+Rôles : `admin`, `supervisor`, `viewer`. Filtres facultatifs : `transaction_type` (`IN`,
+`OUT`), `from` et `to` (dates d'opération `AAAA-MM-JJ`, incluses), `page`, `limit` (50 par
+défaut, 200 au maximum). Ordre de saisie, la plus récente en premier.
+
+**200** `{ "transactions": [ … ], "pagination": { … } }`
+
+### `GET /cash-transactions/balance`
+
+Rôles : `admin`, `supervisor`, `viewer`. **200** `{ "balance": "749.25" }` (`"0.00"` si la caisse est vide).
+
+### `GET /cash-transactions/:id`
+
+Rôles : `admin`, `supervisor`, `viewer`. **404** `"Écriture de caisse introuvable."`
+
+### `POST /cash-transactions`
+
+Rôles : `admin`, `supervisor`.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `transaction_type` | string | requis : `IN` (entrée) ou `OUT` (sortie) |
+| `amount` | nombre | requis, positif, au plus 2 décimales, au plus 9999999999999.99 |
+| `transaction_date` | date `AAAA-MM-JJ` | requise, jamais dans le futur (heure de Douala) |
+| `description`, `beneficiary` | string | facultatifs, 255 caractères maximum |
+| `reference` | string | facultative, 100 caractères maximum |
+
+**201** : l'écriture, avec son solde.
+
+**Erreurs**
+- **409** `"Solde de caisse insuffisant pour cette sortie."` : une sortie ne peut pas rendre le solde négatif.
+- **400** : par exemple `"Le montant ne peut pas avoir plus de 2 décimales."`, `"La date de l'opération ne peut pas être dans le futur."`
+- **403** pour l'`operator` et le `viewer`.
+
+### `POST /cash-transactions/:id/reverse`
+
+Rôles : `admin`, `supervisor`. Crée la contre-écriture : **même montant, type inverse**, datée du
+jour (Douala), liée à l'écriture d'origine (`reversal_of`), avec le motif (`reversal_reason`).
+Une écriture ne se contre-passe qu'une fois, et une contre-écriture ne se contre-passe pas ; la base
+vérifie aussi ces règles. Une contre-écriture est **toujours acceptée, même si le solde devient
+négatif** : bloquer une correction serait pire, et un solde négatif signale l'écart à expliquer.
+
+| Champ | Type | Règle |
+|---|---|---|
+| `reason` | string | requis, 3 à 500 caractères |
+
+**201** : la contre-écriture.
+
+**Erreurs**
+- **404** `"Écriture de caisse introuvable."`
+- **409** `"Cette écriture a déjà été contre-passée (écriture #11)."`
+- **409** `"Une contre-écriture ne peut pas elle-même être contre-passée."`
+- **400** `"Le motif de la contre-écriture est requis."`
+
+## Journal d'audit
+
+Chaque action sensible est enregistrée : **qui** (`user_id`), **quoi** (`action`), **sur quoi**
+(`resource`, `resource_id`), **quand** (`created_at`), avec des détails et l'adresse IP.
+
+- Une écriture et son entrée d'audit sont faites **dans la même transaction** : si l'une échoue,
+  aucune n'est enregistrée. Il n'existe donc pas d'action sans trace.
+- Le journal est **en ajout seul** : aucune route ne le modifie, et la base refuse `UPDATE`,
+  `DELETE` et `TRUNCATE`, même en SQL direct.
+- **Aucun secret** n'y est écrit : tout champ dont le nom contient `password`, `token`, `hash` ou
+  `secret` est retiré des détails.
+
+| Action | Quand | Détails |
+|---|---|---|
+| `auth.login` | connexion réussie | — |
+| `auth.login_failed` | e-mail inconnu (`user_id` vide) ou mauvais mot de passe | e-mail saisi |
+| `auth.login_refused` | bon mot de passe, compte désactivé | motif |
+| `access.denied` | refus 403 d'une permission | permission, méthode, chemin |
+| `user.create` | compte créé | e-mail, rôle, délégation |
+| `user.update` | rôle, délégation, statut ou nom modifié | avant / après des champs modifiés |
+| `user.password_reset` | mot de passe réinitialisé par un admin | — |
+| `user.password_change` | mot de passe changé par l'utilisateur | — |
+| `user.profile_update` | nom modifié par l'utilisateur (Mon profil) | avant / après |
+| `booking.create`, `booking.update`, `booking.delete` | écriture sur un booking | numéro, champs modifiés |
+| `container.create`, `container.update`, `container.delete` | écriture sur un conteneur | numéro, champs modifiés |
+| `container.process` | conteneur marqué traité | numéro, véhicule, chauffeur |
+| `container.unprocess` | traitement annulé | numéro, motif, mouvement annulé |
+| `import.commit` | import Excel réel | fichier, compteurs, nombre d'erreurs |
+| `cash.create` | écriture de caisse | type, montant, solde après |
+| `cash.reverse` | contre-écriture | écriture d'origine, montant, motif |
+
+Les connexions et les refus 403 sont enregistrés hors transaction : une indisponibilité du journal
+ne bloque jamais la réponse. L'import Excel écrit ligne par ligne ; son entrée de synthèse est
+ajoutée à la fin.
+
+### `GET /audit-logs`
+
+Rôle : `admin`. Du plus récent au plus ancien.
+
+| Paramètre | Règle |
+|---|---|
+| `user_id` | entier positif |
+| `action`, `resource`, `resource_id` | égalité exacte |
+| `from`, `to` | dates `AAAA-MM-JJ`, journées entières à l'heure de Douala, `to` inclus |
+| `page`, `limit` | `limit` vaut 50 par défaut, 200 au maximum |
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "logs": [
+      {
+        "id": 128,
+        "user_id": 1,
+        "action": "user.update",
+        "resource": "users",
+        "resource_id": "7",
+        "details": { "before": { "role": "operator" }, "after": { "role": "viewer" } },
+        "ip": "10.0.0.8",
+        "created_at": "2026-10-11T09:15:00.000Z"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 50, "total": 1, "totalPages": 1 }
+  },
+  "error": null
+}
+```
+
+**Erreurs** : **400** `"La date de début doit être une date au format AAAA-MM-JJ."` (aussi pour une
+date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`.
 
 ## Récapitulatif des routes
 
 | Méthode | Route | Rôles | Succès |
 |---|---|---|---|
 | GET | `/health` | public | 200 |
-| POST | `/auth/register` | public | 201 |
 | POST | `/auth/login` | public | 200 |
 | GET | `/auth/me` | connecté | 200 |
+| PATCH | `/auth/me` | connecté | 200 |
 | POST | `/auth/logout` | connecté | 200 |
+| POST | `/auth/change-password` | connecté | 200 |
+| GET | `/users` | admin, supervisor | 200 |
+| GET | `/users/:id` | admin, supervisor | 200 |
+| POST | `/users` | admin | 201 |
+| PATCH | `/users/:id` | admin | 200 |
+| POST | `/users/:id/reset-password` | admin | 200 |
+| GET | `/audit-logs` | admin | 200 |
+| GET | `/cash-transactions` | admin, supervisor, viewer | 200 |
+| GET | `/cash-transactions/balance` | admin, supervisor, viewer | 200 |
+| GET | `/cash-transactions/:id` | admin, supervisor, viewer | 200 |
+| POST | `/cash-transactions` | admin, supervisor | 201 |
+| POST | `/cash-transactions/:id/reverse` | admin, supervisor | 201 |
 | GET | `/bookings` | connecté | 200 |
 | GET | `/bookings/shipping-companies` | connecté | 200 |
 | GET | `/bookings/:id` | connecté | 200 |
 | GET | `/bookings/:id/stats` | connecté | 200 |
 | POST | `/bookings` | admin, supervisor | 201 |
 | PUT | `/bookings/:id` | admin, supervisor | 200 |
-| DELETE | `/bookings/:id` | admin, supervisor | 204 |
+| DELETE | `/bookings/:id` | admin | 204 |
+| GET | `/clients` | connecté | 200 |
+| GET | `/clients/:id` | connecté | 200 |
+| POST | `/clients` | admin, supervisor | 201 |
+| PUT | `/clients/:id` | admin, supervisor | 200 |
+| DELETE | `/clients/:id` | admin | 204 |
 | GET | `/containers` | connecté | 200 |
 | GET | `/containers/:id` | connecté | 200 |
 | GET | `/containers/:id/movements` | connecté | 200 |
-| POST | `/containers` | admin, supervisor | 201 |
-| PUT | `/containers/:id` | admin, supervisor | 200 |
-| DELETE | `/containers/:id` | admin, supervisor | 204 |
-| POST | `/containers/:id/mark-processed` | admin, supervisor | 200 |
-| POST | `/imports/excel` | admin | 200 |
+| POST | `/containers` | admin, supervisor, operator | 201 |
+| PUT | `/containers/:id` | admin, supervisor, operator (ses conteneurs non traités) | 200 |
+| DELETE | `/containers/:id` | admin | 204 |
+| POST | `/containers/:id/mark-processed` | admin, supervisor, operator | 200 |
+| POST | `/containers/:id/cancel-processing` | admin, supervisor | 200 |
+| POST | `/imports/excel` | admin, supervisor délégué | 200 |
 
-Les autres ressources (clients, véhicules, chauffeurs, carburant, mouvements, ventes, caisse,
-dépenses, plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici.
+Les autres ressources (véhicules, chauffeurs, carburant, mouvements, ventes, dépenses,
+plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici ; leurs
+permissions sont déjà appliquées (voir [Permissions](#permissions)).

@@ -1,3 +1,6 @@
+jest.mock('../../services/auditService', () => ({
+  record: jest.fn(async (req, spec, work) => work('trx')),
+}));
 jest.mock('../../models/containerModel', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
@@ -18,6 +21,9 @@ const {
   markProcessed,
   movements,
 } = require('../containerController');
+
+// Utilisateur connecté (relu en base par authenticate dans l'application).
+const ADMIN = { id: 1, role: 'admin', is_active: true, can_import: false };
 
 function mockRes() {
   return {
@@ -95,7 +101,7 @@ describe('create', () => {
     const container = { id: 1, container_number: 'MSCU00001' };
     containerModel.create.mockResolvedValue(container);
 
-    const req = { body: { container_number: 'MSCU00001', booking_id: 5 } };
+    const req = { user: ADMIN, body: { container_number: 'MSCU00001', booking_id: 5 } };
     const res = mockRes();
     const next = jest.fn();
 
@@ -110,7 +116,7 @@ describe('create', () => {
     err.status = 409;
     containerModel.create.mockRejectedValue(err);
 
-    const req = { body: { container_number: 'MSCU00001', booking_id: 5 } };
+    const req = { user: ADMIN, body: { container_number: 'MSCU00001', booking_id: 5 } };
     const res = mockRes();
     const next = jest.fn();
 
@@ -124,7 +130,7 @@ describe('create', () => {
     err.status = 404;
     containerModel.create.mockRejectedValue(err);
 
-    const req = { body: { container_number: 'MSCU00002', booking_id: 999 } };
+    const req = { user: ADMIN, body: { container_number: 'MSCU00002', booking_id: 999 } };
     const res = mockRes();
     const next = jest.fn();
 
@@ -139,7 +145,7 @@ describe('update', () => {
     const container = { id: 1, state: 'VIDE' };
     containerModel.update.mockResolvedValue(container);
 
-    const req = { params: { id: '1' }, body: { state: 'VIDE' } };
+    const req = { user: ADMIN, params: { id: '1' }, body: { state: 'VIDE' } };
     const res = mockRes();
     const next = jest.fn();
 
@@ -151,7 +157,7 @@ describe('update', () => {
   it('returns 404 when the container does not exist', async () => {
     containerModel.update.mockResolvedValue(null);
 
-    const req = { params: { id: '999' }, body: { state: 'VIDE' } };
+    const req = { user: ADMIN, params: { id: '999' }, body: { state: 'VIDE' } };
     const res = mockRes();
     const next = jest.fn();
 
@@ -207,7 +213,7 @@ describe('markProcessed', () => {
     const container = { id: 1, is_processed: true };
     containerModel.markAsProcessed.mockResolvedValue(container);
 
-    const req = { params: { id: '1' }, body: {} };
+    const req = { user: ADMIN, params: { id: '1' }, body: {} };
     const res = mockRes();
     const next = jest.fn();
 
@@ -219,7 +225,7 @@ describe('markProcessed', () => {
   it('returns 404 when the container does not exist', async () => {
     containerModel.markAsProcessed.mockResolvedValue(null);
 
-    const req = { params: { id: '999' }, body: {} };
+    const req = { user: ADMIN, params: { id: '999' }, body: {} };
     const res = mockRes();
     const next = jest.fn();
 
@@ -233,7 +239,7 @@ describe('markProcessed', () => {
     err.status = 409;
     containerModel.markAsProcessed.mockRejectedValue(err);
 
-    const req = { params: { id: '1' }, body: {} };
+    const req = { user: ADMIN, params: { id: '1' }, body: {} };
     const res = mockRes();
     const next = jest.fn();
 

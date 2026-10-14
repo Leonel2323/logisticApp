@@ -1,7 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import Modal from './Modal';
 
 /**
- * Modal de confirmation générique et réutilisable.
+ * Modal de confirmation d'une action destructive, générique et réutilisable.
+ * Repose sur Modal : piège du focus, Échap, focus rendu à l'élément d'origine.
+ * Le focus s'ouvre sur « Annuler » : un Entrée réflexe ne détruit jamais rien.
+ * Pendant l'action (`loading`), la fenêtre ne peut pas être fermée.
  *
  * @param {Object} props
  * @param {boolean} props.open
@@ -25,58 +29,34 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  const confirmButtonRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    confirmButtonRef.current?.focus();
-
-    function handleKeyDown(e) {
-      if (e.key === 'Escape') onCancel();
-    }
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onCancel]);
-
-  if (!open) return null;
+  const cancelButtonRef = useRef(null);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
-        className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl"
-      >
-        <h2 id="confirm-dialog-title" className="text-lg font-semibold text-slate-800">
-          {title}
-        </h2>
-        <p className="mt-2 text-sm text-slate-600">{message}</p>
-        {error && (
-          <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        <div className="mt-6 flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={loading}
-            className="min-h-11 rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {cancelLabel}
-          </button>
-          <button
-            ref={confirmButtonRef}
-            type="button"
-            onClick={onConfirm}
-            disabled={loading}
-            className="min-h-11 rounded bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading ? 'Suppression...' : confirmLabel}
-          </button>
-        </div>
+    <Modal open={open} title={title} description={message} onClose={onCancel} busy={loading} initialFocusRef={cancelButtonRef}>
+      {error && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-inset ring-red-200">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+        <button
+          ref={cancelButtonRef}
+          type="button"
+          onClick={onCancel}
+          disabled={loading}
+          className="min-h-11 cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={loading}
+          className="min-h-11 cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading ? 'Suppression...' : confirmLabel}
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyProcessedContainer, markContainerProcessedInList } from '../bookingStats';
+import {
+  applyProcessedContainer,
+  markContainerProcessedInList,
+  markContainerUnprocessedInList,
+  revertProcessedContainer,
+} from '../bookingStats';
 
 function stats({ status = 'en_cours', is_late = false } = {}) {
   return {
@@ -80,5 +85,60 @@ describe('markContainerProcessedInList', () => {
 
   it('ignores an empty cache', () => {
     expect(markContainerProcessedInList(undefined, 2)).toBeUndefined();
+  });
+});
+
+describe('revertProcessedContainer (annulation d\'un traitement)', () => {
+  const closed = () => ({
+    booking: { id: 101, status: 'cloture', end_date: '2026-12-31' },
+    details: [
+      { type: '40FT', qte_bk: 2, qte_enl: 2, solde: 0, pct: 100 },
+      { type: '20FT', qte_bk: 0, qte_enl: 0, solde: 0, pct: 0 },
+      { type: '10FT', qte_bk: 0, qte_enl: 0, solde: 0, pct: 0 },
+    ],
+    total: { qte_bk: 2, qte_enl: 2, solde: 0, pct: 100 },
+    alerts: { is_late: false, is_almost_done: false, is_empty: false },
+  });
+
+  it('moves one container of the type back from QTE_ENL to SOLDE and reopens the booking', () => {
+    const next = revertProcessedContainer(closed(), '40FT', '2026-10-10');
+
+    expect(next.details[0]).toEqual({ type: '40FT', qte_bk: 2, qte_enl: 1, solde: 1, pct: 50 });
+    expect(next.total).toEqual({ qte_bk: 2, qte_enl: 1, solde: 1, pct: 50 });
+    expect(next.booking.status).toBe('en_cours');
+    expect(next.alerts).toMatchObject({ is_late: false, is_almost_done: false });
+  });
+
+  it('marks the booking late again when its end date is past (Douala date given)', () => {
+    const next = revertProcessedContainer(closed(), '40FT', '2027-01-15');
+
+    expect(next.booking.status).toBe('retard');
+    expect(next.alerts.is_late).toBe(true);
+  });
+
+  it('keeps « presque terminé » when 80 % or more is still done', () => {
+    const base = closed();
+    base.details[0] = { type: '40FT', qte_bk: 10, qte_enl: 10, solde: 0, pct: 100 };
+    base.total = { qte_bk: 10, qte_enl: 10, solde: 0, pct: 100 };
+
+    expect(revertProcessedContainer(base, '40FT', '2026-10-10').alerts.is_almost_done).toBe(true);
+  });
+
+  it('returns the stats unchanged when nothing of that type is processed', () => {
+    const base = closed();
+    expect(revertProcessedContainer(base, '20FT', '2026-10-10')).toBe(base);
+    expect(revertProcessedContainer(undefined, '40FT', '2026-10-10')).toBeUndefined();
+  });
+});
+
+describe('markContainerUnprocessedInList', () => {
+  it('sets the container back to unprocessed, without touching the others', () => {
+    const list = { containers: [{ id: 1, is_processed: true }, { id: 2, is_processed: true }], pagination: {} };
+
+    expect(markContainerUnprocessedInList(list, 2).containers).toEqual([
+      { id: 1, is_processed: true },
+      { id: 2, is_processed: false },
+    ]);
+    expect(markContainerUnprocessedInList(undefined, 2)).toBeUndefined();
   });
 });

@@ -1,4 +1,6 @@
 const containerModel = require('../models/containerModel');
+const audit = require('../services/auditService');
+const containerService = require('../services/containerService');
 const { success, failure } = require('../utils/apiResponse');
 
 async function list(req, res, next) {
@@ -22,7 +24,11 @@ async function detail(req, res, next) {
 
 async function create(req, res, next) {
   try {
-    const container = await containerModel.create(req.body);
+    const container = await audit.record(
+      req,
+      { action: 'container.create', resource: 'containers', details: (c) => ({ container_number: c.container_number, booking_id: c.booking_id }) },
+      (trx) => containerService.createContainer(req.user, req.body, trx)
+    );
     return success(res, container, 201);
   } catch (err) {
     return next(err);
@@ -31,7 +37,11 @@ async function create(req, res, next) {
 
 async function update(req, res, next) {
   try {
-    const container = await containerModel.update(req.params.id, req.body);
+    const container = await audit.record(
+      req,
+      { action: 'container.update', resource: 'containers', resourceId: req.params.id, details: () => ({ changes: req.body }) },
+      (trx) => containerService.updateContainer(req.user, Number(req.params.id), req.body, trx)
+    );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
     return success(res, container);
   } catch (err) {
@@ -41,7 +51,11 @@ async function update(req, res, next) {
 
 async function remove(req, res, next) {
   try {
-    const container = await containerModel.remove(req.params.id);
+    const container = await audit.record(
+      req,
+      { action: 'container.delete', resource: 'containers', resourceId: req.params.id, details: (c) => ({ container_number: c.container_number }) },
+      (trx) => containerModel.remove(req.params.id, trx)
+    );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
     return success(res, null, 204);
   } catch (err) {
@@ -51,7 +65,35 @@ async function remove(req, res, next) {
 
 async function markProcessed(req, res, next) {
   try {
-    const container = await containerModel.markAsProcessed(req.params.id, req.body);
+    const container = await audit.record(
+      req,
+      {
+        action: 'container.process',
+        resource: 'containers',
+        resourceId: req.params.id,
+        details: (c) => ({ container_number: c.container_number, ...req.body }),
+      },
+      (trx) => containerModel.markAsProcessed(req.params.id, { ...req.body, user_id: req.user.id }, trx)
+    );
+    if (!container) return failure(res, 'Conteneur introuvable.', 404);
+    return success(res, container);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function cancelProcessing(req, res, next) {
+  try {
+    const container = await audit.record(
+      req,
+      {
+        action: 'container.unprocess',
+        resource: 'containers',
+        resourceId: req.params.id,
+        details: (c) => ({ container_number: c.container_number, reason: req.body.reason, movement_id: c.cancelled_movement_id }),
+      },
+      (trx) => containerModel.cancelProcessing(req.params.id, { reason: req.body.reason, userId: req.user.id }, trx)
+    );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
     return success(res, container);
   } catch (err) {
@@ -69,4 +111,4 @@ async function movements(req, res, next) {
   }
 }
 
-module.exports = { list, detail, create, update, remove, markProcessed, movements };
+module.exports = { list, detail, create, update, remove, markProcessed, cancelProcessing, movements };

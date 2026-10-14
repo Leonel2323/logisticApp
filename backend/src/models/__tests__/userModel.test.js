@@ -3,72 +3,125 @@ jest.mock('../../config/db', () => jest.fn());
 const db = require('../../config/db');
 const userModel = require('../userModel');
 
-function mockQuery(result) {
-  const query = {
-    select: jest.fn().mockReturnThis(),
-    where: jest.fn().mockReturnThis(),
-    first: jest.fn().mockResolvedValue(result),
-    then: (resolve, reject) => Promise.resolve([result]).then(resolve, reject),
-  };
-  db.mockReturnValue(query);
+// Requête Knex simulée, chaînable et « thenable » (await renvoie `rows`).
+function chain({ rows = [], first } = {}) {
+  const query = {};
+  ['select', 'where', 'whereRaw', 'orderBy', 'limit', 'offset', 'count', 'insert', 'update', 'forUpdate', 'clone'].forEach((method) => {
+    query[method] = jest.fn(() => query);
+  });
+  query.first = jest.fn().mockResolvedValue(first);
+  query.returning = jest.fn().mockResolvedValue(rows);
+  query.del = jest.fn().mockResolvedValue(1);
+  query.then = (resolve, reject) => Promise.resolve(rows).then(resolve, reject);
   return query;
 }
+
+const selected = (query, method = 'select') => query[method].mock.calls.flat(2);
 
 afterEach(() => {
   jest.clearAllMocks();
 });
 
-// Seul findByEmail (vérification du mot de passe au login) lit password_hash.
-describe('colonnes exposées', () => {
-  it.each([
-    ['findById', () => userModel.findById(1)],
-    ['findAll', () => userModel.findAll()],
-  ])('%s never selects password_hash', async (name, call) => {
-    const query = mockQuery({ id: 1 });
+describe('colonnes exposées : jamais password_hash', () => {
+  it('findById selects the public columns, account status included', async () => {
+    const query = chain({ first: { id: 1 } });
+    db.mockReturnValue(query);
 
-    await call();
+    await userModel.findById(1);
 
-    const columns = query.select.mock.calls[0].flat();
-    expect(columns).toEqual(expect.arrayContaining(['id', 'email', 'role']));
-    expect(columns).not.toContain('password_hash');
-    expect(columns).not.toContain('*');
+    expect(selected(query)).toEqual(expect.arrayContaining(['id', 'email', 'role', 'is_active', 'can_import', 'must_change_password']));
+    expect(selected(query)).not.toContain('password_hash');
+    expect(selected(query)).not.toContain('*');
   });
 
-  it('findByEmail looks the user up by email', async () => {
-    const query = mockQuery({ id: 1, password_hash: 'hash' });
+  it('create and update return the public columns, never the hash', async () => {
+    const insert = chain({ rows: [{ id: 3 }] });
+    const update = chain({ rows: [{ id: 3 }] });
+    db.mockReturnValueOnce(insert).mockReturnValueOnce(update);
 
-    await expect(userModel.findByEmail('admin@example.com')).resolves.toMatchObject({ id: 1 });
-    expect(query.where).toHaveBeenCalledWith({ email: 'admin@example.com' });
+    await expect(userModel.create({ email: 'nouveau@example.com', password_hash: 'hash' })).resolves.toEqual({ id: 3 });
+    await expect(userModel.update(3, { full_name: 'Nouveau Nom' })).resolves.toEqual({ id: 3 });
+
+    for (const query of [insert, update]) {
+      expect(selected(query, 'returning')).not.toContain('password_hash');
+      expect(selected(query, 'returning')).not.toContain('*');
+    }
   });
 });
 
-describe('écriture', () => {
-  it('create inserts the user and returns the inserted row', async () => {
-    const query = { insert: jest.fn().mockReturnThis(), returning: jest.fn().mockResolvedValue([{ id: 3 }]) };
-    db.mockReturnValue(query);
-    const data = { full_name: 'Test Exemple', email: 'nouveau@example.com', password_hash: 'hash', role: 'operator' };
+describe('findAll', () => {
+  it('filters by role and status, sorts by name and paginates', async () => {
+    const countQuery = chain({ first: { count: '41' } });
+    const dataQuery = chain({ rows: [{ id: 1 }] });
+    db.mockReturnValueOnce(countQuery).mockReturnValueOnce(dataQuery);
 
-    await expect(userModel.create(data)).resolves.toEqual({ id: 3 });
-    expect(query.insert).toHaveBeenCalledWith(data);
+    const result = await userModel.findAll({ role: 'viewer', is_active: false, page: 2, limit: 20 });
+
+    for (const query of [countQuery, dataQuery]) {
+      expect(query.where).toHaveBeenCalledWith('role', 'viewer');
+      expect(query.where).toHaveBeenCalledWith('is_active', false);
+    }
+    expect(selected(dataQuery)).not.toContain('password_hash');
+    expect(dataQuery.orderBy).toHaveBeenCalledWith('full_name');
+    expect(dataQuery.offset).toHaveBeenCalledWith(20);
+    expect(result).toEqual({ data: [{ id: 1 }], pagination: { page: 2, limit: 20, total: 41, totalPages: 3 } });
   });
 
-  it('update never returns password_hash (same columns as findById)', async () => {
-    const query = { where: jest.fn().mockReturnThis(), update: jest.fn().mockReturnThis(), returning: jest.fn().mockResolvedValue([{ id: 3 }]) };
+  it('does not filter on is_active when it is absent', async () => {
+    const countQuery = chain({ first: { count: '0' } });
+    db.mockReturnValueOnce(countQuery).mockReturnValueOnce(chain());
+
+    const result = await userModel.findAll();
+
+    expect(countQuery.where).not.toHaveBeenCalled();
+    expect(result.pagination).toEqual({ page: 1, limit: 20, total: 0, totalPages: 0 });
+  });
+});
+
+describe('authentification', () => {
+  it('findByEmail ignores the case (one account per address)', async () => {
+    const query = chain({ first: { id: 1, password_hash: 'hash' } });
     db.mockReturnValue(query);
 
-    await expect(userModel.update(3, { full_name: 'Nouveau Nom' })).resolves.toEqual({ id: 3 });
-
-    const columns = query.returning.mock.calls[0][0];
-    expect(columns).toEqual(expect.arrayContaining(['id', 'email', 'role']));
-    expect(columns).not.toContain('password_hash');
-    expect(columns).not.toContain('*');
+    await expect(userModel.findByEmail('Admin@Example.com')).resolves.toMatchObject({ id: 1 });
+    expect(query.whereRaw).toHaveBeenCalledWith('lower(email) = ?', ['admin@example.com']);
   });
 
-  it('remove deletes the user by id', async () => {
-    const query = { where: jest.fn().mockReturnThis(), del: jest.fn().mockResolvedValue(1) };
+  it('findPasswordHash returns only the hash of the account', async () => {
+    const query = chain({ first: { password_hash: 'hash' } });
     db.mockReturnValue(query);
 
-    await expect(userModel.remove(3)).resolves.toBe(1);
-    expect(query.where).toHaveBeenCalledWith({ id: 3 });
+    await expect(userModel.findPasswordHash(4)).resolves.toBe('hash');
+    expect(query.select).toHaveBeenCalledWith('password_hash');
+    expect(query.where).toHaveBeenCalledWith({ id: 4 });
+  });
+
+  it('findPasswordHash returns undefined for an unknown account', async () => {
+    db.mockReturnValue(chain({ first: undefined }));
+
+    await expect(userModel.findPasswordHash(99)).resolves.toBeUndefined();
+  });
+});
+
+describe('transactions', () => {
+  it('lockActiveAdmins locks the active admins rows (FOR UPDATE) inside the transaction', async () => {
+    const query = chain({ rows: [{ id: 1 }, { id: 5 }] });
+    const trx = jest.fn(() => query);
+
+    await expect(userModel.lockActiveAdmins(trx)).resolves.toEqual([1, 5]);
+    expect(trx).toHaveBeenCalledWith('users');
+    expect(query.where).toHaveBeenCalledWith({ role: 'admin', is_active: true });
+    expect(query.forUpdate).toHaveBeenCalled();
+    expect(db).not.toHaveBeenCalled();
+  });
+
+  it('update runs inside the given transaction', async () => {
+    const query = chain({ rows: [{ id: 3 }] });
+    const trx = jest.fn(() => query);
+
+    await userModel.update(3, { role: 'viewer' }, trx);
+
+    expect(trx).toHaveBeenCalledWith('users');
+    expect(db).not.toHaveBeenCalled();
   });
 });

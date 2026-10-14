@@ -10,3 +10,8 @@ export function formatDate(value) {
   const [year, month, day] = value.slice(0, 10).split('-');
   return `${day}/${month}/${year}`;
 }
+
+/** Date du jour à Douala (AAAA-MM-JJ), la même référence que le serveur. */
+export function todayInDouala(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}

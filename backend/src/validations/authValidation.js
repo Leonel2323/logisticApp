@@ -1,27 +1,12 @@
 const Joi = require('joi');
+const { passwordSchema, fullName } = require('./userValidation');
 
-const emailSchema = Joi.string().email().required().messages({
+// Les e-mails sont enregistrés en minuscules : un seul compte par adresse, quelle que soit la casse.
+const emailSchema = Joi.string().trim().lowercase().email().required().messages({
   'string.base': "L'email doit être une chaîne de caractères.",
   'string.empty': "L'email est requis.",
   'string.email': "L'email doit être une adresse valide.",
   'any.required': "L'email est requis.",
-});
-
-const register = Joi.object({
-  full_name: Joi.string().min(2).max(255).required().messages({
-    'string.base': 'Le nom complet doit être une chaîne de caractères.',
-    'string.empty': 'Le nom complet est requis.',
-    'string.min': 'Le nom complet doit contenir au moins {#limit} caractères.',
-    'string.max': 'Le nom complet ne doit pas dépasser {#limit} caractères.',
-    'any.required': 'Le nom complet est requis.',
-  }),
-  email: emailSchema,
-  password: Joi.string().min(8).required().messages({
-    'string.base': 'Le mot de passe doit être une chaîne de caractères.',
-    'string.empty': 'Le mot de passe est requis.',
-    'string.min': 'Le mot de passe doit contenir au moins {#limit} caractères.',
-    'any.required': 'Le mot de passe est requis.',
-  }),
 });
 
 const login = Joi.object({
@@ -33,4 +18,20 @@ const login = Joi.object({
   }),
 });
 
-module.exports = { register, login };
+const changePassword = Joi.object({
+  current_password: Joi.string().required().messages({
+    'string.base': 'Le mot de passe actuel doit être une chaîne de caractères.',
+    'string.empty': 'Le mot de passe actuel est requis.',
+    'any.required': 'Le mot de passe actuel est requis.',
+  }),
+  new_password: passwordSchema('Le nouveau mot de passe')
+    .invalid(Joi.ref('current_password'))
+    .messages({ 'any.invalid': "Le nouveau mot de passe doit être différent de l'actuel." }),
+});
+
+// Mon profil : seul le nom se modifie ici (rôle, statut, délégation : admin uniquement).
+const updateProfile = Joi.object({
+  full_name: fullName.required(),
+});
+
+module.exports = { login, changePassword, updateProfile };

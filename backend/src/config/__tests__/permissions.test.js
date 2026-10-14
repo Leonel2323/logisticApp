@@ -1,0 +1,133 @@
+const { hasPermission, permissionsFor, PERMISSIONS, ROLES } = require('../permissions');
+
+// Matrice attendue, recopiée à la main depuis CLAUDE.md (« Rôles et Permissions »).
+// Ne jamais la générer depuis permissions.js : le test vérifierait le code contre lui-même.
+// containers:update ouvre la route ; sans containers:update_any, on ne modifie que ses propres
+// conteneurs non traités (vérifié par containerService).
+// Mouvements, plan comptable, embeddings : hors matrice ; lecture pour tous, écriture admin.
+const A = 'admin';
+const S = 'supervisor';
+const O = 'operator';
+const V = 'viewer';
+const EVERYONE = [A, S, O, V];
+const EXPECTED = {
+  'users:read': [A, S],
+  'users:create': [A],
+  'users:update': [A],
+  'audit:read': [A],
+  'bookings:read': EVERYONE,
+  'bookings:create': [A, S],
+  'bookings:update': [A, S],
+  'bookings:delete': [A],
+  'containers:read': EVERYONE,
+  'containers:create': [A, S, O],
+  'containers:update': [A, S, O],
+  'containers:update_any': [A, S],
+  'containers:delete': [A],
+  'containers:process': [A, S, O],
+  'containers:unprocess': [A, S],
+  'imports:create': [A],
+  'clients:read': EVERYONE,
+  'clients:create': [A, S],
+  'clients:update': [A, S],
+  'clients:delete': [A],
+  'vehicles:read': EVERYONE,
+  'vehicles:create': [A, S],
+  'vehicles:update': [A, S],
+  'vehicles:delete': [A],
+  'drivers:read': EVERYONE,
+  'drivers:create': [A, S],
+  'drivers:update': [A, S],
+  'drivers:delete': [A],
+  'fuel:read': EVERYONE,
+  'fuel:create': [A, S, O],
+  'fuel:update': [A, S],
+  'fuel:delete': [A],
+  'sales:read': EVERYONE,
+  'sales:create': [A, S],
+  'sales:update': [A, S],
+  'sales:delete': [A],
+  'cash:read': [A, S, V],
+  'cash:create': [A, S],
+  'cash:reverse': [A, S],
+  'expenses:read': [A, S, V],
+  'expenses:create': [A, S],
+  'expenses:update': [A, S],
+  'expenses:delete': [A],
+  'movements:read': EVERYONE,
+  'movements:create': [A],
+  'movements:update': [A],
+  'movements:delete': [A],
+  'accounts:read': EVERYONE,
+  'accounts:create': [A],
+  'accounts:update': [A],
+  'accounts:delete': [A],
+  'embeddings:read': EVERYONE,
+  'embeddings:create': [A],
+  'embeddings:update': [A],
+  'embeddings:delete': [A],
+};
+
+const user = (role, extra = {}) => ({ id: 1, role, is_active: true, can_import: false, ...extra });
+
+describe('matrice des permissions', () => {
+  it('knows the four roles', () => {
+    expect([...ROLES].sort()).toEqual([A, O, S, V].sort());
+  });
+
+  it('declares exactly the expected permissions (no forgotten or extra one)', () => {
+    expect(Object.keys(PERMISSIONS).sort()).toEqual(Object.keys(EXPECTED).sort());
+  });
+
+  it.each(Object.entries(EXPECTED))('%s is granted to [%s] only', (permission, roles) => {
+    for (const role of EVERYONE) {
+      expect({ role, granted: hasPermission(user(role), permission) }).toEqual({ role, granted: roles.includes(role) });
+    }
+  });
+
+  it('the viewer never writes anything', () => {
+    const writes = permissionsFor(user(V)).filter((p) => !p.endsWith(':read'));
+    expect(writes).toEqual([]);
+  });
+
+  it('a cash entry can never be modified or deleted: the permissions do not even exist', () => {
+    expect(PERMISSIONS).not.toHaveProperty('cash:update');
+    expect(PERMISSIONS).not.toHaveProperty('cash:delete');
+  });
+});
+
+describe('délégation de l\'import Excel (can_import)', () => {
+  it('lets a supervisor import only when the admin delegated it', () => {
+    expect(hasPermission(user(S), 'imports:create')).toBe(false);
+    expect(hasPermission(user(S, { can_import: true }), 'imports:create')).toBe(true);
+    expect(permissionsFor(user(S, { can_import: true }))).toContain('imports:create');
+  });
+
+  it('ignores the flag for any other role (only a supervisor can receive it)', () => {
+    expect(hasPermission(user(O, { can_import: true }), 'imports:create')).toBe(false);
+    expect(hasPermission(user(V, { can_import: true }), 'imports:create')).toBe(false);
+  });
+
+  it('delegates nothing else than the import', () => {
+    const delegated = permissionsFor(user(S, { can_import: true }));
+    expect(delegated.filter((p) => !permissionsFor(user(S)).includes(p))).toEqual(['imports:create']);
+  });
+});
+
+describe('refus par défaut', () => {
+  it('denies an inactive account, a missing user, an unknown role or an unknown permission', () => {
+    expect(hasPermission(user(A, { is_active: false }), 'bookings:read')).toBe(false);
+    expect(hasPermission(undefined, 'bookings:read')).toBe(false);
+    expect(hasPermission(user('inconnu'), 'bookings:read')).toBe(false);
+    expect(hasPermission(user(A), 'bookings:archive')).toBe(false);
+  });
+
+  it('lists no permission for an inactive or unknown user', () => {
+    expect(permissionsFor(user(A, { is_active: false }))).toEqual([]);
+    expect(permissionsFor(undefined)).toEqual([]);
+  });
+
+  it('lists the permissions of a user, sorted', () => {
+    expect(permissionsFor(user(O))).toEqual(Object.keys(EXPECTED).filter((p) => EXPECTED[p].includes(O)).sort());
+  });
+});

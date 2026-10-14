@@ -40,6 +40,24 @@ describe('requêtes', () => {
     expect(bookingService.getBookings).toHaveBeenCalledWith({ status: 'retard' });
   });
 
+  it('useBookings keeps the current page on screen while the next one loads', async () => {
+    const page1 = { bookings: [{ id: 1 }], pagination: { page: 1 } };
+    let resolvePage2;
+    bookingService.getBookings
+      .mockResolvedValueOnce(page1)
+      .mockReturnValueOnce(new Promise((resolve) => { resolvePage2 = resolve; }));
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(({ filters }) => useBookings(filters), { wrapper, initialProps: { filters: { page: 1 } } });
+    await waitFor(() => expect(result.current.data).toEqual(page1));
+
+    rerender({ filters: { page: 2 } });
+
+    expect(result.current.data).toEqual(page1);
+    expect(result.current.isLoading).toBe(false);
+    await act(async () => resolvePage2({ bookings: [], pagination: { page: 2 } }));
+  });
+
   it('useBooking does not query without an id', () => {
     const { result } = setup(() => useBooking(undefined));
 
@@ -71,6 +89,43 @@ describe('requêtes', () => {
   });
 });
 
+describe('clés de cache — id texte (URL) ou nombre (API)', () => {
+  it('useBooking and useBookingStats use the same key for 7 and "7"', async () => {
+    bookingService.getBookingById.mockResolvedValue({ id: 7 });
+    bookingService.getBookingStats.mockResolvedValue({ booking: { id: 7 } });
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => ({ a: useBooking(7), b: useBookingStats(7) }), { wrapper });
+    await waitFor(() => expect(result.current.a.isSuccess && result.current.b.isSuccess).toBe(true));
+
+    expect(queryClient.getQueryCache().find({ queryKey: ['booking', '7'] })).toBeDefined();
+    expect(queryClient.getQueryCache().find({ queryKey: ['booking-stats', '7'] })).toBeDefined();
+  });
+
+  it('update with the numeric id refreshes the detail opened from the URL', async () => {
+    bookingService.updateBooking.mockResolvedValue({ id: 7 });
+    const { result, invalidate } = setup(() => useUpdateBooking());
+
+    await act(() => result.current.mutateAsync({ id: 7, data: { end_date: '2026-01-01' } }));
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['booking', '7'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['booking-stats', '7'] });
+  });
+
+  it('delete forgets the deleted detail and its stats (reloading them would give a 404)', async () => {
+    bookingService.deleteBooking.mockResolvedValue(null);
+    const queryClient = new QueryClient();
+    const remove = vi.spyOn(queryClient, 'removeQueries');
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useDeleteBooking(), { wrapper });
+
+    await act(() => result.current.mutateAsync(7));
+
+    expect(remove).toHaveBeenCalledWith({ queryKey: ['booking', '7'] });
+    expect(remove).toHaveBeenCalledWith({ queryKey: ['booking-stats', '7'] });
+  });
+});
+
 describe('mutations — invalidation du cache', () => {
   it('create refreshes the lists', async () => {
     bookingService.createBooking.mockResolvedValue({ id: 9 });
@@ -79,6 +134,8 @@ describe('mutations — invalidation du cache', () => {
     await act(() => result.current.mutateAsync({ booking_number: 'BK1' }));
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bookings'] });
+    // Le compteur de bookings de la fiche client (et le blocage de sa suppression) change.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client'] });
   });
 
   it('update refreshes the lists, the detail and the stats of this booking', async () => {
@@ -88,7 +145,7 @@ describe('mutations — invalidation du cache', () => {
     await act(() => result.current.mutateAsync({ id: '7', data: { end_date: '2026-01-01' } }));
 
     expect(bookingService.updateBooking).toHaveBeenCalledWith('7', { end_date: '2026-01-01' });
-    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['bookings'], ['booking', '7'], ['booking-stats', '7']]);
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['bookings'], ['booking', '7'], ['booking-stats', '7'], ['client']]);
   });
 
   it('delete refreshes the lists, and not on failure', async () => {
@@ -101,5 +158,6 @@ describe('mutations — invalidation du cache', () => {
     bookingService.deleteBooking.mockResolvedValueOnce(null);
     await act(() => result.current.mutateAsync(7));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bookings'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client'] });
   });
 });

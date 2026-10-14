@@ -1,5 +1,7 @@
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { useContainers } from '../hooks/useContainers';
+import { useHereAsReturn } from '../hooks/useReturnTo';
 
 // Seul le total est affiché pour l'instant : une page d'un élément suffit,
 // le nombre de conteneurs vient de pagination.total.
@@ -7,6 +9,11 @@ const COUNT_FILTERS = { limit: 1 };
 
 export default function Containers() {
   const navigate = useNavigate();
+  // Formulaire de création ouvert d'ici : « Annuler » y ramène.
+  const here = useHereAsReturn();
+  // Bouton affiché selon les droits ; le serveur refuse de toute façon (403).
+  const { can } = useAuth();
+  const canCreate = can('containers:create');
   const { data, isLoading, isError, error, refetch } = useContainers(COUNT_FILTERS);
 
   let content;
@@ -43,13 +50,15 @@ export default function Containers() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-800">Conteneurs</h1>
-        <button
-          type="button"
-          onClick={() => navigate('/containers/new')}
-          className="min-h-11 rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-        >
-          Nouveau conteneur
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => navigate('/containers/new', { state: { returnTo: here } })}
+            className="min-h-11 rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          >
+            Nouveau conteneur
+          </button>
+        )}
       </div>
       {content}
     </div>

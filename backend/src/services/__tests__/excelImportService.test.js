@@ -227,6 +227,24 @@ describe('mapHeaders', () => {
 });
 
 describe('importRows', () => {
+  it('records the importing user as author of the containers and of the IN movements', async () => {
+    createStore();
+
+    await importRows([row(2)], { userId: 4 });
+
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ created_by: 4 }));
+    expect(containerModel.markAsProcessed).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ user_id: 4 }));
+  });
+
+  it('leaves the author empty when the import has no user (command line)', async () => {
+    createStore();
+
+    await importRows([row(2)]);
+
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ created_by: null }));
+    expect(containerModel.markAsProcessed).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ user_id: null }));
+  });
+
   it('creates clients, bookings, vehicles, containers and IN movements', async () => {
     const store = createStore({ clients: [{ id: 62, code: 'CLI0062', name: 'AUTRE CLIENT' }] });
     const rows = [
@@ -240,7 +258,8 @@ describe('importRows', () => {
     expect(report.errors).toEqual([]);
 
     const client = store.clients.find((c) => c.name === 'WOURI LOGISTICS');
-    expect(client).toMatchObject({ code: 'CLI0063', phone: '699 00 00 00' });
+    // Téléphone converti au format international E.164.
+    expect(client).toMatchObject({ code: 'CLI0063', phone: '+237699000000' });
 
     // start_date = date la plus ancienne vue pour ce booking, même si elle apparaît après.
     expect(store.bookings[0]).toMatchObject({
@@ -337,12 +356,38 @@ describe('importRows', () => {
     expect(store.bookings[0].client_id).toBe(5);
   });
 
-  it('truncates the phone number to 20 characters', async () => {
+  it('splits a cell holding two numbers into phone and phone_2 (E.164)', async () => {
     const store = createStore();
 
-    await importRows([row(2, { phone: '+237 699 00 00 00 / 677 00 00 00' })]);
+    const report = await importRows([row(2, { phone: '+237 699 00 00 00 / 677 00 00 00' })]);
 
-    expect(store.clients[0].phone).toBe('+237 699 00 00 00 / ');
+    expect(store.clients[0]).toMatchObject({ phone: '+237699000000', phone_2: '+237677000000' });
+    expect(report.warnings).toEqual([]);
+  });
+
+  it('ignores an unreadable phone with a warning but still imports the row', async () => {
+    const store = createStore();
+
+    const report = await importRows([row(2, { phone: '12 / 677 00 00 00' })]);
+
+    expect(report.errors).toEqual([]);
+    expect(store.clients[0]).toMatchObject({ phone: '+237677000000', phone_2: null });
+    expect(report.warnings).toEqual([
+      'Ligne 2 : numéro de téléphone illisible ignoré ("12"). Formats acceptés : +237 699 00 11 22, 699 00 11 22 ou 00237 699 00 11 22.',
+    ]);
+  });
+
+  it('continues the CLI numbering after the highest valid code, ignoring oversized codes', async () => {
+    const store = createStore({
+      clients: [
+        { id: 1, code: 'CLI0062', name: 'AUTRE CLIENT' },
+        { id: 2, code: 'CLI99999999999999999', name: 'CODE SAISI DEMESURE' },
+      ],
+    });
+
+    await importRows([row(2)]);
+
+    expect(store.clients.find((c) => c.name === 'WOURI LOGISTICS').code).toBe('CLI0063');
   });
 
   it('warns about duplicate client names and uses the oldest client', async () => {
@@ -588,7 +633,7 @@ describe('importRows — téléphones client (2 maximum)', () => {
 
     const report = await importRows(phones(['699000115', '699 00 01 15', '699000116']));
 
-    expect(store.clients[0]).toMatchObject({ phone: '699000115', phone_2: '699000116' });
+    expect(store.clients[0]).toMatchObject({ phone: '+237699000115', phone_2: '+237699000116' });
     expect(report.warnings).toEqual([]);
   });
 
@@ -597,9 +642,9 @@ describe('importRows — téléphones client (2 maximum)', () => {
 
     const report = await importRows(phones(['699000115', '699000116', '699000117', '699000118']));
 
-    expect(store.clients[0]).toMatchObject({ phone: '699000115', phone_2: '699000116' });
+    expect(store.clients[0]).toMatchObject({ phone: '+237699000115', phone_2: '+237699000116' });
     expect(report.warnings).toEqual([
-      'Client "WOURI LOGISTICS" : 2 numéros maximum, 2 numéro(s) ignoré(s) (699000117, 699000118).',
+      'Client "WOURI LOGISTICS" : 2 numéros maximum, 2 numéro(s) ignoré(s) (+237699000117, +237699000118).',
     ]);
   });
 
@@ -608,11 +653,11 @@ describe('importRows — téléphones client (2 maximum)', () => {
 
     const report = await importRows(phones(['699 000 115', '699000116', '699000117']));
 
-    expect(clientModel.update).toHaveBeenCalledWith(5, { phone_2: '699000116' });
-    expect(store.clients[0]).toMatchObject({ phone: '699000115', phone_2: '699000116' });
+    expect(clientModel.update).toHaveBeenCalledWith(5, { phone_2: '+237699000116' });
+    expect(store.clients[0]).toMatchObject({ phone: '699000115', phone_2: '+237699000116' });
     expect(report.updated.clients).toBe(1);
     expect(report.warnings).toEqual([
-      'Client "WOURI LOGISTICS" : 2 numéros maximum, 1 numéro(s) ignoré(s) (699000117).',
+      'Client "WOURI LOGISTICS" : 2 numéros maximum, 1 numéro(s) ignoré(s) (+237699000117).',
     ]);
   });
 
@@ -621,8 +666,8 @@ describe('importRows — téléphones client (2 maximum)', () => {
 
     await importRows(phones(['699000115', '699000116']));
 
-    expect(clientModel.update).toHaveBeenCalledWith(5, { phone: '699000115', phone_2: '699000116' });
-    expect(store.clients[0]).toMatchObject({ phone: '699000115', phone_2: '699000116' });
+    expect(clientModel.update).toHaveBeenCalledWith(5, { phone: '+237699000115', phone_2: '+237699000116' });
+    expect(store.clients[0]).toMatchObject({ phone: '+237699000115', phone_2: '+237699000116' });
   });
 
   it('does not touch an existing client whose two slots are taken', async () => {
@@ -632,7 +677,7 @@ describe('importRows — téléphones client (2 maximum)', () => {
 
     expect(clientModel.update).not.toHaveBeenCalled();
     expect(report.updated.clients).toBe(0);
-    expect(report.warnings).toEqual(['Client "WOURI LOGISTICS" : 2 numéros maximum, 1 numéro(s) ignoré(s) (699000115).']);
+    expect(report.warnings).toEqual(['Client "WOURI LOGISTICS" : 2 numéros maximum, 1 numéro(s) ignoré(s) (+237699000115).']);
   });
 
   it('is idempotent: a second run updates nothing', async () => {
@@ -662,6 +707,6 @@ describe('importRows — téléphones client (2 maximum)', () => {
 
     await importRows([row(2, { phone: '699000115' }), row(3, { phone: '699000199', type: '45', container_number: 'MSCU7654321' })]);
 
-    expect(store.clients[0]).toMatchObject({ phone: '699000115', phone_2: null });
+    expect(store.clients[0]).toMatchObject({ phone: '+237699000115', phone_2: null });
   });
 });

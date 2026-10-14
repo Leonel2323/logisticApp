@@ -1,10 +1,24 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../AuthContext';
 
-const authService = vi.hoisted(() => ({ me: vi.fn(), login: vi.fn(), logout: vi.fn() }));
+const { authService, api } = vi.hoisted(() => ({
+  authService: { me: vi.fn(), login: vi.fn(), logout: vi.fn() },
+  api: { handler: null, setUnauthorizedHandler: vi.fn() },
+}));
 
 vi.mock('../../services/authService', () => authService);
+vi.mock('../../services/api', () => ({
+  default: {},
+  setUnauthorizedHandler: (handler) => {
+    api.handler = handler;
+    api.setUnauthorizedHandler(handler);
+  },
+}));
+
+const ADMIN = { id: 1, email: 'admin@example.com', full_name: 'Admin Test', role: 'admin', permissions: ['bookings:read', 'bookings:create'] };
+const VIEWER = { id: 4, email: 'lecteur@example.com', full_name: 'Lecteur Test', role: 'viewer', permissions: ['bookings:read'] };
 
 // Expose l'état du contexte et ses actions au test.
 let auth;
@@ -14,17 +28,22 @@ function Probe() {
   return <p>{auth.isAuthenticated ? `connecté : ${auth.user?.email ?? '?'}` : 'déconnecté'}</p>;
 }
 
+let queryClient;
 function renderProvider() {
+  queryClient = new QueryClient();
   return render(
-    <AuthProvider>
-      <Probe />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  api.handler = null;
 });
 
 afterEach(() => {
@@ -39,14 +58,15 @@ describe('AuthContext — restauration de session', () => {
     expect(authService.me).not.toHaveBeenCalled();
   });
 
-  it('restores the user from a valid stored token', async () => {
+  it('restores the user and their permissions from a valid stored token', async () => {
     localStorage.setItem('token', 'token-valide');
-    authService.me.mockResolvedValue({ data: { data: { id: 1, email: 'admin@example.com', role: 'admin' } } });
+    authService.me.mockResolvedValue({ data: { data: ADMIN } });
 
     renderProvider();
 
     expect(screen.getByText('chargement')).toBeInTheDocument();
     expect(await screen.findByText('connecté : admin@example.com')).toBeInTheDocument();
+    expect(auth.permissions).toEqual(['bookings:read', 'bookings:create']);
   });
 
   it('drops an expired or invalid stored token', async () => {
@@ -60,23 +80,65 @@ describe('AuthContext — restauration de session', () => {
   });
 });
 
+describe('AuthContext — permissions', () => {
+  it('can() answers from the permissions sent by the server, never from the role', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: { ...VIEWER, role: 'admin' } } });
+    renderProvider();
+    await screen.findByText('connecté : lecteur@example.com');
+
+    expect(auth.can('bookings:read')).toBe(true);
+    expect(auth.can('bookings:create')).toBe(false);
+  });
+
+  it('denies everything when logged out', async () => {
+    renderProvider();
+    await screen.findByText('déconnecté');
+
+    expect(auth.can('bookings:read')).toBe(false);
+    expect(auth.permissions).toEqual([]);
+  });
+
+  it('exposes the obligation to change a temporary password', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: { ...VIEWER, must_change_password: true } } });
+    renderProvider();
+    await screen.findByText('connecté : lecteur@example.com');
+
+    expect(auth.mustChangePassword).toBe(true);
+  });
+
+  it('refreshUser reloads the account (e.g. after a password change), updateUser merges a server answer', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me
+      .mockResolvedValueOnce({ data: { data: { ...VIEWER, must_change_password: true } } })
+      .mockResolvedValueOnce({ data: { data: { ...VIEWER, must_change_password: false } } });
+    renderProvider();
+    await screen.findByText('connecté : lecteur@example.com');
+
+    await act(() => auth.refreshUser());
+    expect(auth.mustChangePassword).toBe(false);
+
+    act(() => auth.updateUser({ ...VIEWER, full_name: 'Nouveau Nom' }));
+    expect(auth.user.full_name).toBe('Nouveau Nom');
+  });
+});
+
 describe('AuthContext — connexion / déconnexion', () => {
   it('login stores the token and exposes the user', async () => {
-    authService.login.mockResolvedValue({
-      data: { data: { token: 'nouveau-token', user: { id: 2, email: 'operateur@example.com', role: 'operator' } } },
-    });
+    authService.login.mockResolvedValue({ data: { data: { token: 'nouveau-token', user: VIEWER } } });
     renderProvider();
     await screen.findByText('déconnecté');
 
     let returned;
     await act(async () => {
-      returned = await auth.login('operateur@example.com', 'secret');
+      returned = await auth.login('lecteur@example.com', 'secret');
     });
 
-    expect(authService.login).toHaveBeenCalledWith('operateur@example.com', 'secret');
-    expect(returned).toEqual({ id: 2, email: 'operateur@example.com', role: 'operator' });
+    expect(authService.login).toHaveBeenCalledWith('lecteur@example.com', 'secret');
+    expect(returned).toEqual(VIEWER);
     expect(localStorage.getItem('token')).toBe('nouveau-token');
-    expect(screen.getByText('connecté : operateur@example.com')).toBeInTheDocument();
+    expect(screen.getByText('connecté : lecteur@example.com')).toBeInTheDocument();
   });
 
   it('login failure leaves the session empty and lets the caller handle the error', async () => {
@@ -88,16 +150,63 @@ describe('AuthContext — connexion / déconnexion', () => {
     expect(localStorage.getItem('token')).toBeNull();
   });
 
-  it('logout clears the local session even when the API is unreachable', async () => {
+  it('logout clears the session AND the data cache (shared workstation), even when the API is unreachable', async () => {
     localStorage.setItem('token', 'token-valide');
-    authService.me.mockResolvedValue({ data: { data: { id: 1, email: 'admin@example.com' } } });
+    authService.me.mockResolvedValue({ data: { data: ADMIN } });
     authService.logout.mockRejectedValue(new Error('Network Error'));
     renderProvider();
     await screen.findByText('connecté : admin@example.com');
+    queryClient.setQueryData(['bookings', {}], { bookings: [{ id: 1 }] });
 
     await act(() => auth.logout());
 
     await waitFor(() => expect(screen.getByText('déconnecté')).toBeInTheDocument());
     expect(localStorage.getItem('token')).toBeNull();
+    expect(queryClient.getQueryData(['bookings', {}])).toBeUndefined();
+    expect(auth.sessionNotice).toBeNull();
+  });
+});
+
+describe('AuthContext — session expirée ou compte désactivé', () => {
+  it('a 401 from any request ends the session, clears the cache and explains why', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: ADMIN } });
+    renderProvider();
+    await screen.findByText('connecté : admin@example.com');
+    queryClient.setQueryData(['bookings', {}], { bookings: [{ id: 1 }] });
+
+    act(() => api.handler());
+
+    expect(screen.getByText('déconnecté')).toBeInTheDocument();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(queryClient.getQueryData(['bookings', {}])).toBeUndefined();
+    expect(auth.sessionNotice).toBe('Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.');
+    // Le serveur a déjà refusé le token : pas d'appel de déconnexion inutile.
+    expect(authService.logout).not.toHaveBeenCalled();
+  });
+
+  it('the notice disappears once read, and after a new login', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: ADMIN } });
+    authService.login.mockResolvedValue({ data: { data: { token: 'nouveau', user: ADMIN } } });
+    renderProvider();
+    await screen.findByText('connecté : admin@example.com');
+
+    act(() => api.handler());
+    act(() => auth.clearSessionNotice());
+    expect(auth.sessionNotice).toBeNull();
+
+    act(() => api.handler());
+    await act(() => auth.login('admin@example.com', 'secret'));
+    expect(auth.sessionNotice).toBeNull();
+  });
+
+  it('unregisters its handler when unmounted', async () => {
+    const { unmount } = renderProvider();
+    await screen.findByText('déconnecté');
+
+    unmount();
+
+    expect(api.setUnauthorizedHandler).toHaveBeenLastCalledWith(null);
   });
 });

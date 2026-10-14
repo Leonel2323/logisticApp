@@ -1,5 +1,6 @@
 const bookingModel = require('../models/bookingModel');
 const { buildBookingStats } = require('../services/bookingStatsService');
+const audit = require('../services/auditService');
 const { success, failure } = require('../utils/apiResponse');
 
 async function list(req, res, next) {
@@ -23,7 +24,11 @@ async function detail(req, res, next) {
 
 async function create(req, res, next) {
   try {
-    const booking = await bookingModel.create(req.body);
+    const booking = await audit.record(
+      req,
+      { action: 'booking.create', resource: 'bookings', details: (b) => ({ booking_number: b.booking_number, client_id: b.client_id }) },
+      (trx) => bookingModel.create(req.body, trx)
+    );
     return success(res, booking, 201);
   } catch (err) {
     return next(err);
@@ -32,7 +37,11 @@ async function create(req, res, next) {
 
 async function update(req, res, next) {
   try {
-    const booking = await bookingModel.update(req.params.id, req.body);
+    const booking = await audit.record(
+      req,
+      { action: 'booking.update', resource: 'bookings', resourceId: req.params.id, details: () => ({ changes: req.body }) },
+      (trx) => bookingModel.update(req.params.id, req.body, trx)
+    );
     if (!booking) return failure(res, 'Réservation introuvable.', 404);
     return success(res, booking);
   } catch (err) {
@@ -42,7 +51,11 @@ async function update(req, res, next) {
 
 async function remove(req, res, next) {
   try {
-    const booking = await bookingModel.remove(req.params.id);
+    const booking = await audit.record(
+      req,
+      { action: 'booking.delete', resource: 'bookings', resourceId: req.params.id, details: (b) => ({ booking_number: b.booking_number }) },
+      (trx) => bookingModel.remove(req.params.id, trx)
+    );
     if (!booking) return failure(res, 'Réservation introuvable.', 404);
     return success(res, null, 204);
   } catch (err) {

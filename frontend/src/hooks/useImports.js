@@ -3,7 +3,8 @@ import * as importService from '../services/importService';
 import { useToast } from '../context/ToastContext';
 
 // Données que l'import peut créer ou modifier.
-const IMPORTED_QUERY_KEYS = ['bookings', 'booking', 'booking-stats', 'containers', 'container', 'clients', 'vehicles'];
+// 'client' : l'import complète les téléphones des clients existants (fiches ouvertes).
+const IMPORTED_QUERY_KEYS = ['bookings', 'booking', 'booking-stats', 'containers', 'container', 'clients', 'client', 'vehicles'];
 
 /** Aperçu : aucune écriture, l'erreur éventuelle est affichée dans la page. */
 export function usePreviewExcelImport() {

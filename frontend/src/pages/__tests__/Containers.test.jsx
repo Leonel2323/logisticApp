@@ -3,10 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Containers from '../Containers';
+import LocationProbe from '../../test/LocationProbe';
 
-const { useContainers, refetch } = vi.hoisted(() => ({ useContainers: vi.fn(), refetch: vi.fn() }));
+const { useContainers, refetch, useAuth } = vi.hoisted(() => ({
+  useContainers: vi.fn(),
+  refetch: vi.fn(),
+  useAuth: vi.fn(),
+}));
 
 vi.mock('../../hooks/useContainers', () => ({ useContainers }));
+vi.mock('../../context/AuthContext', () => ({ useAuth }));
+
+function grant(permissions) {
+  useAuth.mockReturnValue({ can: (permission) => permissions.includes(permission) });
+}
 
 function LocationDisplay() {
   const location = useLocation();
@@ -30,6 +40,7 @@ function mockQuery(state) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  grant(['containers:read', 'containers:create']);
 });
 
 describe('Containers', () => {
@@ -77,5 +88,33 @@ describe('Containers', () => {
     await user.click(screen.getByRole('button', { name: 'Nouveau conteneur' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/containers/new');
+  });
+
+  it('hides the creation button from a role that cannot create containers', () => {
+    grant(['containers:read']);
+    mockQuery({ data: { containers: [], pagination: { total: 3 } } });
+
+    renderPage();
+
+    expect(screen.getByText('3 conteneur(s)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nouveau conteneur' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Containers — formulaire ouvert d’ici : « Annuler » y ramène', () => {
+  it('Nouveau conteneur transmet la liste comme page de retour', async () => {
+    grant(['containers:read', 'containers:create']);
+    render(
+      <MemoryRouter initialEntries={['/containers']}>
+        <Routes>
+          <Route path="/containers" element={<Containers />} />
+          <Route path="/containers/new" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nouveau conteneur' }));
+
+    expect(screen.getByTestId('return-to')).toHaveTextContent('/containers');
   });
 });

@@ -1,3 +1,6 @@
+const { CLIENT_TYPES } = require('../../constants/clientTypes');
+const { formatClientCode } = require('../../utils/clientCode');
+
 // Seed reproductible : PRNG déterministe (pas de dépendance externe type faker).
 function mulberry32(seed) {
   let a = seed;
@@ -59,7 +62,6 @@ const DOUALA_STREETS = [
   'Rue Ivy', 'Avenue du Port', 'Rue Franceville', 'Boulevard des Nations-Unies',
 ];
 
-const CLIENT_TYPES = ['client', 'fournisseur', 'salarie'];
 const COMPANY_NAMES = [
   'PULLMAN', 'SOCATUR', 'SONARA', 'ALUCAM', 'CIMENCAM', 'BOCOM TRANSIT',
   'CAMRAIL FREIGHT', 'SAGA CAMEROUN', 'BOLLORE TRANSPORT', 'NEPTUNE TRANSIT',
@@ -85,12 +87,9 @@ const VEHICLE_TYPES = ['TRACTEUR', 'REMORQUE', 'CAMION'];
 const VEHICLE_STATUSES = ['disponible', 'en_mission', 'maintenance'];
 const PERMIT_CATEGORIES = ['B', 'C', 'D', 'E'];
 
+// Format international E.164, comme l'exige clients_phone_e164_check.
 function randomPhone() {
-  return `+237 6${pad(int(0, 99999999), 8)}`;
-}
-
-function buildClientCode(i) {
-  return `CLI${pad(i, 4)}`;
+  return `+2376${pad(int(0, 99999999), 8)}`;
 }
 
 function buildBookingNumber(i) {
@@ -154,7 +153,7 @@ exports.seed = async function (knex) {
       const createdAt = addDays(new Date('2025-04-01T00:00:00Z'), int(0, 500));
       const [region, city] = pick(REGIONS_CITIES);
       clients.push({
-        code: buildClientCode(i),
+        code: formatClientCode(i),
         name: `${pick(COMPANY_NAMES)} ${i}`,
         type: pick(CLIENT_TYPES),
         phone: randomPhone(),

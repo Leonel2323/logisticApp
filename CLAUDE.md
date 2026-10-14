@@ -56,8 +56,8 @@ ai-service/    FastAPI
 - Validation Joi sur toutes les routes
 - Messages d'erreur en français
 - Réponses JSON : { data } ou { error }
-- Pagination : ?page=1&limit=20
-- Auth : JWT Bearer, middleware authenticate + authorize(...roles)
+- Pagination : ?page=1&limit=10 (10 lignes par défaut, 100 au maximum)
+- Auth : JWT Bearer, middleware authenticate + requirePermission('ressource:action')
 
 ## Module IA Lite
 - Prédiction épuisement booking (Prophet)
@@ -69,9 +69,62 @@ ai-service/    FastAPI
 - Axios avec interceptor pour le token JWT
 - React Query pour le data fetching (cache + loading + erreurs)
 - Tailwind CSS pour le styling (pas de CSS custom)
-- Composants réutilisables : Table, Pagination, FilterBar, StatusBadge, Loader, ErrorMessage
+- Composants réutilisables : Table, Pagination, FilterBar, StatusBadge, Loader,
+  ConfirmDialog, Modal, Combobox, FormInput/FormSelect/FormTextarea, icons
 - Pages dans /pages, composants dans /components
-- Formulaires : react-hook-form + validation Joi côté client (résumé)
+- Formulaires : react-hook-form + validation côté client, le serveur reste juge
+
+## Standard qualité UI — TOUS les modules (référence : module Clients)
+
+Exigence : **aucune erreur**, rendu de logiciel premium (moderne, sobre, très
+responsive, look & feel soigné), cohérent avec l'existant (palette slate, cartes
+`rounded-xl`, cibles 44 px, anneaux de focus visibles). Chaque module doit être
+**égal ou supérieur** au module Clients (`pages/Clients*.jsx`, `ClientForm`).
+
+### Pages attendues par ressource
+- **Liste** : en-tête (titre + compteur + bouton principal selon le rôle),
+  FilterBar, tableau sur grand écran / cartes sur mobile, pagination.
+  - **10 lignes par page par défaut** (sélecteur 10 / 20 / 50).
+  - Filtres, page et taille **dans l'URL** (`useSearchParams`), valeurs nettoyées
+    (une URL modifiée à la main ne provoque jamais un 400) ; page hors limites → dernière page.
+  - Filtre sur une entité liée ou une liste longue (client, compagnie…) :
+    **Combobox = recherche + liste déroulante** (recherche côté serveur si la
+    liste n'est pas bornée), jamais un simple `<select>` de 100 éléments.
+  - Squelette de chargement, page précédente conservée pendant le chargement
+    (`keepPreviousData`), état vide contextuel (effacer les filtres / créer).
+- **Détail** : fil d'Ariane, en-tête (avatar/titre, badges), actions Modifier /
+  Supprimer selon le rôle, « Retour à la liste » qui conserve les filtres
+  (`location.state.from`), écran « introuvable » (404 et id invalide sans appel API).
+- **Création / modification** : un formulaire partagé (modèle `ClientForm`),
+  validation à la sortie du champ, récapitulatif d'erreurs focalisable, erreurs
+  API placées sous le bon champ, PUT partiel (champs modifiés seulement),
+  confirmation avant d'abandonner une saisie, bouton désactivé pendant l'envoi.
+- **Navigation des formulaires** (création et modification, toutes pages) :
+  création réussie → page propriétaire de ce qui a été créé (sa fiche, sinon la liste du
+  module) ; modification réussie → fiche ; annulation / abandon → page déclencheur telle
+  qu'on l'a quittée (filtres compris), sinon page par défaut du module. Le déclencheur
+  passe `state: { returnTo: useHereAsReturn() }` ; le formulaire utilise `useReturnTo(défaut)`
+  (`hooks/useReturnTo.js`) — jamais l'URL (pas de redirection externe).
+- **Suppression** : ConfirmDialog (focus sur « Annuler »). Si elle est impossible,
+  le dire **avant** (bouton désactivé + raison écrite), le serveur restant juge.
+
+### Règles transverses
+- Messages en français, jamais de message technique (« Network Error ») affiché.
+- Accessibilité WCAG 2.2 AA : contraste ≥ 4,5:1, focus visible, noms accessibles
+  sur les boutons-icônes, `aria-live` pour les compteurs, pas d'emoji comme icône
+  (icônes SVG de `components/icons.jsx`), animations sous `motion-safe:`.
+- React Query : clés normalisées (id en texte), invalidations croisées entre
+  entités liées (ex. un booking modifié rafraîchit la fiche de son client).
+- Téléphones au format E.164 (utils/phone), dates à l'heure de Douala.
+
+### Définition de « terminé »
+1. TDD : tests écrits avant le code (Vitest / Jest), suites complètes vertes,
+   ESLint et build Vite sans erreur.
+2. Skill `ui-ux-pro-max` chargé ; règles critiques vérifiées.
+3. Vérification dans le vrai navigateur (Spector) + captures 375 / 768 / 1440 px,
+   sans défilement horizontal, console sans erreur.
+4. Aucune écriture en base pour « vérifier » (lecture seule ou transaction annulée).
+5. Relecture indépendante (agent) pour les modules importants, puis correction.
 
 ## Commandes
 - `npm run dev` (backend) / `npm run dev` (frontend)
@@ -81,70 +134,82 @@ ai-service/    FastAPI
   chemin, prend l'unique .xlsx de `backend/data/` ; `--dry-run` = aperçu sans écriture
 
 ## Règles
+- Numérotation : code client `CLI0001…` (plus grand + 1) ; numéro de booking créé dans
+  l'application `BK0001…` tiré de la séquence `booking_number_seq` (refusé s'il est envoyé à
+  l'API) ; un booking importé (Excel) garde son numéro. Numéro et code non modifiables dans l'UI.
 - Ne jamais exposer password_hash ni erreurs SQL brutes
 - Toujours vérifier les FK avant insertion
 - Toujours ajouter les index sur les colonnes filtrées
 - TDD : tests avant code pour les nouveaux modules
 - Un endpoint par responsabilité métier. Pas de doublon.
 
-## Jour 12 — Focus : Jalon 2 — Validation Complète Phase 2
+## Reprise Module Conteneurs — Focus
 
-### Objectifs journaliers précis
-1. **Valider le parcours utilisateur complet** : 
-   - Login → Dashboard → Bookings → Détail booking → Créer conteneur → 
-     Marquer traité → Voir stats mises à jour → Retour bookings
-2. **Vérifier la cohérence des données** importées au J11 :
-   - COUNT(*) sur bookings, containers, clients, vehicles
-   - Aucune FK orpheline
-   - Aucun doublon sur container_number
-   - Tous les types valides (40FT/20FT/10FT)
-   - Tous les états valides (PLEIN/VIDE)
-3. **Tester les cas limites** :
-   - Booking vide (0 conteneurs)
-   - Booking presque terminé (pct >= 80%)
-   - Booking en retard (end_date < today && solde > 0)
-   - Conteneur avec numéro dupliqué → erreur 409
-   - Conteneur avec booking_id inexistant → erreur 404
-4. **Vérifier la mise à jour temps réel** :
-   - Marquer un conteneur traité → stats mises à jour instantanément
-   - Invalidation React Query fonctionnelle
-5. **Auditer la qualité** :
-   - Tous les tests backend passent (Jest)
-   - Tous les tests frontend passent (Vitest)
-   - Couverture > 70% sur les modules auth, bookings, containers
-7. **Créer le tag Git `v0.2-metier`** :
-   - Point de restauration pour la Phase 3
-8. **Documenter les endpoints disponibles** :
-   - Liste des routes API (auth, bookings, containers)
-   - Exemples de requêtes/réponses
+### Objectif
+Refaire le module Conteneurs complet (backend + frontend + tests) 
+en suivant EXACTEMENT les conventions des modules auth, bookings, clients pour atteindre un niveau premium.
+NE RIEN CASSER dans le projet existant.
 
-### Contexte technique
-- Phase 2 : Cœur métier (Bookings + Containers + Stats)
-- Phase 1 : Auth validée (tag v0.1-auth)
-- J11 : Import Excel terminé, données réelles en BDD
-- J12 : Validation finale avant Phase 3 (Clients, Flotte, Carburant)
+### Stratégie de reprise sans casse
+1. Inspecter l'existant (routes, contrôleur, modèle, pages, hooks)
+2. Identifier ce qui fonctionne vs ce qui est cassé/incomplet
+3. Créer les fichiers manquants (sans toucher aux fichiers OK)
+4. Corriger les fichiers cassés en préservant les signatures publiques tout en restant coherent.
+5. Tester chaque couche avant de passer à la suivante
 
-### Ce qui doit être prêt pour la Phase 3
-- Le module Bookings/Containers est stable
-- Les stats QTE_BK/QTE_ENL/SOLDE sont fiables
-- Le parcours de saisie est fluide
-- Les données réelles sont en BDD
+### Table containers (existante)
+- id, container_number UNIQUE, type, state, merchandise, 
+  booking_id FK, client_id FK, is_processed, 
+  arrival_datetime, departure_datetime, created_at, deleted_at
 
-### Pièges à éviter (Jour 12)
-- Ne pas oublier de tester le parcours complet de bout en bout (pas juste les unités)
-- Ne pas oublier de tester les cas limites (booking vide, en retard, presque fini)
-- Ne pas oublier de vérifier la cohérence des données importées (COUNT + FK)
-- Ne pas oublier de tester la mise à jour temps réel après markAsProcessed
-- Ne pas oublier de vérifier que les stats sont cohérentes avec l'Excel d'origine
-- Ne pas oublier de tester les erreurs (409, 404, 401, 403)
-- Ne pas oublier de vérifier le responsive (mobile, tablette, desktop)
-- Ne pas oublier de tester avec Spector MCP (UI)
-- Ne pas oublier de créer le tag Git v0.2-metier
-- Ne pas oublier d'enregistrer la démo de 3 minutes
-- Ne pas oublier de documenter les endpoints dans un fichier API.md
+### Endpoints cibles
+- GET /api/containers (pagination + filtres : type, state, booking_id, 
+  client_id, is_processed, search)
+- GET /api/containers/:id (avec booking + client + mouvements)
+- POST /api/containers
+- PUT /api/containers/:id
+- DELETE /api/containers/:id (si aucun mouvement associé)
+- POST /api/containers/:id/mark-processed (crée mouvement IN)
+- POST /api/containers/:id/unmark (admin + supervisor)
+- GET /api/containers/:id/movements (historique)
+- Ajoute les endpoints si manquants
+
+### Règles métier
+- container_number : unique, format alphanumérique
+- type : enum (40HC, 40FT, 20FT, 10FT)
+- state : enum (PLEIN, VIDE)
+- booking_id : FK obligatoire, doit exister
+- client_id : FK optionnel, doit exister si fourni
+- markAsProcessed : transaction (is_processed=true + mouvement IN)
+- unmark : transaction (is_processed=false + mouvement OUT)
+- delete interdit si mouvements associés
+- Aucune troncature de phone
+- Ajoute categorie de conteneur: standard, reefer, open_top, flat_rack, conteneur_citerne et chacune de ces categories a un type( 40HC, 40FT, 20FT, 10FT )
+
+### Permissions
+- GET : tous connectés
+- POST/PUT : admin + supervisor + operator
+- DELETE : admin uniquement
+- mark-processed : admin + supervisor + operator
+- unmark : admin + supervisor
+
+### Pièges à éviter
+- Ne pas casser les fichiers existants (vérifier git diff avant commit)
+- Ne pas oublier la transaction sur markAsProcessed
+- Ne pas oublier de créer le mouvement IN/OUT
+- Ne pas oublier la vérification booking_id existe
+- Ne pas oublier la vérification client_id existe si fourni
+- Ne pas oublier la vérification container_number unique
+- Ne pas oublier la pagination et les filtres
+- Ne pas oublier le loader dans la liste
+- Ne pas oublier la modal de confirmation avant suppression
+- Ne pas oublier d'invalider le cache React Query
+- Ne pas oublier de tester avec Spector MCP
+- Ne pas oublier de tester l'idempotence de markAsProcessed
 
 ### Économie de tokens
 - Ne pas relire tout le projet : `git status` et MCP Supabase suffisent
-- Utiliser Spector MCP pour l'UI, pas de descriptions verbales
-- Prompts spécifiques : cibler les fichiers concernés
-- Un prompt = une tâche (validation, tests, démo séparés)
+- Utiliser Spector MCP pour l'UI
+- Prompts ciblés : « dans containerModel » plutôt que « dans le backend »
+- Un prompt = une tâche
+- Ne pas régénérer les composants existants (Table, FormInput, etc.)
