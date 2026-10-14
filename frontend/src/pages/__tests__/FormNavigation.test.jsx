@@ -58,7 +58,7 @@ beforeEach(() => {
   hooks.useBookings.mockReturnValue({ data: { bookings: [] }, isFetching: false });
   hooks.useShippingCompanies.mockReturnValue({ data: ['MSC'] });
   hooks.useClientSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: 'PULLMAN' });
-  hooks.useCreateContainer.mockReturnValue({ mutate: vi.fn((data, { onSuccess }) => onSuccess({ id: 1 })), isPending: false });
+  hooks.useCreateContainer.mockReturnValue({ mutateAsync: vi.fn(async (data) => ({ id: 1, ...data })) });
 });
 
 function renderForm(path, element, entry) {
@@ -75,7 +75,6 @@ function renderForm(path, element, entry) {
 const location = async () => (await screen.findByTestId('location')).textContent;
 const fromState = () => screen.getByTestId('from').textContent;
 const cancel = () => userEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
-const cancelLink = () => userEvent.click(screen.getAllByRole('link', { name: 'Annuler' })[0]);
 
 // Page déclencheur : la fiche du client 7, ouverte depuis une liste filtrée.
 const FROM_CLIENT = { returnTo: { to: '/clients/7', state: { from: '/clients?type=client' } } };
@@ -99,7 +98,7 @@ describe('Création réussie → page propriétaire de ce qui a été créé', (
     expect(await location()).toBe('/bookings/99');
   });
 
-  it('conteneur (même ouvert depuis une fiche booking) → la liste des conteneurs', async () => {
+  it('conteneur (même ouvert depuis une fiche booking) → sa fiche', async () => {
     renderForm('/containers/new', <ContainerNew />, {
       pathname: '/containers/new',
       search: '?booking_id=9',
@@ -110,7 +109,7 @@ describe('Création réussie → page propriétaire de ce qui a été créé', (
     await userEvent.selectOptions(screen.getByLabelText(/^état/i), 'PLEIN');
     await userEvent.click(screen.getByRole('button', { name: 'Créer le conteneur' }));
 
-    expect(await location()).toBe('/containers');
+    expect(await location()).toBe('/containers/1');
   });
 });
 
@@ -127,13 +126,13 @@ describe('Annulation → page déclencheur, telle qu’on l’a quittée', () =>
   it('conteneur ouvert depuis la fiche booking → retour à la fiche booking (les deux boutons Annuler)', async () => {
     const entry = { pathname: '/containers/new', search: '?booking_id=9', state: { returnTo: { to: '/bookings/9', state: null } } };
     const { unmount } = renderForm('/containers/new', <ContainerNew />, entry);
-    await cancelLink();
+    await cancel();
     expect(await location()).toBe('/bookings/9');
     unmount();
 
     renderForm('/containers/new', <ContainerNew />, entry);
-    const links = screen.getAllByRole('link', { name: 'Annuler' });
-    await userEvent.click(links[links.length - 1]);
+    const buttons = screen.getAllByRole('button', { name: 'Annuler' });
+    await userEvent.click(buttons[buttons.length - 1]);
     expect(await location()).toBe('/bookings/9');
   });
 
@@ -184,7 +183,7 @@ describe('Ouverture directe (sans page déclencheur) → page par défaut', () =
   it('conteneur → la liste des conteneurs', async () => {
     renderForm('/containers/new', <ContainerNew />, '/containers/new');
 
-    await cancelLink();
+    await cancel();
 
     expect(await location()).toBe('/containers');
   });

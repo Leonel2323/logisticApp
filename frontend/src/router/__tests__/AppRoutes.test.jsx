@@ -13,6 +13,7 @@ vi.mock('../../pages/BookingEdit', () => ({ default: () => <h1>Modifier booking<
 vi.mock('../../pages/Containers', () => ({ default: () => <h1>Conteneurs</h1> }));
 vi.mock('../../pages/ContainerNew', () => ({ default: () => <h1>Nouveau conteneur</h1> }));
 vi.mock('../../pages/ContainerDetail', () => ({ default: () => <h1>Détail conteneur</h1> }));
+vi.mock('../../pages/ContainerEdit', () => ({ default: () => <h1>Modifier conteneur</h1> }));
 vi.mock('../../pages/Clients', () => ({ default: () => <h1>Clients</h1> }));
 vi.mock('../../pages/Vehicles', () => ({ default: () => <h1>Véhicules</h1> }));
 vi.mock('../../pages/Drivers', () => ({ default: () => <h1>Chauffeurs</h1> }));
@@ -69,7 +70,7 @@ describe('aiguillage et gardes', () => {
     expect(pageTitle()).toBe(title);
   });
 
-  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/import'], ['/admin/users']])(
+  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/import'], ['/admin/users']])(
     'le lecteur reçoit « Accès refusé » sur %s',
     (path) => {
       renderAt(path);
@@ -83,6 +84,13 @@ describe('aiguillage et gardes', () => {
     renderAt('/containers/new');
 
     expect(pageTitle()).toBe('Nouveau conteneur');
+  });
+
+  it('un opérateur ouvre la modification d’un conteneur (la page vérifie ensuite la propriété)', () => {
+    asUser([...VIEWER, 'containers:update']);
+    renderAt('/containers/501/edit');
+
+    expect(pageTitle()).toBe('Modifier conteneur');
   });
 
   it('un superviseur ouvre la liste des comptes (lecture)', () => {

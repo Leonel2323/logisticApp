@@ -35,7 +35,7 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
                 </span>
               )}
               {item.to ? (
-                <Link to={item.to} className={`rounded break-words text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+                <Link to={item.to} className={`inline-flex min-h-6 items-center rounded break-words text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
                   {item.label}
                 </Link>
               ) : (

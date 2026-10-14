@@ -26,7 +26,7 @@ export default function BookingSelect({ value, onChange, error, hint, required =
       onSearch={onSearch}
       loading={loading}
       onChange={(next) => onChange(next ? Number(next) : null)}
-      placeholder="Rechercher par n°, compagnie ou client…"
+      placeholder="N°, compagnie ou client…"
       emptyMessage="Aucun booking trouvé."
       required={required}
       hint={hint}

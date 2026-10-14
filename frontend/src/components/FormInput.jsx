@@ -16,6 +16,9 @@
  * @param {string} [props.inputMode] - Clavier mobile adapté (ex. "tel", "email").
  * @param {number} [props.maxLength] - Longueur maximale saisissable.
  * @param {boolean} [props.autoFocus] - Focus à l'ouverture (premier champ d'une page de formulaire).
+ * @param {string} [props.autoCapitalize] - Clavier mobile en majuscules (ex. "characters" pour un code).
+ * @param {boolean} [props.spellCheck] - false pour un code ou un numéro (pas de correcteur).
+ * @param {string} [props.inputClassName] - Classes ajoutées au champ (ex. chasse fixe d'un numéro).
  */
 export default function FormInput({
   label,
@@ -31,6 +34,9 @@ export default function FormInput({
   inputMode,
   maxLength,
   autoFocus = false,
+  autoCapitalize,
+  spellCheck,
+  inputClassName = '',
 }) {
   const errorId = `${name}-error`;
   const hintId = `${name}-hint`;
@@ -51,12 +57,14 @@ export default function FormInput({
         maxLength={maxLength}
         // eslint-disable-next-line jsx-a11y/no-autofocus -- premier champ d'une page dédiée à la saisie
         autoFocus={autoFocus}
+        autoCapitalize={autoCapitalize}
+        spellCheck={spellCheck}
         aria-required={required || undefined}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : hint ? hintId : undefined}
         className={`min-h-11 rounded border px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${
           error ? 'border-red-400' : 'border-slate-300'
-        }`}
+        } ${inputClassName}`}
         {...register(name, validationRules)}
       />
       {error ? (

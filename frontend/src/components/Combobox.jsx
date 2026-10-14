@@ -255,8 +255,10 @@ export default function Combobox({
           onClick={openList}
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
+          // Place réservée à droite pour le chevron, la croix et l'indicateur de recherche :
+          // le texte ne passe jamais dessous.
           className={`min-h-11 w-full rounded border bg-white py-2 pl-3 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:bg-slate-50 sm:text-sm ${
-            showClear ? 'pr-20 sm:pr-16' : 'pr-9'
+            showClear ? (loading ? 'pr-24 sm:pr-20' : 'pr-20 sm:pr-16') : loading ? 'pr-14' : 'pr-9'
           } ${error ? 'border-red-400' : 'border-slate-300'}`}
         />
         <div className="absolute inset-y-0 right-1 flex items-center">

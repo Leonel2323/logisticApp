@@ -28,7 +28,7 @@ export default function ClientSelect({ value, onChange, error, hint, required = 
       onSearch={onSearch}
       loading={loading}
       onChange={(next) => onChange(next ? Number(next) : null)}
-      placeholder="Rechercher un client par nom ou code…"
+      placeholder="Nom ou code du client…"
       emptyMessage="Aucun client trouvé."
       required={required}
       hint={hint}

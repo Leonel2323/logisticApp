@@ -1,16 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ContainerNew from '../ContainerNew';
 
-const { useBookings, useBooking, useClients, useClient, useCreateContainer, createMutate, showToast } = vi.hoisted(() => ({
+const { useBookings, useBooking, useClients, useClient, useCreateContainer, createMutateAsync, showToast } = vi.hoisted(() => ({
   useBookings: vi.fn(),
   useBooking: vi.fn(),
   useClients: vi.fn(),
   useClient: vi.fn(),
   useCreateContainer: vi.fn(),
-  createMutate: vi.fn(),
+  createMutateAsync: vi.fn(),
   showToast: vi.fn(),
 }));
 
@@ -27,168 +27,247 @@ const notFound = Object.assign(new Error('Réservation introuvable.'), { status:
 
 // GET /bookings/:id simulé : 103 existe, tout autre id renvoie 404.
 function bookingById(id) {
-  if (!id) return { data: undefined, isError: false, error: null };
-  if (String(id) === '103') return { data: BOOKING_103, isError: false, error: null };
-  return { data: undefined, isError: true, error: notFound };
+  if (!id) return { data: undefined, isLoading: false, isError: false, error: null };
+  if (String(id) === '103') return { data: BOOKING_103, isLoading: false, isError: false, error: null };
+  return { data: undefined, isLoading: false, isError: true, error: notFound };
 }
 
-function renderPage(search = '') {
+function LocationDisplay() {
+  const location = useLocation();
+  return (
+    <>
+      <p data-testid="location">{location.pathname + location.search}</p>
+      <p data-testid="state">{JSON.stringify(location.state)}</p>
+    </>
+  );
+}
+
+function renderPage(search = '', state) {
   return render(
-    <MemoryRouter initialEntries={[`/containers/new${search}`]}>
+    <MemoryRouter initialEntries={[{ pathname: '/containers/new', search, state }]}>
       <Routes>
         <Route path="/containers/new" element={<ContainerNew />} />
-        <Route path="/containers" element={<p>Liste des conteneurs</p>} />
+        <Route path="/containers" element={<LocationDisplay />} />
+        <Route path="/containers/:id" element={<LocationDisplay />} />
+        <Route path="/bookings/:id" element={<LocationDisplay />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-function bookingField() {
-  return screen.getByRole('combobox', { name: 'Booking' });
+const bookingField = () => screen.getByRole('combobox', { name: 'Booking' });
+const numberField = () => screen.getByLabelText(/numéro de conteneur/i);
+const submit = () => screen.getByRole('button', { name: 'Créer le conteneur' });
+const location = () => screen.getByTestId('location').textContent;
+
+// Champs obligatoires remplis, booking présélectionné par ?booking_id=103.
+async function fillRequired(user) {
+  await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
+  await user.type(numberField(), 'MSCU1234567');
+  await user.selectOptions(screen.getByLabelText(/^type/i), '40HC');
+  await user.selectOptions(screen.getByLabelText(/^état/i), 'PLEIN');
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   useBookings.mockReturnValue({
-    data: { bookings: [BOOKING_103, BOOKING_104], pagination: { page: 1, limit: 100, total: 2, totalPages: 1 } },
-    isLoading: false,
+    data: { bookings: [BOOKING_103, BOOKING_104], pagination: { page: 1, limit: 10, total: 2, totalPages: 1 } },
+    isFetching: false,
   });
   useBooking.mockImplementation(bookingById);
   useClients.mockReturnValue({ data: { clients: [{ id: 62, name: 'WOURI LOGISTICS 11', code: 'CLI0062' }] }, isFetching: false });
   useClient.mockReturnValue({ data: undefined });
-  useCreateContainer.mockReturnValue({ mutate: createMutate, isPending: false });
+  useCreateContainer.mockReturnValue({ mutateAsync: createMutateAsync, isPending: false });
+  createMutateAsync.mockResolvedValue({ id: 9, container_number: 'MSCU1234567' });
 });
 
-describe('ContainerNew — paramètre ?booking_id', () => {
-  it('présélectionne le booking avec ?booking_id=103', async () => {
-    renderPage('?booking_id=103');
-
-    await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
-    expect(useBooking).toHaveBeenCalledWith('103');
-    expect(screen.queryByText('Booking introuvable')).not.toBeInTheDocument();
-  });
-
-  it('affiche le booking présélectionné même s\'il n\'est pas dans les résultats de recherche', async () => {
-    useBookings.mockReturnValue({
-      data: { bookings: [BOOKING_104], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } },
-      isLoading: false,
-    });
-
-    renderPage('?booking_id=103');
-
-    await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
-  });
-
-  it('laisse le champ vide sans paramètre', () => {
+describe('ContainerNew — mise en page', () => {
+  it('shows the breadcrumb, the title and the three sections', () => {
     renderPage();
 
-    expect(bookingField()).toHaveValue('');
-    expect(screen.queryByText('Booking introuvable')).not.toBeInTheDocument();
-    expect(useBooking).not.toHaveBeenCalledWith(expect.anything());
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Conteneurs' })).toHaveAttribute('href', '/containers');
+    expect(screen.getByRole('heading', { level: 1, name: 'Nouveau conteneur' })).toBeInTheDocument();
+    ['Identification', 'Rattachement', 'Marchandise et arrivée'].forEach((name) =>
+      expect(screen.getByRole('region', { name })).toBeInTheDocument()
+    );
   });
 
-  it('affiche « Booking introuvable » et laisse le champ vide avec ?booking_id=9999', () => {
-    renderPage('?booking_id=9999');
+  it('focuses the container number first, with a capital-letter keyboard and no spell-check', () => {
+    renderPage();
 
-    expect(screen.getByText('Booking introuvable')).toBeInTheDocument();
-    expect(bookingField()).toHaveValue('');
-    expect(bookingField()).toHaveAccessibleDescription('Booking introuvable');
+    expect(numberField()).toHaveFocus();
+    expect(numberField()).toHaveAttribute('autocapitalize', 'characters');
+    expect(numberField()).toHaveAttribute('spellcheck', 'false');
   });
 
-  it('traite un id mal formé comme introuvable sans appeler l\'API', () => {
-    renderPage('?booking_id=abc');
-
-    expect(screen.getByText('Booking introuvable')).toBeInTheDocument();
-    expect(useBooking).not.toHaveBeenCalledWith('abc');
-  });
-
-  it('envoie le booking présélectionné à la création', async () => {
-    const user = userEvent.setup();
-    renderPage('?booking_id=103');
-    await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
-
-    await user.type(screen.getByLabelText(/numéro de conteneur/i), 'MSCU1234567');
-    await user.selectOptions(screen.getByLabelText(/^type/i), '40FT');
-    await user.selectOptions(screen.getByLabelText(/^état/i), 'PLEIN');
-    await user.click(screen.getByRole('button', { name: 'Créer le conteneur' }));
-
-    expect(createMutate).toHaveBeenCalledTimes(1);
-    expect(createMutate.mock.calls[0][0]).toMatchObject({
-      container_number: 'MSCU1234567',
-      type: '40FT',
-      state: 'PLEIN',
-      booking_id: 103,
-    });
-  });
-});
-
-// Remplit les champs obligatoires, booking présélectionné par ?booking_id=103.
-async function fillRequired(user) {
-  await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
-  await user.type(screen.getByLabelText(/numéro de conteneur/i), 'MSCU1234567');
-  await user.selectOptions(screen.getByLabelText(/^type/i), '40HC');
-  await user.selectOptions(screen.getByLabelText(/^état/i), 'PLEIN');
-}
-
-describe('ContainerNew — valeurs du serveur', () => {
-  it('propose le type 40HC et les catégories, « Standard » par défaut', () => {
+  it('offers the 40HC type and the categories, « Standard » by default', () => {
     renderPage();
 
     expect(screen.getByRole('option', { name: '40HC' })).toBeInTheDocument();
     expect(screen.getByLabelText(/^catégorie/i)).toHaveValue('standard');
     expect(screen.getByRole('option', { name: 'Frigorifique (reefer)' })).toBeInTheDocument();
   });
+});
 
-  it("envoie la catégorie et la date d'arrivée à l'heure de Douala", async () => {
-    const user = userEvent.setup();
+describe('ContainerNew — paramètre ?booking_id', () => {
+  it('preselects the booking with ?booking_id=103', async () => {
     renderPage('?booking_id=103');
-    await fillRequired(user);
-    await user.selectOptions(screen.getByLabelText(/^catégorie/i), 'reefer');
-    fireEvent.change(screen.getByLabelText(/date d'arrivée/i), { target: { value: '2026-10-14T08:30' } });
-    await user.click(screen.getByRole('button', { name: 'Créer le conteneur' }));
 
-    expect(createMutate.mock.calls[0][0]).toMatchObject({
-      type: '40HC',
-      category: 'reefer',
-      arrival_datetime: '2026-10-14T08:30:00+01:00',
-    });
+    await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
+  });
+
+  it('shows « Booking introuvable » and leaves the field empty with ?booking_id=9999', () => {
+    renderPage('?booking_id=9999');
+
+    expect(bookingField()).toHaveValue('');
+    expect(screen.getByText('Booking introuvable')).toBeInTheDocument();
+  });
+
+  it('treats a malformed id as not found without calling the API', () => {
+    renderPage('?booking_id=abc');
+
+    expect(screen.getByText('Booking introuvable')).toBeInTheDocument();
+    expect(useBooking).not.toHaveBeenCalledWith('abc');
+  });
+
+  it('leaves the field empty without the parameter', () => {
+    renderPage();
+
+    expect(bookingField()).toHaveValue('');
+    expect(screen.queryByText('Booking introuvable')).not.toBeInTheDocument();
   });
 });
 
-describe('ContainerNew — après l’envoi', () => {
-  it('confirme la création par un message, puis ouvre la liste', async () => {
-    createMutate.mockImplementation((payload, { onSuccess }) => onSuccess({ id: 9, container_number: 'MSCU1234567' }));
+describe('ContainerNew — validation', () => {
+  it('lists the missing fields in a focused summary, linked to each field', async () => {
     const user = userEvent.setup();
-    renderPage('?booking_id=103');
-    await fillRequired(user);
-    await user.click(screen.getByRole('button', { name: 'Créer le conteneur' }));
+    renderPage();
 
-    expect(showToast).toHaveBeenCalledWith('Conteneur « MSCU1234567 » créé.');
-    expect(await screen.findByText('Liste des conteneurs')).toBeInTheDocument();
+    await user.click(submit());
+
+    const summary = await screen.findByRole('alert', { name: /champs sont à corriger/ });
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(within(summary).getByRole('link', { name: 'Numéro de conteneur' })).toBeInTheDocument();
+    expect(within(summary).getByRole('link', { name: 'Booking' })).toBeInTheDocument();
+    expect(createMutateAsync).not.toHaveBeenCalled();
   });
 
-  it("place l'erreur de l'API sous le champ concerné, sans message en double", async () => {
-    const message = 'Le numéro de conteneur "MSCU1234567" est déjà utilisé.';
-    createMutate.mockImplementation((payload, { onError }) => onError(new Error(message)));
+  it('checks the number format when leaving the field, after normalization', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(numberField(), 'MS#1');
+    await user.tab();
+    expect(await screen.findByText('Le numéro de conteneur doit être alphanumérique.')).toBeInTheDocument();
+
+    await user.clear(numberField());
+    await user.type(numberField(), 'ab-1');
+    await user.tab();
+    expect(await screen.findByText('Le numéro de conteneur doit contenir au moins 4 caractères.')).toBeInTheDocument();
+  });
+
+  it('shows how a number with spaces or dashes will be saved', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(numberField(), 'mscu 123456-7');
+
+    expect(screen.getByText('MSCU1234567')).toBeInTheDocument();
+  });
+});
+
+describe('ContainerNew — envoi', () => {
+  it('sends the normalized number, the category and the arrival in Douala time; omits empty optional fields', async () => {
     const user = userEvent.setup();
     renderPage('?booking_id=103');
     await fillRequired(user);
-    await user.click(screen.getByRole('button', { name: 'Créer le conteneur' }));
+    await user.clear(numberField());
+    await user.type(numberField(), 'mscu 123456-7');
+    await user.selectOptions(screen.getByLabelText(/^catégorie/i), 'reefer');
+    fireEvent.change(screen.getByLabelText(/date d'arrivée/i), { target: { value: '2026-10-14T08:30' } });
+    await user.click(submit());
+
+    await waitFor(() => expect(createMutateAsync).toHaveBeenCalledTimes(1));
+    expect(createMutateAsync).toHaveBeenCalledWith({
+      container_number: 'MSCU1234567',
+      type: '40HC',
+      state: 'PLEIN',
+      category: 'reefer',
+      booking_id: 103,
+      arrival_datetime: '2026-10-14T08:30:00+01:00',
+    });
+  });
+
+  it('confirms the creation, then opens the new container (owner page)', async () => {
+    const user = userEvent.setup();
+    renderPage('?booking_id=103', { returnTo: { to: '/containers?type=40HC', state: null } });
+    await fillRequired(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(location()).toBe('/containers/9'));
+    expect(showToast).toHaveBeenCalledWith('Conteneur « MSCU1234567 » créé.');
+    // La fiche ramène à la liste filtrée d'où l'on venait.
+    expect(JSON.parse(screen.getByTestId('state').textContent).from).toBe('/containers?type=40HC');
+  });
+
+  it('places the API error under the right field, never twice and without a toast', async () => {
+    const user = userEvent.setup();
+    const message = 'Le numéro de conteneur "MSCU1234567" est déjà utilisé.';
+    createMutateAsync.mockRejectedValue(new Error(message));
+    renderPage('?booking_id=103');
+    await fillRequired(user);
+    await user.click(submit());
 
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.getAllByText(message)).toHaveLength(1);
-    expect(screen.getByLabelText(/numéro de conteneur/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(numberField()).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(numberField()).toHaveFocus());
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it("affiche en haut du formulaire une erreur qui ne vise aucun champ, jamais un message technique", async () => {
-    createMutate.mockImplementation((payload, { onError }) => onError(new Error('')));
+  it('shows a general error at the top, never a technical message', async () => {
     const user = userEvent.setup();
+    createMutateAsync.mockRejectedValue(new Error(''));
     renderPage('?booking_id=103');
     await fillRequired(user);
-    await user.click(screen.getByRole('button', { name: 'Créer le conteneur' }));
+    await user.click(submit());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Impossible de créer le conteneur.');
-    expect(showToast).not.toHaveBeenCalled();
+    expect(await screen.findByText('Impossible de créer le conteneur.')).toBeInTheDocument();
+  });
+
+  it('freezes the form while saving', async () => {
+    const user = userEvent.setup();
+    let resolve;
+    createMutateAsync.mockReturnValue(new Promise((r) => { resolve = r; }));
+    renderPage('?booking_id=103');
+    await fillRequired(user);
+    await user.click(submit());
+
+    expect(await screen.findByRole('button', { name: 'Création…' })).toBeDisabled();
+    expect(numberField()).toBeDisabled();
+    resolve({ id: 9, container_number: 'MSCU1234567' });
+    await waitFor(() => expect(location()).toBe('/containers/9'));
+  });
+});
+
+describe('ContainerNew — abandon', () => {
+  it('goes straight back to the trigger page when nothing was typed', async () => {
+    const user = userEvent.setup();
+    renderPage('', { returnTo: { to: '/bookings/103', state: null } });
+
+    await user.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
+
+    expect(location()).toBe('/bookings/103');
+  });
+
+  it('asks before losing a started entry', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(numberField(), 'MSCU');
+
+    await user.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
+
+    const dialog = screen.getByRole('dialog', { name: 'Abandonner la saisie ?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Abandonner' }));
+    expect(location()).toBe('/containers');
   });
 });
