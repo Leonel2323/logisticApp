@@ -7,6 +7,10 @@ const AuthContext = createContext(null);
 
 const SESSION_REFUSED =
   'Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.';
+
+// Seul un refus du serveur met fin à la session. Une coupure réseau, un redémarrage de
+// l'API ou une erreur 5xx ne dit rien de la validité du jeton : on le garde.
+const isSessionRefused = (error) => [401, 403].includes(error?.response?.status);
 const NO_PERMISSIONS = [];
 
 /**
@@ -19,6 +23,8 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionNotice, setSessionNotice] = useState(null);
+  // Jeton conservé mais compte non relu (serveur injoignable au démarrage).
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
 
   // Fin de session locale : jeton, utilisateur ET cache de données (poste partagé :
   // l'utilisateur suivant ne doit jamais voir les données du précédent).
@@ -28,32 +34,46 @@ export function AuthProvider({ children }) {
       setToken(null);
       setUser(null);
       setSessionNotice(notice);
+      setSessionUnavailable(false);
       queryClient.clear();
     },
     [queryClient]
   );
 
-  useEffect(() => {
-    async function checkSession() {
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-      try {
-        const { data } = await authService.me();
-        setUser(data.data?.user ?? data.data);
-      } catch {
+  /** Relit le compte du jeton enregistré. Refus → fin de session ; serveur injoignable → jeton gardé. */
+  const checkSession = useCallback(async () => {
+    if (!localStorage.getItem('token')) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const { data } = await authService.me();
+      setUser(data.data?.user ?? data.data);
+      setSessionUnavailable(false);
+    } catch (error) {
+      setUser(null);
+      if (isSessionRefused(error)) {
         localStorage.removeItem('token');
         setToken(null);
-        setUser(null);
-      } finally {
-        setLoading(false);
+        setSessionUnavailable(false);
+      } else {
+        setSessionUnavailable(true);
       }
+    } finally {
+      setLoading(false);
     }
-    checkSession();
-    // Ne doit s'exécuter qu'une fois au montage, pas à chaque changement de token.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    checkSession();
+  }, [checkSession]);
+
+  // Réseau revenu : nouvelle tentative sans attendre un clic.
+  useEffect(() => {
+    if (!sessionUnavailable) return undefined;
+    window.addEventListener('online', checkSession);
+    return () => window.removeEventListener('online', checkSession);
+  }, [sessionUnavailable, checkSession]);
 
   // Toute réponse 401 (session expirée, compte désactivé) ferme la session.
   useEffect(() => {
@@ -71,6 +91,7 @@ export function AuthProvider({ children }) {
       setToken(newToken);
       setUser(newUser);
       setSessionNotice(null);
+      setSessionUnavailable(false);
       return newUser;
     },
     [queryClient]
@@ -112,12 +133,14 @@ export function AuthProvider({ children }) {
       mustChangePassword: user?.must_change_password === true,
       sessionNotice,
       clearSessionNotice,
+      sessionUnavailable,
+      retrySession: checkSession,
       login,
       logout,
       refreshUser,
       updateUser,
     }),
-    [user, token, loading, permissions, can, sessionNotice, clearSessionNotice, login, logout, refreshUser, updateUser]
+    [user, token, loading, permissions, can, sessionNotice, clearSessionNotice, sessionUnavailable, checkSession, login, logout, refreshUser, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

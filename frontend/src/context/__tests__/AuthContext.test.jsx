@@ -80,6 +80,68 @@ describe('AuthContext — restauration de session', () => {
   });
 });
 
+describe('AuthContext — serveur injoignable au démarrage', () => {
+  const networkError = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' });
+
+  it('keeps the stored token when the API cannot be reached (restart, network cut)', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockRejectedValue(networkError());
+
+    renderProvider();
+
+    await waitFor(() => expect(auth.loading).toBe(false));
+    expect(localStorage.getItem('token')).toBe('token-valide');
+    expect(auth.user).toBeNull();
+    expect(auth.sessionUnavailable).toBe(true);
+  });
+
+  it('keeps the token on a server error too (5xx): only a real refusal ends the session', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockRejectedValue(Object.assign(new Error('500'), { response: { status: 500 } }));
+
+    renderProvider();
+
+    await waitFor(() => expect(auth.sessionUnavailable).toBe(true));
+    expect(localStorage.getItem('token')).toBe('token-valide');
+  });
+
+  it('drops the token on a 403 as on a 401 (disabled account)', async () => {
+    localStorage.setItem('token', 'token-desactive');
+    authService.me.mockRejectedValue(Object.assign(new Error('403'), { response: { status: 403 } }));
+
+    renderProvider();
+
+    expect(await screen.findByText('déconnecté')).toBeInTheDocument();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(auth.sessionUnavailable).toBe(false);
+  });
+
+  it('retrySession restores the session once the API answers again', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockRejectedValueOnce(networkError()).mockResolvedValueOnce({ data: { data: ADMIN } });
+
+    renderProvider();
+    await waitFor(() => expect(auth.sessionUnavailable).toBe(true));
+
+    await act(() => auth.retrySession());
+
+    expect(auth.sessionUnavailable).toBe(false);
+    expect(screen.getByText('connecté : admin@example.com')).toBeInTheDocument();
+  });
+
+  it('retries by itself when the browser gets the network back', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockRejectedValueOnce(networkError()).mockResolvedValueOnce({ data: { data: ADMIN } });
+
+    renderProvider();
+    await waitFor(() => expect(auth.sessionUnavailable).toBe(true));
+
+    act(() => window.dispatchEvent(new Event('online')));
+
+    expect(await screen.findByText('connecté : admin@example.com')).toBeInTheDocument();
+  });
+});
+
 describe('AuthContext — permissions', () => {
   it('can() answers from the permissions sent by the server, never from the role', async () => {
     localStorage.setItem('token', 'token-valide');
