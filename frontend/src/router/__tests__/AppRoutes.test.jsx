@@ -12,6 +12,7 @@ vi.mock('../../pages/BookingDetail', () => ({ default: () => <h1>Détail booking
 vi.mock('../../pages/BookingEdit', () => ({ default: () => <h1>Modifier booking</h1> }));
 vi.mock('../../pages/Containers', () => ({ default: () => <h1>Conteneurs</h1> }));
 vi.mock('../../pages/ContainerNew', () => ({ default: () => <h1>Nouveau conteneur</h1> }));
+vi.mock('../../pages/ContainerDetail', () => ({ default: () => <h1>Détail conteneur</h1> }));
 vi.mock('../../pages/Clients', () => ({ default: () => <h1>Clients</h1> }));
 vi.mock('../../pages/Vehicles', () => ({ default: () => <h1>Véhicules</h1> }));
 vi.mock('../../pages/Drivers', () => ({ default: () => <h1>Chauffeurs</h1> }));
@@ -58,6 +59,7 @@ describe('aiguillage et gardes', () => {
     ['/bookings', 'Bookings'],
     ['/bookings/103', 'Détail booking'],
     ['/containers', 'Conteneurs'],
+    ['/containers/501', 'Détail conteneur'],
     ['/clients', 'Clients'],
     ['/profil', 'Mon profil'],
     ['/dashboard', 'Tableau de bord'],
@@ -75,6 +77,13 @@ describe('aiguillage et gardes', () => {
       expect(pageTitle()).toBe('Accès refusé');
     }
   );
+
+  it('« /containers/new » ouvre la création, jamais la fiche d’un conteneur « new »', () => {
+    asUser([...VIEWER, 'containers:create']);
+    renderAt('/containers/new');
+
+    expect(pageTitle()).toBe('Nouveau conteneur');
+  });
 
   it('un superviseur ouvre la liste des comptes (lecture)', () => {
     asUser([...VIEWER, 'users:read']);

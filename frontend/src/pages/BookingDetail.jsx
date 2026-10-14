@@ -313,6 +313,8 @@ export default function BookingDetail() {
 
 /** Conteneurs du booking, 10 par page, avec leur traitement (marquer / annuler). */
 function BookingContainers({ bookingId }) {
+  // Fiche d'un conteneur ouverte d'ici : son « Retour » ramène à ce booking, filtres compris.
+  const here = useHereAsReturn();
   const { filters, updateParams, handleFilterChange, resetFilters } = useListParams(readContainerFilters);
   const { page } = filters;
   const setPage = (next) => updateParams({ page: next });
@@ -349,7 +351,20 @@ function BookingContainers({ bookingId }) {
   }
 
   const columns = [
-    { key: 'container_number', label: 'N° conteneur', render: (row) => <span className="font-mono font-medium text-slate-900">{row.container_number}</span> },
+    {
+      key: 'container_number',
+      label: 'N° conteneur',
+      render: (row) => (
+        // La fiche du conteneur ramène ici (« Retour à la liste »), filtres compris.
+        <Link
+          to={`/containers/${row.id}`}
+          state={{ from: here.to }}
+          className={`inline-flex min-h-11 items-center rounded font-mono font-medium text-slate-900 hover:underline md:min-h-6 ${FOCUS_RING}`}
+        >
+          {row.container_number}
+        </Link>
+      ),
+    },
     { key: 'type', label: 'Type' },
     { key: 'state', label: 'État' },
     {

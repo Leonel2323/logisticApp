@@ -7,6 +7,7 @@ import BookingDetail from '../pages/BookingDetail';
 import BookingEdit from '../pages/BookingEdit';
 import Containers from '../pages/Containers';
 import ContainerNew from '../pages/ContainerNew';
+import ContainerDetail from '../pages/ContainerDetail';
 import Clients from '../pages/Clients';
 import ClientNew from '../pages/ClientNew';
 import ClientDetail from '../pages/ClientDetail';
@@ -65,6 +66,7 @@ export function AppRoutes() {
 
           <Route element={<RequirePermission permission="containers:read" />}>
             <Route path="/containers" element={<Containers />} />
+            <Route path="/containers/:id" element={<ContainerDetail />} />
           </Route>
           <Route element={<RequirePermission permission="containers:create" />}>
             <Route path="/containers/new" element={<ContainerNew />} />
