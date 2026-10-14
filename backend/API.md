@@ -1488,4 +1488,5 @@ plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore docume
 permissions sont déjà appliquées (voir [Permissions](#permissions)).
 
 Chauffeurs : le téléphone est enregistré au format E.164
-(`+237699001122`) ; une saisie illisible répond **400**.
+(`+237699001122`) ; une saisie illisible répond **400**. `GET /drivers` renvoie tous les chauffeurs,
+triés par nom, chacun avec son véhicule actif (`vehicle_id`, `vehicle_plate`, `null` s'il est libre).

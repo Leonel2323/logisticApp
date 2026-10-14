@@ -65,3 +65,19 @@ describe('driverModel — téléphone au format E.164', () => {
     expect(driver.phone).toBe('+237699001122');
   });
 });
+
+describe('driverModel.findAll — véhicule actuel de chaque chauffeur', () => {
+  it('names the active vehicle of each driver, sorted by name', async () => {
+    db.fake.when(/from "drivers"/, [{ id: 4, first_name: 'Jean', last_name: 'Mbarga', vehicle_id: 7, vehicle_plate: 'TRSRLT0018' }]);
+
+    const drivers = await driverModel.findAll();
+
+    expect(drivers).toEqual([{ id: 4, first_name: 'Jean', last_name: 'Mbarga', vehicle_id: 7, vehicle_plate: 'TRSRLT0018' }]);
+    const [query] = db.fake.queries;
+    expect(query.sql).toBe(
+      'select "d".*, "v"."id" as "vehicle_id", "v"."plate_number" as "vehicle_plate" from "drivers" as "d" ' +
+        'left join "vehicles" as "v" on "v"."driver_id" = "d"."id" and "v"."deleted_at" is null ' +
+        'order by "d"."last_name" asc, "d"."first_name" asc, "d"."id" asc'
+    );
+  });
+});
