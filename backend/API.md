@@ -13,6 +13,7 @@ métier (numéros, compagnies, clients) sont fictives.
 - [Bookings](#bookings)
 - [Clients](#clients)
 - [Conteneurs](#conteneurs)
+- [Mouvements de conteneurs](#mouvements-de-conteneurs)
 - [Import Excel](#import-excel)
 - [Caisse](#caisse)
 - [Journal d'audit](#journal-daudit)
@@ -162,7 +163,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Caisse (`cash:read`, `cash:create`) | CR | CR | — | R |
 | Contre-écriture de caisse (`cash:reverse`) | ✓ | ✓ | — | — |
 | Dépenses (`expenses:*`) | CRUD | CRU | — | R |
-| Mouvements de conteneurs (`movements:*`) | CRUD | R | R | R |
+| Mouvements de conteneurs (`movements:read`) | R | R | R | R |
 | Plan comptable (`accounts:*`) | CRUD | R | R | R |
 | Embeddings du chatbot (`embeddings:*`) | CRUD | R | R | R |
 
@@ -172,8 +173,10 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 restriction de propriété.
 
 Caisse : aucune modification ni suppression, pour personne (les routes n'existent pas et la base
-les refuse) ; une erreur se corrige par une [contre-écriture](#caisse). Mouvements, plan comptable et embeddings ne s'écrivent pas depuis l'exploitation :
-un mouvement est créé par « Marquer traité ».
+les refuse) ; une erreur se corrige par une [contre-écriture](#caisse). Mouvements de conteneurs :
+**historique en lecture seule** pour tous ; un mouvement est créé par « Marquer traité » et ne
+change que par « Annuler le traitement » (voir [Mouvements de conteneurs](#mouvements-de-conteneurs)).
+Plan comptable et embeddings ne s'écrivent pas depuis l'exploitation.
 
 ### Correspondance méthode → permission
 
@@ -969,6 +972,35 @@ reculent aussitôt, et le conteneur peut être traité de nouveau.
 - **409** `"Impossible : le booking de ce conteneur a été supprimé."`
 - **403** pour l'`operator` et le `viewer`.
 
+## Mouvements de conteneurs
+
+Historique **en ajout seul**, en lecture pour tous les utilisateurs connectés (`movements:read`).
+Il n'existe aucune route de création, de modification ni de suppression (**404**, y compris pour
+l'admin) : un mouvement `IN` naît de [`mark-processed`](#post-containersidmark-processed) et ne
+change que par son annulation ([`cancel-processing`](#post-containersidcancel-processing)).
+
+La base le garantit aussi, même en SQL direct (trigger `trg_container_movements_append_only`) :
+suppression et `TRUNCATE` refusés ; aucune colonne descriptive modifiable ; une annulation est
+définitive ; un mouvement est créé actif. Seules exceptions : le véhicule ou le chauffeur retiré
+quand il est supprimé (clé étrangère `ON DELETE SET NULL`), et la remise à zéro des données de démo
+par le seed, qui le déclare dans sa transaction.
+
+### `GET /container-movements`
+
+Paramètres de query, tous facultatifs : `container_id`, `movement_type` (`IN` ou `OUT`),
+`is_cancelled` (`true` ou `false`), `page`, `limit` (10 par défaut, 100 au maximum). Du plus récent
+au plus ancien. Chaque mouvement porte les mêmes noms que l'historique d'un conteneur
+(`vehicle_plate`, `driver_name`, `user_full_name`, `cancelled_by_full_name`), plus
+`container_number`.
+
+**200** `{ "movements": [ … ], "pagination": { "page": 1, "limit": 10, "total": 194, "totalPages": 20 } }`
+
+**400** pour un filtre invalide.
+
+### `GET /container-movements/:id`
+
+**200** : le mouvement, nommé comme dans la liste. **404** `"Mouvement introuvable."`
+
 ## Import Excel
 
 ### `POST /imports/excel?mode=preview|commit`
@@ -1230,6 +1262,8 @@ date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`
 | DELETE | `/containers/:id` | admin | 204 |
 | POST | `/containers/:id/mark-processed` | admin, supervisor, operator | 200 |
 | POST | `/containers/:id/cancel-processing` | admin, supervisor | 200 |
+| GET | `/container-movements` | connecté | 200 |
+| GET | `/container-movements/:id` | connecté | 200 |
 | POST | `/imports/excel` | admin, supervisor délégué | 200 |
 
 Les autres ressources (véhicules, chauffeurs, carburant, mouvements, ventes, dépenses,

@@ -1,27 +1,84 @@
 const db = require('../config/db');
 
+// Historique des conteneurs, en lecture seule ici. Un mouvement naît d'un traitement
+// (containerModel.markAsProcessed) et ne change que par son annulation
+// (containerModel.cancelProcessing) ; la base refuse toute autre écriture (trigger).
 const TABLE = 'container_movements';
 
-async function findAll() {
-  return db(TABLE).select('*');
+// Véhicule, chauffeur et utilisateurs nommés par colonnes choisies : jamais users.*
+// (password_hash).
+const NAMED_COLUMNS = [
+  'm.*',
+  'v.plate_number as vehicle_plate',
+  'd.first_name as driver_first_name',
+  'd.last_name as driver_last_name',
+  'u.full_name as user_full_name',
+  'cu.full_name as cancelled_by_full_name',
+];
+
+const MOST_RECENT_FIRST = [
+  { column: 'm.movement_datetime', order: 'desc' },
+  { column: 'm.id', order: 'desc' },
+];
+
+function namedQuery() {
+  return db(`${TABLE} as m`)
+    .leftJoin('vehicles as v', 'v.id', 'm.vehicle_id')
+    .leftJoin('drivers as d', 'd.id', 'm.driver_id')
+    .leftJoin('users as u', 'u.id', 'm.user_id')
+    .leftJoin('users as cu', 'cu.id', 'm.cancelled_by')
+    .select(...NAMED_COLUMNS);
+}
+
+// Prénom + nom du chauffeur en un champ, sans les colonnes intermédiaires.
+function withDriverName({ driver_first_name: first, driver_last_name: last, ...movement }) {
+  return { ...movement, driver_name: [first, last].filter(Boolean).join(' ') || null };
+}
+
+function applyFilters(query, { container_id, movement_type, is_cancelled } = {}) {
+  if (container_id) query.where('m.container_id', container_id);
+  if (movement_type) query.where('m.movement_type', movement_type);
+  if (is_cancelled === true) query.whereNotNull('m.cancelled_at');
+  if (is_cancelled === false) query.whereNull('m.cancelled_at');
+  return query;
+}
+
+/** Liste paginée de tous les mouvements (GET /container-movements), le plus récent d'abord. */
+async function findAll(filters = {}) {
+  const page = Number(filters.page) > 0 ? Number(filters.page) : 1;
+  const limit = Number(filters.limit) > 0 ? Number(filters.limit) : 10;
+  const offset = (page - 1) * limit;
+
+  const countQuery = applyFilters(db(`${TABLE} as m`), filters).count({ count: '*' }).first();
+  const dataQuery = applyFilters(namedQuery(), filters)
+    .leftJoin('containers as c', 'c.id', 'm.container_id')
+    .select('c.container_number')
+    .orderBy(MOST_RECENT_FIRST)
+    .limit(limit)
+    .offset(offset);
+
+  const [{ count }, rows] = await Promise.all([countQuery, dataQuery]);
+  const total = Number(count);
+
+  return {
+    data: rows.map(withDriverName),
+    pagination: { page, limit, total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) },
+  };
 }
 
 async function findById(id) {
-  return db(TABLE).where({ id }).first();
+  const row = await namedQuery()
+    .leftJoin('containers as c', 'c.id', 'm.container_id')
+    .select('c.container_number')
+    .where('m.id', id)
+    .first();
+  return row ? withDriverName(row) : null;
 }
 
-async function create(data) {
-  const [movement] = await db(TABLE).insert(data).returning('*');
-  return movement;
+/** Historique d'un conteneur (fiche et GET /containers/:id/movements), le plus récent d'abord. */
+async function findByContainerId(containerId) {
+  const rows = await namedQuery().where('m.container_id', containerId).orderBy(MOST_RECENT_FIRST);
+  return rows.map(withDriverName);
 }
 
-async function update(id, data) {
-  const [movement] = await db(TABLE).where({ id }).update(data).returning('*');
-  return movement;
-}
-
-async function remove(id) {
-  return db(TABLE).where({ id }).del();
-}
-
-module.exports = { findAll, findById, create, update, remove };
+module.exports = { findAll, findById, findByContainerId };

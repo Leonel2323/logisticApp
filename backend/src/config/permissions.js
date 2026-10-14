@@ -4,8 +4,9 @@
 // Conteneurs : containers:update ouvre la route ; sans containers:update_any, on ne modifie
 // que ses propres conteneurs non traités (containerService). L'operator marque traité ;
 // seuls admin et supervisor annulent un traitement.
-// Mouvements, plan comptable, embeddings : hors matrice ; lecture pour tous, écriture admin
-// (un mouvement modifié à la main réécrirait l'historique).
+// Mouvements : historique en lecture seule pour tous ; il s'écrit par containers:process
+// (traitement) et containers:unprocess (annulation), jamais à la main (trigger en base).
+// Plan comptable, embeddings : hors matrice ; lecture pour tous, écriture admin.
 // Caisse : ajout seul ; ni modification ni suppression (aucune route, triggers en base),
 // correction par contre-écriture (cash:reverse).
 
@@ -73,7 +74,7 @@ const PERMISSIONS = Object.freeze({
   'expenses:update': MANAGERS,
   'expenses:delete': ADMIN,
 
-  ...adminWrite('movements'),
+  'movements:read': EVERYONE,
   ...adminWrite('accounts'),
   ...adminWrite('embeddings'),
 });

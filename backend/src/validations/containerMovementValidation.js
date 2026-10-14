@@ -1,13 +1,13 @@
 const Joi = require('joi');
 
-const create = Joi.object({
-  container_id: Joi.number().integer().positive().allow(null),
-  movement_type: Joi.string().valid('IN', 'OUT').required(),
-  movement_datetime: Joi.date().iso().required(),
-  vehicle_id: Joi.number().integer().positive().allow(null),
-  driver_id: Joi.number().integer().positive().allow(null),
+// Filtres de GET /container-movements. Aucun schéma d'écriture : l'historique ne s'écrit
+// pas par cette ressource (voir containerMovementController).
+const list = Joi.object({
+  container_id: Joi.number().integer().positive(),
+  movement_type: Joi.string().valid('IN', 'OUT'),
+  is_cancelled: Joi.boolean(),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(10),
 });
 
-const update = create.fork(['movement_type', 'movement_datetime'], (field) => field.optional());
-
-module.exports = { create, update };
+module.exports = { list };

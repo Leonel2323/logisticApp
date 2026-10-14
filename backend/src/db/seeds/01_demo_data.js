@@ -110,6 +110,9 @@ function buildPlateNumber(i) {
 
 exports.seed = async function (knex) {
   await knex.transaction(async (trx) => {
+    // L'historique des mouvements est en ajout seul (trigger) : la remise à zéro des
+    // données de démo le déclare, pour cette transaction seulement.
+    await trx.raw("SELECT set_config('sobro.allow_history_reset', 'on', true)");
     // Les mouvements référencent les conteneurs (FK RESTRICT) : à vider en premier.
     await trx('container_movements').del();
     await trx('containers').del();

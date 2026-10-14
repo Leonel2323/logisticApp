@@ -842,7 +842,7 @@ describe('Permissions sur les autres ressources', () => {
     ['operator', 'POST', '/api/sales', asOperator],
     ['operator', 'GET', '/api/cash-transactions', asOperator],
     ['operator', 'GET', '/api/expenses', asOperator],
-    ['operator', 'DELETE', '/api/container-movements/1', asOperator],
+    ['operator', 'DELETE', '/api/chat-embeddings/1', asOperator],
     ['supervisor', 'DELETE', '/api/clients/1', asSupervisor],
     ['supervisor', 'POST', '/api/chart-of-accounts', asSupervisor],
     ['supervisor', 'POST', '/api/imports/excel', asSupervisor],

@@ -61,7 +61,8 @@ const MATRIX = {
   // Ajout seul : aucune route de modification ni de suppression ; correction par contre-écriture.
   '/cash-transactions': { read: [A, ...SUPERVISORS, V], create: [A, ...SUPERVISORS], reverse: [A, ...SUPERVISORS] },
   '/expenses': { read: [A, ...SUPERVISORS, V], create: [A, ...SUPERVISORS], update: [A, ...SUPERVISORS], delete: [A] },
-  '/container-movements': ADMIN_WRITE,
+  // Historique en lecture seule : aucune route d'écriture.
+  '/container-movements': { read: EVERYONE },
   '/chart-of-accounts': ADMIN_WRITE,
   '/chat-embeddings': ADMIN_WRITE,
 };

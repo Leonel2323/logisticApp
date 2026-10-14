@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const bookingModel = require('./bookingModel');
+const containerMovementModel = require('./containerMovementModel');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
 
 const TABLE = 'containers';
@@ -97,34 +98,6 @@ async function findByContainerNumbers(numbers) {
   return db(TABLE).whereIn('container_number', numbers).select('*');
 }
 
-// Historique d'un conteneur, le plus récent d'abord. Véhicule, chauffeur et
-// utilisateurs sont nommés par colonnes choisies : jamais users.* (password_hash).
-async function findMovements(containerId) {
-  const rows = await db('container_movements as m')
-    .leftJoin('vehicles as v', 'v.id', 'm.vehicle_id')
-    .leftJoin('drivers as d', 'd.id', 'm.driver_id')
-    .leftJoin('users as u', 'u.id', 'm.user_id')
-    .leftJoin('users as cu', 'cu.id', 'm.cancelled_by')
-    .where('m.container_id', containerId)
-    .select(
-      'm.*',
-      'v.plate_number as vehicle_plate',
-      'd.first_name as driver_first_name',
-      'd.last_name as driver_last_name',
-      'u.full_name as user_full_name',
-      'cu.full_name as cancelled_by_full_name'
-    )
-    .orderBy([
-      { column: 'm.movement_datetime', order: 'desc' },
-      { column: 'm.id', order: 'desc' },
-    ]);
-
-  return rows.map(({ driver_first_name: first, driver_last_name: last, ...movement }) => ({
-    ...movement,
-    driver_name: [first, last].filter(Boolean).join(' ') || null,
-  }));
-}
-
 // Booking actif, avec son statut et son client. Un booking supprimé reste nommé
 // (deleted_at renseigné) pour que la fiche du conteneur l'affiche comme tel.
 async function findBookingSummary(bookingId) {
@@ -145,7 +118,7 @@ async function findById(id) {
   const [booking, client, movements] = await Promise.all([
     findBookingSummary(container.booking_id),
     container.client_id ? db('clients').where({ id: container.client_id }).first() : null,
-    findMovements(id),
+    containerMovementModel.findByContainerId(id),
   ]);
 
   return { ...container, booking, client, movements };
@@ -308,7 +281,7 @@ async function getMovements(id) {
   const container = await db(TABLE).where({ id }).first();
   if (!container) return null;
 
-  return findMovements(id);
+  return containerMovementModel.findByContainerId(id);
 }
 
 module.exports = {
