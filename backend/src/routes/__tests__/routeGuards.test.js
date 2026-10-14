@@ -25,6 +25,10 @@ describe('protection des routes', () => {
       'PATCH /users/:id',
       'POST /users/:id/reset-password',
       'POST /auth/change-password',
+      'GET /vehicles/stats',
+      'GET /vehicles/:id/missions',
+      'POST /vehicles/:id/assign-driver',
+      'POST /vehicles/:id/unassign-driver',
     ]));
     expect(all.length).toBeGreaterThan(60);
   });
@@ -69,6 +73,8 @@ describe('protection des routes', () => {
     'POST /containers/:id/cancel-processing': 'containers:unprocess',
     'POST /cash-transactions/:id/reverse': 'cash:reverse',
     'POST /users/:id/reset-password': 'users:update',
+    'POST /vehicles/:id/assign-driver': 'vehicles:assign',
+    'POST /vehicles/:id/unassign-driver': 'vehicles:assign',
   };
 
   function expectedPermission(key) {

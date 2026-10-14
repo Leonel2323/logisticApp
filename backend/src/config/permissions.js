@@ -57,6 +57,8 @@ const PERMISSIONS = Object.freeze({
 
   ...managed('clients'),
   ...managed('vehicles'),
+  // Affectation / retrait du chauffeur d'un véhicule, tracés au journal d'audit.
+  'vehicles:assign': MANAGERS,
   ...managed('drivers'),
   ...managed('sales'),
 

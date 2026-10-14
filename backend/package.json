@@ -46,7 +46,7 @@
       "!src/db/seeds/**"
     ],
     "coverageThreshold": {
-      "./src/**/{auth,user,booking,container,audit,auditLog,currentUser,cash,cashTransaction}{Controller,Model,Service,Middleware,Validation,Routes,StatsService}.js": {
+      "./src/**/{auth,user,booking,container,audit,auditLog,currentUser,cash,cashTransaction,vehicle}{Controller,Model,Service,Middleware,Validation,Routes,StatsService}.js": {
         "statements": 70,
         "branches": 70,
         "functions": 70,

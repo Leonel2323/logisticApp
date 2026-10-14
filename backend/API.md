@@ -14,6 +14,7 @@ métier (numéros, compagnies, clients) sont fictives.
 - [Clients](#clients)
 - [Conteneurs](#conteneurs)
 - [Mouvements de conteneurs](#mouvements-de-conteneurs)
+- [Véhicules](#véhicules)
 - [Import Excel](#import-excel)
 - [Caisse](#caisse)
 - [Journal d'audit](#journal-daudit)
@@ -157,6 +158,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Import Excel (`imports:create`) | ✓ | ✓ si délégué | — | — |
 | Clients (`clients:*`) | CRUD | CRU | R | R |
 | Véhicules (`vehicles:*`) | CRUD | CRU | R | R |
+| Affecter / retirer un chauffeur (`vehicles:assign`) | ✓ | ✓ | — | — |
 | Chauffeurs (`drivers:*`) | CRUD | CRU | R | R |
 | Carburant (`fuel:*`) | CRUD | CRU | CR | R |
 | Ventes (`sales:*`) | CRUD | CRU | R | R |
@@ -189,7 +191,8 @@ Plan comptable et embeddings ne s'écrivent pas depuis l'exploitation.
 
 Exceptions : `POST /containers/:id/mark-processed` → `containers:process` ;
 `POST /containers/:id/cancel-processing` → `containers:unprocess` ;
-`PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update`.
+`PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update` ;
+`POST /vehicles/:id/assign-driver` et `POST /vehicles/:id/unassign-driver` → `vehicles:assign`.
 
 Cette matrice est vérifiée automatiquement : un test envoie une requête réelle sur chaque route
 pour chaque profil (admin, supervisor avec et sans délégation, operator, viewer, sans token).
@@ -1007,6 +1010,202 @@ au plus ancien. Chaque mouvement porte les mêmes noms que l'historique d'un con
 
 **200** : le mouvement, nommé comme dans la liste. **404** `"Mouvement introuvable."`
 
+## Véhicules
+
+| Champ | Valeurs |
+|---|---|
+| `plate_number` | immatriculation, enregistrée en majuscules sans espace ni tiret (`trsr lt-0018` → `TRSRLT0018`) ; 4 à 50 lettres et chiffres ; unique parmi les véhicules actifs |
+| `type` | `TRACTEUR`, `REMORQUE`, `CAMION` |
+| `status` | `disponible` (par défaut), `en_mission`, `maintenance` |
+| `brand`, `model` | texte facultatif, 100 caractères au plus |
+| `year` | année de mise en circulation, de 1950 à l'année prochaine (heure de Douala), facultative |
+| `mileage` | kilométrage, entier positif ou nul, facultatif |
+| `driver_id` | chauffeur affecté, ou `null` ; un chauffeur conduit **un seul** véhicule actif |
+
+**Suppression logique** : un véhicule supprimé garde sa ligne (`deleted_at`) pour que l'historique
+des missions conserve sa plaque. Il disparaît de toutes les routes (404), libère son chauffeur, et sa
+plaque peut être réutilisée. Une **mission** est un mouvement de conteneur non annulé
+(`container_movements.vehicle_id`).
+
+### `GET /vehicles`
+
+Paramètres de query, tous facultatifs : `type`, `status`, `driver_id`, `has_driver` (`true` : avec
+chauffeur, `false` : sans chauffeur), `search` (100 caractères au plus : plaque — espaces et tirets
+ignorés —, marque, modèle ou nom du chauffeur, sans tenir compte de la casse), `page`, `limit`
+(10 par défaut, 100 au maximum). Les véhicules les plus récents sont renvoyés en premier
+(départage par `id`, pour des pages stables).
+
+Chaque ligne ajoute `driver` (`id`, `first_name`, `last_name`, `full_name`, `phone` au format
+E.164, jamais tronqué ; `null` sans chauffeur), `missions_count`, `last_mission_at`,
+`has_movements` et `has_fuel_transactions` (`true` : la suppression sera refusée).
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "vehicles": [
+      {
+        "id": 7,
+        "plate_number": "TRSRLT0018",
+        "type": "TRACTEUR",
+        "status": "disponible",
+        "brand": "Mercedes",
+        "model": "Actros",
+        "year": 2019,
+        "mileage": 250000,
+        "driver_id": 12,
+        "created_at": "2026-02-01T08:00:00.000Z",
+        "updated_at": "2026-10-01T08:00:00.000Z",
+        "deleted_at": null,
+        "driver": { "id": 12, "first_name": "Jean", "last_name": "Mbarga", "full_name": "Jean Mbarga", "phone": "+237699001122" },
+        "missions_count": 3,
+        "last_mission_at": "2026-10-01T08:00:00.000Z",
+        "has_movements": true,
+        "has_fuel_transactions": false
+      }
+    ],
+    "pagination": { "page": 1, "limit": 10, "total": 37, "totalPages": 4 }
+  },
+  "error": null
+}
+```
+
+**Erreurs** : **400** filtre invalide (`"Le statut doit être disponible, en_mission ou maintenance."`).
+
+### `GET /vehicles/stats`
+
+Indicateurs des véhicules actifs, calculés à la demande.
+
+```json
+{
+  "success": true,
+  "data": {
+    "total": 37,
+    "by_type": { "TRACTEUR": 22, "REMORQUE": 8, "CAMION": 7 },
+    "by_status": { "disponible": 22, "en_mission": 7, "maintenance": 8 },
+    "available": 22,
+    "in_mission": 7,
+    "in_maintenance": 8,
+    "with_driver": 20,
+    "without_driver": 17,
+    "top_vehicles": [
+      { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR", "status": "disponible", "missions_count": 9, "last_mission_at": "2026-10-01T08:00:00.000Z" }
+    ]
+  },
+  "error": null
+}
+```
+
+`top_vehicles` : les 5 véhicules ayant le plus de missions (puis par plaque), sans ceux qui n'en
+ont aucune. Chaque type et chaque statut figure, même à zéro.
+
+### `GET /vehicles/:id`
+
+Le véhicule (mêmes champs qu'une ligne de la liste), avec un `driver` complété de
+`permit_number`, `permit_category` et `permit_expiry`, et `recent_missions` : ses 5 dernières
+missions (même format que [`GET /vehicles/:id/missions`](#get-vehiclesidmissions)).
+
+**Erreurs** : **404** `"Véhicule introuvable."` (inexistant ou supprimé) ; **400** identifiant invalide.
+
+### `GET /vehicles/:id/missions`
+
+Historique du véhicule, du plus récent au plus ancien, annulations comprises. Query : `page`,
+`limit` (10 par défaut).
+
+```json
+{
+  "success": true,
+  "data": {
+    "missions": [
+      {
+        "id": 40,
+        "movement_type": "IN",
+        "movement_datetime": "2026-10-01T08:00:00.000Z",
+        "is_cancelled": false,
+        "cancelled_at": null,
+        "cancel_reason": null,
+        "container": { "id": 5, "container_number": "MSCU1234567", "type": "40HC", "state": "PLEIN" },
+        "booking": { "id": 3, "booking_number": "ZU1400003", "is_deleted": false },
+        "client": { "id": 9, "name": "TRANSIT SARL" },
+        "driver": { "id": 12, "full_name": "Jean Mbarga" },
+        "recorded_by": "Awa Ndiaye"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 }
+  },
+  "error": null
+}
+```
+
+`client` : client **effectif** (celui du conteneur, sinon celui du booking). `recorded_by` : nom de
+l'utilisateur qui a enregistré le mouvement.
+
+### `POST /vehicles`
+
+Rôles : `admin`, `supervisor`. Corps : `plate_number` et `type` obligatoires ; `status`, `brand`,
+`model`, `year`, `mileage`, `driver_id` facultatifs. Les autres champs sont ignorés.
+
+**201** : le véhicule créé. Journal d'audit : `vehicle.create`.
+
+**Erreurs**
+- **400** données invalides, tous les messages à la suite
+  (`"L'immatriculation doit contenir au moins 4 lettres ou chiffres. Le type de véhicule est requis."`)
+- **404** `"Le chauffeur #12 n'existe pas."`
+- **409** `"L'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule."` ;
+  `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. Retirez-le de ce véhicule avant de l'affecter ici."`
+  — y compris si deux requêtes arrivent en même temps (index uniques en base).
+
+### `PUT /vehicles/:id`
+
+Rôles : `admin`, `supervisor`. Modification partielle : seuls les champs envoyés sont écrits
+(`"Aucune modification à enregistrer."` pour un corps vide). L'unicité de la plaque n'est vérifiée
+que si elle change. Le chauffeur ne change **pas** ici : un `driver_id` différent répond **400**
+`"Pour changer de chauffeur, utilisez « Affecter un chauffeur » : chaque changement est tracé."`
+
+**200** : le véhicule. Journal d'audit : `vehicle.update`. **404** `"Véhicule introuvable."`
+
+### `DELETE /vehicles/:id`
+
+Rôle : `admin`. Suppression logique (voir plus haut) ; le chauffeur est libéré.
+
+**204**. Journal d'audit : `vehicle.delete` (plaque, chauffeur libéré).
+
+**Erreurs**
+- **409** `"Ce véhicule est en mission : passez-le en « disponible » ou « maintenance » avant de le supprimer."`
+- **409** `"Impossible de supprimer ce véhicule : il figure dans 3 mouvement(s) de conteneur, dont l'historique doit être conservé."`
+- **409** `"Impossible de supprimer ce véhicule : il a 2 transaction(s) de carburant enregistrée(s)."`
+- **404** `"Véhicule introuvable."`
+
+### `POST /vehicles/:id/assign-driver`
+
+Rôles : `admin`, `supervisor` (`vehicles:assign`). Corps : `driver_id` (obligatoire), `reason`
+(note facultative, 500 caractères au plus, gardée au journal). Le chauffeur déjà présent sur le
+véhicule est remplacé. Transaction : véhicule et chauffeur verrouillés, puis affectation et entrée
+d'audit enregistrées ensemble.
+
+**200** : le véhicule, avec `driver` et `previous_driver_id`. Journal d'audit :
+`vehicle.assign_driver` (qui, quand, chauffeur, chauffeur précédent, note).
+
+**Erreurs**
+- **400** `"Le chauffeur est requis."`
+- **404** `"Véhicule introuvable."`, `"Le chauffeur #12 n'existe pas."`
+- **409** `"Jean Mbarga est déjà affecté à ce véhicule."` ; `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. …"` ;
+  `"Ce véhicule est en mission : son chauffeur ne peut pas être remplacé avant la fin de la mission."`
+
+### `POST /vehicles/:id/unassign-driver`
+
+Rôles : `admin`, `supervisor` (`vehicles:assign`). Corps facultatif : `reason`.
+
+**200** : le véhicule sans chauffeur, avec `previous_driver_id` et `previous_driver`. Journal
+d'audit : `vehicle.unassign_driver`.
+
+**Erreurs**
+- **404** `"Véhicule introuvable."`
+- **409** `"Aucun chauffeur n'est affecté à ce véhicule."` ;
+  `"Ce véhicule est en mission : son chauffeur ne peut pas être retiré avant la fin de la mission."`
+
 ## Import Excel
 
 ### `POST /imports/excel?mode=preview|commit`
@@ -1181,6 +1380,9 @@ Chaque action sensible est enregistrée : **qui** (`user_id`), **quoi** (`action
 | `container.create`, `container.update`, `container.delete` | écriture sur un conteneur | numéro, champs modifiés |
 | `container.process` | conteneur marqué traité | numéro, véhicule, chauffeur |
 | `container.unprocess` | traitement annulé | numéro, motif, mouvement annulé |
+| `vehicle.create`, `vehicle.update`, `vehicle.delete` | écriture sur un véhicule | plaque, champs modifiés, chauffeur libéré |
+| `vehicle.assign_driver` | chauffeur affecté | plaque, chauffeur, chauffeur précédent, note |
+| `vehicle.unassign_driver` | chauffeur retiré | plaque, chauffeur retiré, note |
 | `import.commit` | import Excel réel | fichier, compteurs, nombre d'erreurs |
 | `cash.create` | écriture de caisse | type, montant, solde après |
 | `cash.reverse` | contre-écriture | écriture d'origine, montant, motif |
@@ -1270,13 +1472,20 @@ date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`
 | POST | `/containers/:id/cancel-processing` | admin, supervisor | 200 |
 | GET | `/container-movements` | connecté | 200 |
 | GET | `/container-movements/:id` | connecté | 200 |
+| GET | `/vehicles` | connecté | 200 |
+| GET | `/vehicles/stats` | connecté | 200 |
+| GET | `/vehicles/:id` | connecté | 200 |
+| GET | `/vehicles/:id/missions` | connecté | 200 |
+| POST | `/vehicles` | admin, supervisor | 201 |
+| PUT | `/vehicles/:id` | admin, supervisor | 200 |
+| DELETE | `/vehicles/:id` | admin | 204 |
+| POST | `/vehicles/:id/assign-driver` | admin, supervisor | 200 |
+| POST | `/vehicles/:id/unassign-driver` | admin, supervisor | 200 |
 | POST | `/imports/excel` | admin, supervisor délégué | 200 |
 
-Les autres ressources (véhicules, chauffeurs, carburant, mouvements, ventes, dépenses,
+Les autres ressources (chauffeurs, carburant, mouvements, ventes, dépenses,
 plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici ; leurs
 permissions sont déjà appliquées (voir [Permissions](#permissions)).
 
-Véhicules (module en cours) : `GET /vehicles` renvoie déjà une page `{ vehicles, pagination }`
-(10 par défaut, 100 au maximum ; véhicules supprimés exclus) ; un véhicule introuvable ou supprimé
-répond **404** `"Véhicule introuvable."`. Chauffeurs : le téléphone est enregistré au format E.164
+Chauffeurs : le téléphone est enregistré au format E.164
 (`+237699001122`) ; une saisie illisible répond **400**.

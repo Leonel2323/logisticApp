@@ -1,9 +1,15 @@
-// Véhicules (/api/vehicles) : format des réponses du modèle premium (liste paginée,
-// introuvable en français). Le modèle est simulé : aucune connexion à la base.
+// Véhicules (/api/vehicles) de bout en bout : Express réel, JWT réel, validation Joi,
+// permissions et journal d'audit. Le modèle est simulé : aucune connexion à la base.
 process.env.JWT_SECRET = 'secret-de-test-uniquement';
 
 jest.mock('../config/db', () => jest.fn(() => {
   throw new Error('Accès base inattendu dans un test HTTP');
+}));
+// Journal d'audit : l'action s'exécute avec une transaction factice « trx » ; la spec est gardée.
+jest.mock('../services/auditService', () => ({
+  record: jest.fn(async (req, spec, work) => work('trx')),
+  logSafely: jest.fn(async () => {}),
+  log: jest.fn(async () => {}),
 }));
 jest.mock('morgan', () => () => (req, res, next) => next());
 jest.mock('../models/userModel', () => ({ findByEmail: jest.fn(), findById: jest.fn(), create: jest.fn() }));
@@ -13,17 +19,25 @@ jest.mock('../models/vehicleModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  assignDriver: jest.fn(),
+  unassignDriver: jest.fn(),
+  getMissions: jest.fn(),
+  getStats: jest.fn(),
 }));
 
 const request = require('supertest');
 const app = require('../app');
+const audit = require('../services/auditService');
 const { generateToken } = require('../services/authService');
 const userModel = require('../models/userModel');
 const vehicleModel = require('../models/vehicleModel');
 const { clearUserCache } = require('../services/currentUserService');
 
-const asAdmin = `Bearer ${generateToken({ id: 1, email: 'admin@example.com', role: 'admin' })}`;
-const asViewer = `Bearer ${generateToken({ id: 4, email: 'lecteur@example.com', role: 'viewer' })}`;
+const token = (id) => `Bearer ${generateToken({ id, email: 'x@example.com', role: 'admin' })}`;
+const asAdmin = token(1);
+const asSupervisor = token(2);
+const asOperator = token(3);
+const asViewer = token(4);
 
 const account = (id, role) => ({
   id,
@@ -34,27 +48,88 @@ const account = (id, role) => ({
   can_import: false,
   must_change_password: false,
 });
-const ACCOUNTS = { 1: account(1, 'admin'), 4: account(4, 'viewer') };
+const ACCOUNTS = { 1: account(1, 'admin'), 2: account(2, 'supervisor'), 3: account(3, 'operator'), 4: account(4, 'viewer') };
+
+const VEHICLE = { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', driver_id: null };
+const pagination = { page: 1, limit: 10, total: 1, totalPages: 1 };
+const businessError = (status, message) => Object.assign(new Error(message), { status });
+
+/** Spec d'audit du dernier appel et détails calculés sur le résultat du modèle. */
+function lastAudit(result) {
+  const [, spec] = audit.record.mock.calls.at(-1);
+  return { ...spec, details: spec.details ? spec.details(result) : undefined };
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
   clearUserCache();
   userModel.findById.mockImplementation(async (id) => ACCOUNTS[id]);
+  jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-describe('/api/vehicles', () => {
-  it('lists a page of vehicles with its pagination', async () => {
-    const pagination = { page: 1, limit: 10, total: 1, totalPages: 1 };
-    vehicleModel.findAll.mockResolvedValue({ data: [{ id: 7, plate_number: 'TRSRLT0018' }], pagination });
+afterEach(() => {
+  console.error.mockRestore();
+});
 
-    const res = await request(app).get('/api/vehicles?page=1').set('Authorization', asViewer);
+describe('GET /api/vehicles', () => {
+  it('lists a page of vehicles with its pagination, query converted', async () => {
+    vehicleModel.findAll.mockResolvedValue({ data: [VEHICLE], pagination });
+
+    const res = await request(app)
+      .get('/api/vehicles?page=2&limit=20&has_driver=true&type=TRACTEUR&search=%20lt-00%20')
+      .set('Authorization', asViewer);
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ vehicles: [{ id: 7, plate_number: 'TRSRLT0018' }], pagination });
-    expect(vehicleModel.findAll).toHaveBeenCalledWith(expect.objectContaining({ page: '1' }));
+    expect(res.body.data).toEqual({ vehicles: [VEHICLE], pagination });
+    expect(vehicleModel.findAll).toHaveBeenCalledWith({ page: 2, limit: 20, has_driver: true, type: 'TRACTEUR', search: 'lt-00' });
   });
 
-  it('answers 404 in French for an unknown vehicle', async () => {
+  it('applies 10 rows per page by default', async () => {
+    vehicleModel.findAll.mockResolvedValue({ data: [], pagination: { ...pagination, total: 0, totalPages: 0 } });
+
+    await request(app).get('/api/vehicles').set('Authorization', asViewer);
+
+    expect(vehicleModel.findAll).toHaveBeenCalledWith({ page: 1, limit: 10 });
+  });
+
+  it('refuses invalid filters (400) without reaching the model', async () => {
+    const res = await request(app).get('/api/vehicles?status=perdu').set('Authorization', asViewer);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Le statut doit être disponible, en_mission ou maintenance.');
+    expect(vehicleModel.findAll).not.toHaveBeenCalled();
+  });
+
+  it('requires authentication', async () => {
+    expect((await request(app).get('/api/vehicles')).status).toBe(401);
+  });
+});
+
+describe('GET /api/vehicles/stats', () => {
+  it('returns the KPIs (route declared before /:id)', async () => {
+    const stats = { total: 37, available: 22, top_vehicles: [] };
+    vehicleModel.getStats.mockResolvedValue(stats);
+
+    const res = await request(app).get('/api/vehicles/stats').set('Authorization', asViewer);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual(stats);
+    expect(vehicleModel.findById).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/vehicles/:id', () => {
+  it('returns the vehicle detail', async () => {
+    vehicleModel.findById.mockResolvedValue({ ...VEHICLE, recent_missions: [] });
+
+    const res = await request(app).get('/api/vehicles/7').set('Authorization', asViewer);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ ...VEHICLE, recent_missions: [] });
+    expect(vehicleModel.findById).toHaveBeenCalledWith(7);
+  });
+
+  it('answers 404 in French for an unknown or deleted vehicle', async () => {
     vehicleModel.findById.mockResolvedValue(null);
 
     const res = await request(app).get('/api/vehicles/99').set('Authorization', asViewer);
@@ -63,7 +138,103 @@ describe('/api/vehicles', () => {
     expect(res.body.error).toBe('Véhicule introuvable.');
   });
 
-  it('answers 404 when updating an unknown vehicle', async () => {
+  it('refuses an invalid id (400) without reaching the model', async () => {
+    const res = await request(app).get('/api/vehicles/abc').set('Authorization', asViewer);
+
+    expect(res.status).toBe(400);
+    expect(vehicleModel.findById).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/vehicles/:id/missions', () => {
+  it('returns a page of missions', async () => {
+    vehicleModel.getMissions.mockResolvedValue({ data: [{ id: 40 }], pagination });
+
+    const res = await request(app).get('/api/vehicles/7/missions?page=1&limit=5').set('Authorization', asViewer);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ missions: [{ id: 40 }], pagination });
+    expect(vehicleModel.getMissions).toHaveBeenCalledWith(7, { page: 1, limit: 5 });
+  });
+
+  it('answers 404 for an unknown vehicle', async () => {
+    vehicleModel.getMissions.mockResolvedValue(null);
+
+    const res = await request(app).get('/api/vehicles/99/missions').set('Authorization', asViewer);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('Véhicule introuvable.');
+  });
+});
+
+describe('POST /api/vehicles', () => {
+  it('creates the vehicle with the normalized payload, in the audited transaction', async () => {
+    vehicleModel.create.mockResolvedValue(VEHICLE);
+
+    const res = await request(app)
+      .post('/api/vehicles')
+      .set('Authorization', asSupervisor)
+      .send({ plate_number: 'trsr lt-0018', type: 'TRACTEUR', id: 99 });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toEqual(VEHICLE);
+    expect(vehicleModel.create).toHaveBeenCalledWith({ plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible' }, 'trx');
+    expect(lastAudit(VEHICLE)).toMatchObject({
+      action: 'vehicle.create',
+      resource: 'vehicles',
+      details: { plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', driver_id: null },
+    });
+  });
+
+  it('refuses an invalid payload (400) with every message', async () => {
+    const res = await request(app).post('/api/vehicles').set('Authorization', asAdmin).send({ plate_number: 'x' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("L'immatriculation doit contenir au moins 4 lettres ou chiffres. Le type de véhicule est requis.");
+    expect(vehicleModel.create).not.toHaveBeenCalled();
+  });
+
+  it('passes a duplicate plate refusal through (409)', async () => {
+    vehicleModel.create.mockRejectedValue(businessError(409, "L'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule."));
+
+    const res = await request(app).post('/api/vehicles').set('Authorization', asAdmin).send({ plate_number: 'TRSRLT0018', type: 'CAMION' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("L'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule.");
+  });
+
+  it.each([['operator', asOperator], ['viewer', asViewer]])('is forbidden to the %s (403)', async (role, auth) => {
+    const res = await request(app).post('/api/vehicles').set('Authorization', auth).send({ plate_number: 'TRSRLT0018', type: 'CAMION' });
+
+    expect(res.status).toBe(403);
+    expect(vehicleModel.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('PUT /api/vehicles/:id', () => {
+  it('updates only the sent fields and records them', async () => {
+    vehicleModel.update.mockResolvedValue({ ...VEHICLE, mileage: 260000 });
+
+    const res = await request(app).put('/api/vehicles/7').set('Authorization', asSupervisor).send({ mileage: 260000 });
+
+    expect(res.status).toBe(200);
+    expect(vehicleModel.update).toHaveBeenCalledWith(7, { mileage: 260000 }, 'trx');
+    expect(lastAudit({ ...VEHICLE, mileage: 260000 })).toMatchObject({
+      action: 'vehicle.update',
+      resource: 'vehicles',
+      resourceId: 7,
+      details: { plate_number: 'TRSRLT0018', changes: { mileage: 260000 } },
+    });
+  });
+
+  it('refuses an empty body (400)', async () => {
+    const res = await request(app).put('/api/vehicles/7').set('Authorization', asAdmin).send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Aucune modification à enregistrer.');
+  });
+
+  it('answers 404 for an unknown vehicle', async () => {
     vehicleModel.update.mockResolvedValue(null);
 
     const res = await request(app).put('/api/vehicles/99').set('Authorization', asAdmin).send({ status: 'maintenance' });
@@ -71,24 +242,140 @@ describe('/api/vehicles', () => {
     expect(res.status).toBe(404);
     expect(res.body.error).toBe('Véhicule introuvable.');
   });
+});
 
-  it('answers 404 when deleting an unknown vehicle, 204 otherwise', async () => {
-    vehicleModel.remove.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 7 });
+describe('DELETE /api/vehicles/:id', () => {
+  it('soft-deletes the vehicle (204) and records the freed driver', async () => {
+    const deleted = { ...VEHICLE, deleted_at: '2026-10-14T10:00:00.000Z', previous_driver_id: 12 };
+    vehicleModel.remove.mockResolvedValue(deleted);
 
-    const missing = await request(app).delete('/api/vehicles/99').set('Authorization', asAdmin);
-    const deleted = await request(app).delete('/api/vehicles/7').set('Authorization', asAdmin);
+    const res = await request(app).delete('/api/vehicles/7').set('Authorization', asAdmin);
 
-    expect(missing.status).toBe(404);
-    expect(missing.body.error).toBe('Véhicule introuvable.');
-    expect(deleted.status).toBe(204);
+    expect(res.status).toBe(204);
+    expect(vehicleModel.remove).toHaveBeenCalledWith(7, 'trx');
+    expect(lastAudit(deleted)).toMatchObject({
+      action: 'vehicle.delete',
+      resourceId: 7,
+      details: { plate_number: 'TRSRLT0018', previous_driver_id: 12 },
+    });
   });
 
-  it('passes the business refusal of the model through (409)', async () => {
-    vehicleModel.remove.mockRejectedValue(Object.assign(new Error('Ce véhicule est en mission.'), { status: 409 }));
+  it('answers 404 for an unknown vehicle', async () => {
+    vehicleModel.remove.mockResolvedValue(null);
+
+    const res = await request(app).delete('/api/vehicles/99').set('Authorization', asAdmin);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('Véhicule introuvable.');
+  });
+
+  it('passes the business refusal through (409)', async () => {
+    vehicleModel.remove.mockRejectedValue(businessError(409, 'Ce véhicule est en mission.'));
 
     const res = await request(app).delete('/api/vehicles/7').set('Authorization', asAdmin);
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('Ce véhicule est en mission.');
+  });
+
+  it('is reserved to the admin (403 for a supervisor)', async () => {
+    expect((await request(app).delete('/api/vehicles/7').set('Authorization', asSupervisor)).status).toBe(403);
+    expect(vehicleModel.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/vehicles/:id/assign-driver', () => {
+  const assigned = {
+    ...VEHICLE,
+    driver_id: 12,
+    previous_driver_id: 4,
+    driver: { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', phone: '+237699001122' },
+  };
+
+  it('assigns the driver in the audited transaction: who, when, which driver, which one before', async () => {
+    vehicleModel.assignDriver.mockResolvedValue(assigned);
+
+    const res = await request(app)
+      .post('/api/vehicles/7/assign-driver')
+      .set('Authorization', asSupervisor)
+      .send({ driver_id: '12', reason: ' Relève de nuit ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual(assigned);
+    expect(vehicleModel.assignDriver).toHaveBeenCalledWith(7, 12, 'trx');
+    expect(lastAudit(assigned)).toMatchObject({
+      action: 'vehicle.assign_driver',
+      resource: 'vehicles',
+      resourceId: 7,
+      details: {
+        plate_number: 'TRSRLT0018',
+        driver_id: 12,
+        driver_name: 'Jean Mbarga',
+        previous_driver_id: 4,
+        reason: 'Relève de nuit',
+      },
+    });
+  });
+
+  it('requires a driver (400)', async () => {
+    const res = await request(app).post('/api/vehicles/7/assign-driver').set('Authorization', asAdmin).send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Le chauffeur est requis.');
+    expect(vehicleModel.assignDriver).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an unknown vehicle and passes the driver refusals through', async () => {
+    vehicleModel.assignDriver
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(businessError(404, "Le chauffeur #12 n'existe pas."))
+      .mockRejectedValueOnce(businessError(409, 'Jean Mbarga conduit déjà le véhicule CMSRLT0001.'));
+
+    const send = () => request(app).post('/api/vehicles/7/assign-driver').set('Authorization', asAdmin).send({ driver_id: 12 });
+    const [missing, unknownDriver, busy] = [await send(), await send(), await send()];
+
+    expect([missing.status, missing.body.error]).toEqual([404, 'Véhicule introuvable.']);
+    expect([unknownDriver.status, unknownDriver.body.error]).toEqual([404, "Le chauffeur #12 n'existe pas."]);
+    expect([busy.status, busy.body.error]).toEqual([409, 'Jean Mbarga conduit déjà le véhicule CMSRLT0001.']);
+  });
+
+  it('is forbidden to the operator (403)', async () => {
+    const res = await request(app).post('/api/vehicles/7/assign-driver').set('Authorization', asOperator).send({ driver_id: 12 });
+
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('POST /api/vehicles/:id/unassign-driver', () => {
+  const unassigned = {
+    ...VEHICLE,
+    previous_driver_id: 12,
+    previous_driver: { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', phone: '+237699001122' },
+  };
+
+  it('removes the driver in the audited transaction and records who was removed', async () => {
+    vehicleModel.unassignDriver.mockResolvedValue(unassigned);
+
+    const res = await request(app).post('/api/vehicles/7/unassign-driver').set('Authorization', asAdmin).send({});
+
+    expect(res.status).toBe(200);
+    expect(vehicleModel.unassignDriver).toHaveBeenCalledWith(7, 'trx');
+    expect(lastAudit(unassigned)).toMatchObject({
+      action: 'vehicle.unassign_driver',
+      resourceId: 7,
+      details: { plate_number: 'TRSRLT0018', previous_driver_id: 12, previous_driver_name: 'Jean Mbarga' },
+    });
+  });
+
+  it('answers 404 for an unknown vehicle and 409 without a driver', async () => {
+    vehicleModel.unassignDriver
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(businessError(409, "Aucun chauffeur n'est affecté à ce véhicule."));
+
+    const missing = await request(app).post('/api/vehicles/99/unassign-driver').set('Authorization', asAdmin);
+    const none = await request(app).post('/api/vehicles/7/unassign-driver').set('Authorization', asAdmin);
+
+    expect([missing.status, missing.body.error]).toEqual([404, 'Véhicule introuvable.']);
+    expect([none.status, none.body.error]).toEqual([409, "Aucun chauffeur n'est affecté à ce véhicule."]);
   });
 });

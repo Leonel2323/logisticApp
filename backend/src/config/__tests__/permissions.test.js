@@ -35,6 +35,7 @@ const EXPECTED = {
   'vehicles:create': [A, S],
   'vehicles:update': [A, S],
   'vehicles:delete': [A],
+  'vehicles:assign': [A, S],
   'drivers:read': EVERYONE,
   'drivers:create': [A, S],
   'drivers:update': [A, S],
