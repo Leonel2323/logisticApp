@@ -143,69 +143,90 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 - TDD : tests avant code pour les nouveaux modules
 - Un endpoint par responsabilité métier. Pas de doublon.
 
-## Reprise Module Conteneurs — Focus
+## Module Conteneurs — référence (reprise terminée)
 
-### Objectif
-Refaire le module Conteneurs complet (backend + frontend + tests) 
-en suivant EXACTEMENT les conventions des modules auth, bookings, clients pour atteindre un niveau premium.
-NE RIEN CASSER dans le projet existant.
+Reprise faite en 6 phases sans casse (branche `feature/rbac`) : le module est au standard du
+module Clients. Ce qui suit décrit l'état réel ; API.md détaille chaque route.
 
-### Stratégie de reprise sans casse
-1. Inspecter l'existant (routes, contrôleur, modèle, pages, hooks)
-2. Identifier ce qui fonctionne vs ce qui est cassé/incomplet
-3. Créer les fichiers manquants (sans toucher aux fichiers OK)
-4. Corriger les fichiers cassés en préservant les signatures publiques tout en restant coherent.
-5. Tester chaque couche avant de passer à la suivante
+### Table containers
+- id, container_number UNIQUE, type, state, category, merchandise, booking_id FK (NOT NULL),
+  client_id FK (facultatif), is_processed (NOT NULL), arrival_datetime, departure_datetime,
+  created_by FK users, created_at, updated_at
+- Pas de `deleted_at` : la suppression est définitive (refusée s'il existe un historique ou
+  une vente liée).
+- Contraintes en base : `containers_type_check`, `containers_state_check`,
+  `containers_category_check`, `containers_number_format_check` (`^[A-Z0-9]{4,50}$`).
+- Index : booking, client, type+état, is_processed, category, created_by ; trigram (GIN) sur
+  container_number, merchandise et bookings.booking_number (recherche).
 
-### Table containers (existante)
-- id, container_number UNIQUE, type, state, merchandise, 
-  booking_id FK, client_id FK, is_processed, 
-  arrival_datetime, departure_datetime, created_at, deleted_at
+### Valeurs (source unique)
+- `backend/src/constants/containers.js` ↔ `frontend/src/utils/containerTypes.js` (un test de
+  chaque côté vérifie l'alignement, avec la migration côté backend).
+- type : 40HC, 40FT, 20FT, 10FT (ordre des lignes de stats d'un booking)
+- state : PLEIN, VIDE
+- category : standard (défaut), reefer, open_top, flat_rack, conteneur_citerne — indépendante
+  du type : chaque catégorie existe dans chaque type.
 
-### Endpoints cibles
-- GET /api/containers (pagination + filtres : type, state, booking_id, 
-  client_id, is_processed, search)
-- GET /api/containers/:id (avec booking + client + mouvements)
-- POST /api/containers
-- PUT /api/containers/:id
-- DELETE /api/containers/:id (si aucun mouvement associé)
-- POST /api/containers/:id/mark-processed (crée mouvement IN)
-- POST /api/containers/:id/unmark (admin + supervisor)
-- GET /api/containers/:id/movements (historique)
-- Ajoute les endpoints si manquants
+### Endpoints
+- GET /api/containers : pagination (10 par défaut) + filtres type, state, category,
+  booking_id, client_id (client **effectif** : celui du conteneur, sinon celui du booking),
+  is_processed, search (n° conteneur, marchandise, n° booking ; ≤ 100 caractères). Chaque
+  ligne porte booking_number, client et client du booking, `has_movements`.
+- GET /api/containers/:id : booking résumé (statut, client ; un booking supprimé reste nommé),
+  client, mouvements nommés (véhicule, chauffeur, auteurs — jamais users.*)
+- POST /api/containers · PUT /api/containers/:id (partiel, corps vide → 400)
+- DELETE /api/containers/:id (409 si mouvement ou vente liée)
+- POST /api/containers/:id/mark-processed : transaction, crée le mouvement IN (409 si déjà
+  traité, y compris en concurrence : index unique « un seul IN actif »)
+- POST /api/containers/:id/cancel-processing : motif obligatoire ; le mouvement IN est
+  **marqué annulé** (qui, quand, pourquoi), jamais supprimé ; 409 si le booking est supprimé.
+  Pas de route `unmark` ni de mouvement OUT pour une annulation (OUT = sortie physique, à venir).
+- GET /api/containers/:id/movements · GET /api/container-movements(/:id) : lecture seule.
 
 ### Règles métier
-- container_number : unique, format alphanumérique
-- type : enum (40HC, 40FT, 20FT, 10FT)
-- state : enum (PLEIN, VIDE)
-- booking_id : FK obligatoire, doit exister
-- client_id : FK optionnel, doit exister si fourni
-- markAsProcessed : transaction (is_processed=true + mouvement IN)
-- unmark : transaction (is_processed=false + mouvement OUT)
-- delete interdit si mouvements associés
-- Aucune troncature de phone
-- Ajoute categorie de conteneur: standard, reefer, open_top, flat_rack, conteneur_citerne et chacune de ces categories a un type( 40HC, 40FT, 20FT, 10FT )
+- container_number : normalisé (majuscules, sans espace ni tiret) par Joi ET par le modèle
+  (l'import Excel passe par le modèle) ; unique ; 4 à 50 lettres et chiffres.
+- booking_id obligatoire et actif ; client_id facultatif (à renseigner seulement s'il diffère
+  du client du booking) ; FK véhicule / chauffeur vérifiées au traitement.
+- operator : ne modifie que les conteneurs qu'il a créés et qui ne sont pas traités
+  (`containers:update_any` pour admin et supervisor).
+- Import Excel : « 40'HC » → 40HC ; numéro hors format refusé avec un message lisible.
+
+### Historique des mouvements (ajout seul)
+- Trigger `trg_container_movements_append_only` : DELETE, TRUNCATE et réécriture refusés ; seules
+  l'annulation d'un mouvement actif et la remise à NULL d'un véhicule / chauffeur supprimé
+  passent ; un mouvement naît actif.
+- Le seed de démo vide l'historique en le déclarant dans sa transaction :
+  `SELECT set_config('sobro.allow_history_reset', 'on', true)`.
 
 ### Permissions
-- GET : tous connectés
-- POST/PUT : admin + supervisor + operator
+- GET : tous connectés (`containers:read`, `movements:read`)
+- POST/PUT : admin + supervisor + operator (operator restreint, voir ci-dessus)
 - DELETE : admin uniquement
-- mark-processed : admin + supervisor + operator
-- unmark : admin + supervisor
+- mark-processed : admin + supervisor + operator (`containers:process`)
+- cancel-processing : admin + supervisor (`containers:unprocess`)
+
+### Frontend
+- Pages : `Containers` (liste), `ContainerDetail` (fiche + chronologie des mouvements),
+  `ContainerNew` / `ContainerEdit` (formulaire partagé `ContainerForm`).
+- Partagés : `ContainerBadges`, `utils/containerAccess` (droits alignés sur le serveur),
+  `hooks/useBookingSearch`, `FilterBar` (`collapsible` : filtres repliés sous 1024 px),
+  `CopyButton` (`compact`).
+- Dates : `utils/date` (`doualaLocalToISO`, `isoToDoualaLocal`, `formatDateTime`), toujours à
+  l'heure de Douala.
+- Cache : `containerKey(id)` en texte ; une mutation rafraîchit listes, stats et fiches de
+  booking, liste des bookings et fiches clients.
 
 ### Pièges à éviter
 - Ne pas casser les fichiers existants (vérifier git diff avant commit)
-- Ne pas oublier la transaction sur markAsProcessed
-- Ne pas oublier de créer le mouvement IN/OUT
-- Ne pas oublier la vérification booking_id existe
-- Ne pas oublier la vérification client_id existe si fourni
-- Ne pas oublier la vérification container_number unique
-- Ne pas oublier la pagination et les filtres
-- Ne pas oublier le loader dans la liste
-- Ne pas oublier la modal de confirmation avant suppression
-- Ne pas oublier d'invalider le cache React Query
-- Ne pas oublier de tester avec Spector MCP
-- Ne pas oublier de tester l'idempotence de markAsProcessed
+- Ne jamais indexer `backend/.env.example` (il contient localement de vraies valeurs)
+- Toute migration : répétition aller-retour sur la vraie base dans un bloc qui se termine par
+  une exception (rien n'est validé), puis `npm run migrate` ; jamais d'annulation enchaînée
+- Ne pas créer de mouvement à la main : il naît de mark-processed, change par cancel-processing
+- Ne pas recopier les listes de valeurs : passer par les constantes
+- Une URL modifiée à la main ne doit jamais provoquer un 400 (valeurs nettoyées, recherche
+  coupée à 100 caractères)
+- Tester avec Spector / CDP à 320, 375, 768, 1440 px et en paysage, sans aucune écriture en base
 
 ### Économie de tokens
 - Ne pas relire tout le projet : `git status` et MCP Supabase suffisent
