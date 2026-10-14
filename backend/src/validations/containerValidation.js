@@ -1,5 +1,9 @@
 const Joi = require('joi');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
+const { CONTAINER_TYPES, CONTAINER_STATES, CONTAINER_CATEGORIES } = require('../constants/containers');
+
+// « a, b ou c » pour les messages d'erreur.
+const listing = (values) => `${values.slice(0, -1).join(', ')} ou ${values[values.length - 1]}`;
 
 const create = Joi.object({
   // Normalisé avant les contrôles de longueur et de format : « mscu 123456-7 » → MSCU1234567.
@@ -17,14 +21,24 @@ const create = Joi.object({
       'string.empty': 'Le numéro de conteneur est requis.',
       'any.required': 'Le numéro de conteneur est requis.',
     }),
-  type: Joi.string().valid('40FT', '20FT', '10FT').required().messages({
-    'any.only': 'Le type doit être 40FT, 20FT ou 10FT.',
-    'any.required': 'Le type est requis.',
-  }),
-  state: Joi.string().valid('PLEIN', 'VIDE').required().messages({
-    'any.only': "L'état doit être PLEIN ou VIDE.",
-    'any.required': "L'état est requis.",
-  }),
+  type: Joi.string()
+    .valid(...CONTAINER_TYPES)
+    .required()
+    .messages({
+      'any.only': `Le type doit être ${listing(CONTAINER_TYPES)}.`,
+      'any.required': 'Le type est requis.',
+    }),
+  state: Joi.string()
+    .valid(...CONTAINER_STATES)
+    .required()
+    .messages({
+      'any.only': `L'état doit être ${listing(CONTAINER_STATES)}.`,
+      'any.required': "L'état est requis.",
+    }),
+  // Facultative : la base applique « standard ».
+  category: Joi.string()
+    .valid(...CONTAINER_CATEGORIES)
+    .messages({ 'any.only': `La catégorie doit être ${listing(CONTAINER_CATEGORIES)}.` }),
   merchandise: Joi.string().max(255).allow('', null),
   booking_id: Joi.number().integer().positive().required().messages({
     'number.base': 'Le booking est requis.',
@@ -44,8 +58,9 @@ const update = create
   .messages({ 'object.min': 'Aucune modification à enregistrer.' });
 
 const list = Joi.object({
-  type: Joi.string().valid('40FT', '20FT', '10FT'),
-  state: Joi.string().valid('PLEIN', 'VIDE'),
+  type: Joi.string().valid(...CONTAINER_TYPES),
+  state: Joi.string().valid(...CONTAINER_STATES),
+  category: Joi.string().valid(...CONTAINER_CATEGORIES),
   booking_id: Joi.number().integer().positive(),
   client_id: Joi.number().integer().positive(),
   is_processed: Joi.boolean(),

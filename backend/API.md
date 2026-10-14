@@ -108,7 +108,7 @@ Exemple de 400 :
 {
   "success": false,
   "data": null,
-  "error": "Le numéro de conteneur est requis. Le type doit être 40FT, 20FT ou 10FT. L'état est requis. Le booking est requis."
+  "error": "Le numéro de conteneur est requis. Le type doit être 40HC, 40FT, 20FT ou 10FT. L'état est requis. Le booking est requis."
 }
 ```
 
@@ -520,7 +520,7 @@ Le booking, son statut, son client (`client_name`, `client_code`) et **tous** se
 
 ### `GET /bookings/:id/stats`
 
-Quantités par type de conteneur. Les trois types sont toujours présents, même à 0 :
+Quantités par type de conteneur. Les quatre types (40HC, 40FT, 20FT, 10FT, dans cet ordre) sont toujours présents, même à 0 :
 
 - **QTE_BK** : conteneurs prévus ;
 - **QTE_ENL** : conteneurs enlevés (traités) ;
@@ -542,6 +542,7 @@ Quantités par type de conteneur. Les trois types sont toujours présents, même
       "status": "en_cours"
     },
     "details": [
+      { "type": "40HC", "qte_bk": 0, "qte_enl": 0, "solde": 0, "pct": 0 },
       { "type": "40FT", "qte_bk": 4, "qte_enl": 3, "solde": 1, "pct": 75 },
       { "type": "20FT", "qte_bk": 3, "qte_enl": 3, "solde": 0, "pct": 100 },
       { "type": "10FT", "qte_bk": 0, "qte_enl": 0, "solde": 0, "pct": 0 }
@@ -753,13 +754,14 @@ Rôle : `admin`. La suppression est définitive.
 
 | Champ | Valeurs |
 |---|---|
-| `type` | `40FT`, `20FT`, `10FT` |
+| `type` | `40HC` (High Cube), `40FT`, `20FT`, `10FT` |
 | `state` | `PLEIN`, `VIDE` |
+| `category` | `standard` (par défaut), `reefer`, `open_top`, `flat_rack`, `conteneur_citerne` |
 | `is_processed` | `true` une fois le conteneur traité (enlevé) |
 
 ### `GET /containers`
 
-Paramètres de query, tous facultatifs : `type`, `state`, `booking_id`, `client_id`,
+Paramètres de query, tous facultatifs : `type`, `state`, `category`, `booking_id`, `client_id`,
 `is_processed` (`true` ou `false`), `search` (1 à 100 caractères : numéro de conteneur, marchandise
 ou numéro de booking, sans tenir compte de la casse), `page`, `limit` (10 par défaut). Les conteneurs
 les plus récents sont renvoyés en premier (départage par `id`, pour des pages stables).
@@ -875,7 +877,8 @@ Rôles : `admin`, `supervisor` ou `operator` (saisie terrain).
 | Champ | Type | Règle |
 |---|---|---|
 | `container_number` | string | requis, alphanumérique, 4 à 50 caractères, unique. Normalisé : majuscules, espaces et tirets retirés (`mscu 123456-7` → `MSCU1234567`) |
-| `type` | string | requis : `40FT`, `20FT` ou `10FT` |
+| `type` | string | requis : `40HC`, `40FT`, `20FT` ou `10FT` |
+| `category` | string | facultatif : `standard` (par défaut), `reefer`, `open_top`, `flat_rack` ou `conteneur_citerne` |
 | `state` | string | requis : `PLEIN` ou `VIDE` |
 | `booking_id` | entier | requis, booking existant et non supprimé |
 | `client_id` | entier ou `null` | client existant |
@@ -891,7 +894,7 @@ curl -X POST http://localhost:5000/api/containers \
 **201** : le conteneur créé, avec `"is_processed": false`. Les champs sont ceux de la liste.
 
 **Erreurs**
-- **400** `"Le type doit être 40FT, 20FT ou 10FT."`, `"L'état doit être PLEIN ou VIDE."`, `"Le numéro de conteneur doit être alphanumérique."`...
+- **400** `"Le type doit être 40HC, 40FT, 20FT ou 10FT."`, `"L'état doit être PLEIN ou VIDE."`, `"Le numéro de conteneur doit être alphanumérique."`...
 - **403**
 - **404** `"Le booking #199 n'existe pas."` (booking inexistant ou supprimé)
 - **404** `"Le client #12 n'existe pas."`
@@ -1000,7 +1003,7 @@ curl -X POST "http://localhost:5000/api/imports/excel?mode=preview" \
       "updated": { "clients": 0 },
       "skipped": 0,
       "warnings": [],
-      "errors": [{ "row": 17, "message": "Type TC invalide : \"45FT\" (attendu 40FT, 20FT ou 10FT)." }],
+      "errors": [{ "row": 17, "message": "Type TC invalide : \"45FT\" (attendu 40HC, 40FT, 20FT, 10FT)." }],
       "rows": [
         {
           "row": 4,

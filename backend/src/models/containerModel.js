@@ -33,9 +33,10 @@ function listQuery() {
     .leftJoin('clients as cl', 'cl.id', 'c.client_id');
 }
 
-function applyFilters(query, { type, state, booking_id, client_id, is_processed, search } = {}) {
+function applyFilters(query, { type, state, category, booking_id, client_id, is_processed, search } = {}) {
   if (type) query.where('c.type', type);
   if (state) query.where('c.state', state);
+  if (category) query.where('c.category', category);
   if (booking_id) query.where('c.booking_id', booking_id);
   if (client_id) query.where('c.client_id', client_id);
   if (typeof is_processed === 'boolean') query.where('c.is_processed', is_processed);

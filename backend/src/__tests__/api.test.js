@@ -433,7 +433,7 @@ describe('Containers', () => {
       .send({ ...NEW_CONTAINER, type: '45FT', state: 'MOITIE' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('Le type doit être 40FT, 20FT ou 10FT.');
+    expect(res.body.error).toContain('Le type doit être 40HC, 40FT, 20FT ou 10FT.');
     expect(res.body.error).toContain("L'état doit être PLEIN ou VIDE.");
     expect(containerModel.create).not.toHaveBeenCalled();
   });

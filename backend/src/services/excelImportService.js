@@ -19,6 +19,8 @@ const containerValidation = require('../validations/containerValidation');
 const { joiPrefs, formatJoiError } = require('../validations/joiMessages');
 const { parseClientCodeNumber, formatClientCode } = require('../utils/clientCode');
 const { toE164, extractPhones, PHONE_EXAMPLES } = require('../utils/phone');
+const { CONTAINER_NUMBER_PATTERN } = require('../utils/containerNumber');
+const { CONTAINER_TYPES } = require('../constants/containers');
 
 // Africa/Douala : UTC+1 toute l'année (pas d'heure d'été).
 const DOUALA_OFFSET = '+01:00';
@@ -179,11 +181,14 @@ function parseTime(value) {
   return `${pad(hours)}:${pad(minutes)}`;
 }
 
-/** "40", "40'HC", "20 ft", "10FT" → 40FT / 20FT / 10FT ; autre → null. */
+/** "40'HC", "40 hc" → 40HC ; "40", "20 ft", "10FT" → 40FT / 20FT / 10FT ; autre → null. */
 function parseContainerType(value) {
-  const text = cleanText(value);
-  const match = text && text.toUpperCase().match(/^(10|20|40)(?!\d)/);
-  return match ? `${match[1]}FT` : null;
+  const text = cleanText(value)?.toUpperCase();
+  const match = text && text.match(/^(10|20|40)(?!\d)/);
+  if (!match) return null;
+  // High Cube : n'existe qu'en 40 pieds.
+  if (match[1] === '40' && /HC/.test(text)) return '40HC';
+  return `${match[1]}FT`;
 }
 
 /** P/PLEIN → PLEIN, V/VIDE → VIDE ; autre → null. */
@@ -309,9 +314,13 @@ function parseRow(raw) {
 
   const containerNumber = normalizeContainerNumber(raw.container_number);
   if (!containerNumber) throw new RowError('N° TC manquant.');
+  // Même règle que l'API et que containers_number_format_check en base.
+  if (!CONTAINER_NUMBER_PATTERN.test(containerNumber)) {
+    throw new RowError(`N° TC invalide : "${containerNumber}" (4 à 50 lettres et chiffres).`);
+  }
 
   const type = parseContainerType(raw.type);
-  if (!type) throw new RowError(`Type TC invalide : "${cleanText(raw.type) ?? ''}" (attendu 40FT, 20FT ou 10FT).`);
+  if (!type) throw new RowError(`Type TC invalide : "${cleanText(raw.type) ?? ''}" (attendu ${CONTAINER_TYPES.join(', ')}).`);
 
   const state = parseState(raw.state);
   if (!state) throw new RowError(`État invalide : "${cleanText(raw.state) ?? ''}" (attendu P ou V).`);

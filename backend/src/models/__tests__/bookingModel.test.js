@@ -426,9 +426,10 @@ describe('getStats', () => {
     await expect(bookingModel.getStats('7; DROP TABLE bookings')).resolves.toEqual(rows);
 
     const [sql, bindings] = db.raw.mock.calls[0];
-    expect(bindings).toEqual(['7; DROP TABLE bookings']);
+    // Les types (dans l'ordre d'affichage) puis l'id : tout est passé en paramètre.
+    expect(bindings).toEqual(['40HC', 1, '40FT', 2, '20FT', 3, '10FT', 4, '7; DROP TABLE bookings']);
     expect(sql).not.toContain('DROP TABLE');
     expect(sql).toContain('b.deleted_at IS NULL');
-    expect(sql).toContain("('40FT', 1), ('20FT', 2), ('10FT', 3)");
+    expect(sql).toContain('VALUES (?::varchar, ?::int), (?::varchar, ?::int), (?::varchar, ?::int), (?::varchar, ?::int)');
   });
 });

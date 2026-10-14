@@ -165,7 +165,10 @@ describe('parseTime', () => {
 describe('field normalizers', () => {
   it('normalizes container types', () => {
     expect(parseContainerType('40')).toBe('40FT');
-    expect(parseContainerType("40'HC")).toBe('40FT');
+    expect(parseContainerType("40'HC")).toBe('40HC');
+    expect(parseContainerType('40HC')).toBe('40HC');
+    expect(parseContainerType('40 hc')).toBe('40HC');
+    expect(parseContainerType("40'")).toBe('40FT');
     expect(parseContainerType('20 ft')).toBe('20FT');
     expect(parseContainerType('10FT')).toBe('10FT');
     expect(parseContainerType('45')).toBeNull();
@@ -434,6 +437,23 @@ describe('importRows', () => {
     ]);
     expect(report.created.containers).toBe(1);
     expect(store.clients).toHaveLength(1);
+  });
+
+  it('refuses a container number the database would reject, with a readable message', async () => {
+    createStore();
+
+    const report = await importRows([
+      row(2, { container_number: 'MSCU/123456' }),
+      row(3, { container_number: 'AB1' }),
+      row(4, { container_number: 'mscu 765-4321' }),
+    ]);
+
+    expect(report.errors).toEqual([
+      { row: 2, message: 'N° TC invalide : "MSCU/123456" (4 à 50 lettres et chiffres).' },
+      { row: 3, message: 'N° TC invalide : "AB1" (4 à 50 lettres et chiffres).' },
+    ]);
+    expect(containerModel.create).toHaveBeenCalledTimes(1);
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ container_number: 'MSCU7654321' }));
   });
 
   it('keeps importing when a model throws unexpectedly', async () => {

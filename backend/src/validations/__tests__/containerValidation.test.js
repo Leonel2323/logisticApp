@@ -67,4 +67,49 @@ describe('list', () => {
     expect(list.validate({ search: '  MSCU  ' }, OPTIONS).value.search).toBe('MSCU');
     expect(list.validate({ search: 'A'.repeat(101) }, OPTIONS).error).toBeDefined();
   });
+
+  it('filters on the 40HC type and on the category', () => {
+    const { error, value } = list.validate({ type: '40HC', category: 'reefer' }, OPTIONS);
+
+    expect(error).toBeUndefined();
+    expect(value).toMatchObject({ type: '40HC', category: 'reefer' });
+    expect(list.validate({ category: 'citerne' }, OPTIONS).error).toBeDefined();
+  });
+});
+
+describe('type', () => {
+  it.each(['40HC', '40FT', '20FT', '10FT'])('accepts %s', (type) => {
+    expect(create.validate({ ...VALID, type }, OPTIONS).error).toBeUndefined();
+  });
+
+  it('refuses another type with the list of allowed values', () => {
+    const { error } = create.validate({ ...VALID, type: '45HC' }, OPTIONS);
+
+    expect(error.details[0].message).toBe('Le type doit être 40HC, 40FT, 20FT ou 10FT.');
+  });
+});
+
+describe('category', () => {
+  it.each(['standard', 'reefer', 'open_top', 'flat_rack', 'conteneur_citerne'])('accepts %s', (category) => {
+    expect(create.validate({ ...VALID, category }, OPTIONS).error).toBeUndefined();
+  });
+
+  it('is optional on creation: the database applies « standard »', () => {
+    const { error, value } = create.validate(VALID, OPTIONS);
+
+    expect(error).toBeUndefined();
+    expect(value).not.toHaveProperty('category');
+  });
+
+  it('refuses an unknown category with a French message', () => {
+    const { error } = create.validate({ ...VALID, category: 'citerne' }, OPTIONS);
+
+    expect(error.details[0].message).toBe(
+      'La catégorie doit être standard, reefer, open_top, flat_rack ou conteneur_citerne.'
+    );
+  });
+
+  it('can be the only field of an update', () => {
+    expect(update.validate({ category: 'reefer' }, OPTIONS).error).toBeUndefined();
+  });
 });

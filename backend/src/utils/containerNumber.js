@@ -7,4 +7,7 @@ function normalizeContainerNumber(value) {
   return value.replace(/[\s-]/g, '').toUpperCase();
 }
 
-module.exports = { normalizeContainerNumber };
+// Numéro stocké : 4 à 50 majuscules et chiffres (cf. containers_number_format_check).
+const CONTAINER_NUMBER_PATTERN = /^[A-Z0-9]{4,50}$/;
+
+module.exports = { normalizeContainerNumber, CONTAINER_NUMBER_PATTERN };

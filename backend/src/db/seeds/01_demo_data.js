@@ -1,4 +1,5 @@
 const { CLIENT_TYPES } = require('../../constants/clientTypes');
+const { CONTAINER_TYPES } = require('../../constants/containers');
 const { formatClientCode } = require('../../utils/clientCode');
 
 // Seed reproductible : PRNG déterministe (pas de dépendance externe type faker).
@@ -75,7 +76,6 @@ const SHIPPING_COMPANIES = [
   'HYUNDAI MERCHANT MARINE', 'YANG MING', 'PIL',
 ];
 
-const CONTAINER_TYPES = ['40FT', '20FT', '10FT'];
 const MERCHANDISE = [
   'Cacao', 'Café', 'Bois sciés', 'Coton', 'Bananes plantain', 'Caoutchouc',
   'Huile de palme', 'Ciment', 'Riz importé', 'Pièces détachées automobiles',

@@ -233,6 +233,17 @@ describe('findAll', () => {
     expect(result).toEqual({ data: [{ id: 1 }], pagination: { page: 2, limit: 20, total: 41, totalPages: 3 } });
   });
 
+  it('filters on the category', async () => {
+    const countQuery = chain({ first: { count: '0' } });
+    const dataQuery = chain();
+    mockTables({ [LIST_TABLE]: [countQuery, dataQuery] });
+
+    await containerModel.findAll({ category: 'reefer' });
+
+    expect(countQuery.where).toHaveBeenCalledWith('c.category', 'reefer');
+    expect(dataQuery.where).toHaveBeenCalledWith('c.category', 'reefer');
+  });
+
   it('does not filter on is_processed when it is absent, and shows 10 rows by default', async () => {
     const countQuery = chain({ first: { count: '0' } });
     const dataQuery = chain();

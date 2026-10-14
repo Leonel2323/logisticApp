@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const { BOOKING_NUMBER_SEQUENCE, formatBookingNumber } = require('../utils/bookingNumber');
+const { CONTAINER_TYPES } = require('../constants/containers');
 
 const TABLE = 'bookings';
 
@@ -234,12 +235,15 @@ async function listShippingCompanies() {
   return rows.map((row) => row.shipping_company);
 }
 
-// Une ligne par type de conteneur (40FT, 20FT, 10FT — cf. CHECK containers_type_check),
-// y compris les types sans conteneur (COUNT = 0) grâce au CROSS JOIN sur la liste
-// des types. Aucune ligne si le booking n'existe pas ou est supprimé.
+// Une ligne par type de conteneur (CONTAINER_TYPES, dans cet ordre — cf. CHECK
+// containers_type_check), y compris les types sans conteneur (COUNT = 0) grâce au
+// CROSS JOIN sur la liste des types, passée en paramètres comme l'id.
+// Aucune ligne si le booking n'existe pas ou est supprimé.
 // Les dates sont formatées en SQL : node-pg convertirait une colonne `date` en
 // objet Date local, décalé d'un jour une fois sérialisé en UTC.
 async function getStats(id) {
+  const typeRows = CONTAINER_TYPES.map(() => '(?::varchar, ?::int)').join(', ');
+  const typeBindings = CONTAINER_TYPES.flatMap((type, index) => [type, index + 1]);
   const { rows } = await db.raw(
     `SELECT b.id,
             b.booking_number,
@@ -255,12 +259,12 @@ async function getStats(id) {
             COUNT(ct.id) FILTER (WHERE ct.is_processed)::int AS qte_enl
        FROM bookings b
        LEFT JOIN clients c ON c.id = b.client_id
-      CROSS JOIN (VALUES ('40FT', 1), ('20FT', 2), ('10FT', 3)) AS t(type, position)
+      CROSS JOIN (VALUES ${typeRows}) AS t(type, position)
        LEFT JOIN containers ct ON ct.booking_id = b.id AND ct.type = t.type
       WHERE b.id = ? AND b.deleted_at IS NULL
       GROUP BY b.id, c.id, t.type, t.position
       ORDER BY t.position`,
-    [id]
+    [...typeBindings, id]
   );
   return rows;
 }
