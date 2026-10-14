@@ -9,6 +9,7 @@ import FilterBar from '../components/FilterBar';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
+import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
@@ -138,16 +139,16 @@ export default function Clients() {
       label: 'Actions',
       render: (client) => (
         <div className="-ml-2 flex items-center gap-1">
-          <IconAction to={`/clients/${client.id}`} state={linkState} label={`Voir ${client.name}`} title="Voir">
+          <IconAction to={`/clients/${client.id}`} state={linkState} tone="view" label={`Voir ${client.name}`} title="Voir">
             <EyeIcon className="h-4 w-4" />
           </IconAction>
           {canUpdate && (
-            <IconAction to={`/clients/${client.id}/edit`} state={formState} label={`Modifier ${client.name}`} title="Modifier">
+            <IconAction to={`/clients/${client.id}/edit`} state={formState} tone="edit" label={`Modifier ${client.name}`} title="Modifier">
               <PencilIcon className="h-4 w-4" />
             </IconAction>
           )}
           {canDelete && (
-            <IconAction onClick={() => openDeleteDialog(client)} label={`Supprimer ${client.name}`} title="Supprimer" danger>
+            <IconAction onClick={() => openDeleteDialog(client)} label={`Supprimer ${client.name}`} title="Supprimer" tone="danger">
               <TrashIcon className="h-4 w-4" />
             </IconAction>
           )}
@@ -326,7 +327,6 @@ function PhoneCell({ client }) {
 }
 
 function ClientCard({ client, linkState, formState, canUpdate, canDelete, onDelete }) {
-  const cardAction = `inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition`;
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-start gap-3">
@@ -374,34 +374,19 @@ function ClientCard({ client, linkState, formState, canUpdate, canDelete, onDele
       </dl>
 
       <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-        <Link
-          to={`/clients/${client.id}`} state={linkState}
-          aria-label={`Voir ${client.name}`}
-          className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
-        >
-          <EyeIcon className="h-4 w-4" />
-          Voir
-        </Link>
+        <CardAction to={`/clients/${client.id}`} state={linkState} tone="view" label={`Voir ${client.name}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canUpdate && (
-          <Link
-            to={`/clients/${client.id}/edit`} state={formState}
-            aria-label={`Modifier ${client.name}`}
-            className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
-          >
-            <PencilIcon className="h-4 w-4" />
-            Modifier
-          </Link>
+          <CardAction
+            to={`/clients/${client.id}/edit`}
+            state={formState}
+            tone="edit"
+            label={`Modifier ${client.name}`}
+            text="Modifier"
+            icon={<PencilIcon className="h-4 w-4" />}
+          />
         )}
         {canDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label={`Supprimer ${client.name}`}
-            className={`${cardAction} border-red-200 text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400`}
-          >
-            <TrashIcon className="h-4 w-4" />
-            Supprimer
-          </button>
+          <CardAction onClick={onDelete} tone="danger" label={`Supprimer ${client.name}`} text="Supprimer" icon={<TrashIcon className="h-4 w-4" />} />
         )}
       </div>
     </article>

@@ -81,7 +81,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
     <button
       type="button"
       onClick={onReset}
-      className="min-h-11 w-full rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+      className="min-h-11 w-full cursor-pointer rounded border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
     >
       Réinitialiser
     </button>
@@ -141,19 +141,22 @@ function SelectFilter({ field, value, onChange }) {
       <label htmlFor={`filter-${field.key}`} className="text-xs font-medium text-slate-600">
         {field.label}
       </label>
-      <select
-        id={`filter-${field.key}`}
-        value={value}
-        onChange={(e) => onChange(field.key, e.target.value)}
-        className="min-h-11 rounded border border-slate-300 px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-      >
-        <option value="">{field.placeholder || 'Tous'}</option>
-        {(field.options || []).map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <div className="relative">
+        <select
+          id={`filter-${field.key}`}
+          value={value}
+          onChange={(e) => onChange(field.key, e.target.value)}
+          className="min-h-11 w-full cursor-pointer appearance-none rounded border border-slate-300 bg-white py-2 pl-3 pr-9 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        >
+          <option value="">{field.placeholder || 'Tous'}</option>
+          {(field.options || []).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      </div>
     </div>
   );
 }

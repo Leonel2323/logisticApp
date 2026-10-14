@@ -46,4 +46,21 @@ describe('IconAction', () => {
     await userEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['view', 'text-sky-600'],
+    ['edit', 'text-indigo-600'],
+    ['assign', 'text-emerald-600'],
+    ['danger', 'text-red-600'],
+  ])('colours the « %s » action with %s', (tone, expected) => {
+    renderAction({ onClick: vi.fn(), tone });
+
+    expect(screen.getByRole('button', { name: 'Modifier TRSRLT0018' })).toHaveClass(expected);
+  });
+
+  it('greys out an unavailable action whatever its tone', () => {
+    renderAction({ onClick: vi.fn(), tone: 'danger', disabledReason: 'Impossible' });
+
+    expect(screen.getByRole('button', { name: 'Modifier TRSRLT0018' })).toHaveClass('text-slate-400');
+  });
 });

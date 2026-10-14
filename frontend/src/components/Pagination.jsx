@@ -1,3 +1,5 @@
+import { ChevronDownIcon } from './icons';
+
 /**
  * Pagination générique et réutilisable.
  *
@@ -47,11 +49,12 @@ export default function Pagination({ page, limit, total, onPageChange, onLimitCh
           <label htmlFor="pagination-limit" className="whitespace-nowrap">
             Lignes par page
           </label>
+          <div className="relative">
           <select
             id="pagination-limit"
             value={limit}
             onChange={(e) => onLimitChange(Number(e.target.value))}
-            className="min-h-11 rounded border border-slate-300 px-2 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            className="min-h-11 cursor-pointer appearance-none rounded border border-slate-300 bg-white py-2 pl-3 pr-8 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
           >
             {limitOptions.map((option) => (
               <option key={option} value={option}>
@@ -59,6 +62,8 @@ export default function Pagination({ page, limit, total, onPageChange, onLimitCh
               </option>
             ))}
           </select>
+          <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          </div>
         </div>
       )}
     </div>

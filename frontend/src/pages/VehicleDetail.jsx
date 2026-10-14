@@ -172,7 +172,7 @@ export default function VehicleDetail() {
             {backLink}
             {canAssign && (
               <button type="button" onClick={() => setAssignOpen(true)} className={OUTLINE}>
-                <UserPlusIcon className="h-4 w-4" />
+                <UserPlusIcon className="h-4 w-4 text-emerald-600" />
                 Chauffeur
               </button>
             )}
@@ -309,7 +309,7 @@ function DriverSection({ vehicle, canAssign, onAssign }) {
             onClick={onAssign}
             className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-9 ${FOCUS_RING}`}
           >
-            <UserPlusIcon className="h-4 w-4" />
+            <UserPlusIcon className="h-4 w-4 text-emerald-600" />
             {blocked ? 'Voir' : 'Changer'}
           </button>
         )}

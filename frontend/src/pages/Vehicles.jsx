@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useDeleteVehicle, useVehicleStats, useVehicles } from '../hooks/useVehicles';
 import { driverName, useDrivers } from '../hooks/useDrivers';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
@@ -12,6 +12,7 @@ import FilterBar from '../components/FilterBar';
 import StatCard from '../components/StatCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
+import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import AssignDriverDialog from '../components/AssignDriverDialog';
 import { PlateLink, VehicleStatusBadge, VehicleTypeBadge } from '../components/VehicleBadges';
@@ -30,7 +31,6 @@ import {
   WrenchIcon,
 } from '../components/icons';
 import {
-  VEHICLE_STATUS_OPTIONS,
   VEHICLE_STATUS_VALUES,
   VEHICLE_TYPE_LABELS,
   VEHICLE_TYPE_OPTIONS,
@@ -128,7 +128,6 @@ export default function Vehicles() {
   const filterFields = [
     { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Plaque, marque, modèle, chauffeur…', primary: true, grow: true },
     { key: 'type', label: 'Type', type: 'select', options: VEHICLE_TYPE_OPTIONS, placeholder: 'Tous les types' },
-    { key: 'status', label: 'Statut', type: 'select', options: VEHICLE_STATUS_OPTIONS, placeholder: 'Tous les statuts' },
     {
       key: 'driver_id',
       label: 'Chauffeur',
@@ -219,16 +218,17 @@ export default function Vehicles() {
         const plate = vehicle.plate_number;
         return (
           <div className="-ml-2 flex items-center gap-1">
-            <IconAction to={`/vehicles/${vehicle.id}`} state={linkState} label={`Voir ${plate}`} title="Voir">
+            <IconAction to={`/vehicles/${vehicle.id}`} state={linkState} tone="view" label={`Voir ${plate}`} title="Voir">
               <EyeIcon className="h-4 w-4" />
             </IconAction>
             {canEdit && (
-              <IconAction to={`/vehicles/${vehicle.id}/edit`} state={formState} label={`Modifier ${plate}`} title="Modifier">
+              <IconAction to={`/vehicles/${vehicle.id}/edit`} state={formState} tone="edit" label={`Modifier ${plate}`} title="Modifier">
                 <PencilIcon className="h-4 w-4" />
               </IconAction>
             )}
             {canAssign && (
               <IconAction
+                tone="assign"
                 onClick={() => setAssignTarget(vehicle)}
                 label={`Chauffeur de ${plate}`}
                 title={vehicle.driver ? 'Changer de chauffeur' : 'Affecter un chauffeur'}
@@ -242,7 +242,7 @@ export default function Vehicles() {
                 label={`Supprimer ${plate}`}
                 title="Supprimer"
                 disabledReason={deleteBlockedHint(vehicle)}
-                danger
+                tone="danger"
               >
                 <TrashIcon className="h-4 w-4" />
               </IconAction>
@@ -444,7 +444,7 @@ function DriverSummary({ driver, callable = false }) {
         (callable ? (
           <a
             href={phoneHref(driver.phone)}
-            className={`inline-flex min-h-11 items-center gap-1 rounded text-sm tabular-nums text-slate-600 hover:text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
+            className={`-my-2.5 inline-flex min-h-11 items-center gap-1.5 rounded text-sm tabular-nums text-slate-600 hover:text-slate-900 hover:underline sm:my-0 sm:min-h-6 ${FOCUS_RING}`}
           >
             <PhoneIcon className="h-3.5 w-3.5" />
             {formatPhone(driver.phone)}
@@ -464,8 +464,6 @@ function VehicleCard({ vehicle, linkState, formState, canEdit, canAssign, canDel
   const deletable = canDelete && !deleteBlockedReason(vehicle);
   const mileage = formatMileage(vehicle.mileage);
   const specs = [mileage, vehicle.year ? `mise en circulation ${vehicle.year}` : null].filter(Boolean).join(' · ');
-  const action = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-medium transition ${FOCUS_RING}`;
-  const neutral = `${action} border-slate-200 text-slate-700 hover:bg-slate-50`;
 
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
@@ -477,7 +475,7 @@ function VehicleCard({ vehicle, linkState, formState, canEdit, canAssign, canDel
           <TruckIcon className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <PlateLink vehicle={vehicle} state={linkState} className="min-h-11 break-all sm:min-h-6" />
             <VehicleStatusBadge status={vehicle.status} />
           </div>
@@ -502,34 +500,30 @@ function VehicleCard({ vehicle, linkState, formState, canEdit, canAssign, canDel
         </CardRow>
       </dl>
 
-      {/* Nombre impair d'actions : la dernière occupe toute la largeur. */}
-      <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 [&>*:last-child:nth-child(odd)]:col-span-2">
-        <Link to={`/vehicles/${vehicle.id}`} state={linkState} aria-label={`Voir ${plate}`} className={neutral}>
-          <EyeIcon className="h-4 w-4" />
-          Voir
-        </Link>
+      {/* Très petit écran : quatre icônes sur une ligne ; sinon deux colonnes (dernière pleine largeur si impair). */}
+      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 min-[375px]:grid min-[375px]:grid-cols-2 min-[375px]:[&>*:last-child:nth-child(odd)]:col-span-2">
+        <CardAction to={`/vehicles/${vehicle.id}`} state={linkState} tone="view" label={`Voir ${plate}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canEdit && (
-          <Link to={`/vehicles/${vehicle.id}/edit`} state={formState} aria-label={`Modifier ${plate}`} className={neutral}>
-            <PencilIcon className="h-4 w-4" />
-            Modifier
-          </Link>
+          <CardAction
+            to={`/vehicles/${vehicle.id}/edit`}
+            state={formState}
+            tone="edit"
+            label={`Modifier ${plate}`}
+            text="Modifier"
+            icon={<PencilIcon className="h-4 w-4" />}
+          />
         )}
         {canAssign && (
-          <button type="button" onClick={() => onAssign(vehicle)} aria-label={`Chauffeur de ${plate}`} className={neutral}>
-            <UserPlusIcon className="h-4 w-4" />
-            Chauffeur
-          </button>
+          <CardAction
+            onClick={() => onAssign(vehicle)}
+            tone="assign"
+            label={`Chauffeur de ${plate}`}
+            text="Chauffeur"
+            icon={<UserPlusIcon className="h-4 w-4" />}
+          />
         )}
         {deletable && (
-          <button
-            type="button"
-            onClick={() => onDelete(vehicle)}
-            aria-label={`Supprimer ${plate}`}
-            className={`${action} border-red-200 text-red-600 hover:bg-red-50 focus-visible:ring-red-400`}
-          >
-            <TrashIcon className="h-4 w-4" />
-            Supprimer
-          </button>
+          <CardAction onClick={() => onDelete(vehicle)} tone="danger" label={`Supprimer ${plate}`} text="Supprimer" icon={<TrashIcon className="h-4 w-4" />} />
         )}
       </div>
     </article>
@@ -537,13 +531,15 @@ function VehicleCard({ vehicle, linkState, formState, canEdit, canAssign, canDel
 }
 
 function CardRow({ icon, label, children }) {
+  // Icône alignée sur la première ligne du texte (h-5 = interligne de text-sm), même quand
+  // la valeur occupe deux lignes (chauffeur + téléphone).
   return (
-    <div className="flex items-center gap-2">
-      <dt className="text-slate-500">
+    <div className="flex items-start gap-2.5">
+      <dt className="flex h-5 w-4 shrink-0 items-center justify-center text-slate-400">
         {icon}
         <span className="sr-only">{label}</span>
       </dt>
-      <dd className="min-w-0">{children}</dd>
+      <dd className="min-w-0 flex-1 leading-5">{children}</dd>
     </div>
   );
 }

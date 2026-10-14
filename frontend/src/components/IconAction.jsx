@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
+import { ACTION_TONES } from './actionTones';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
@@ -8,18 +9,18 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
  * `label` est le nom accessible complet (« Modifier BK0001 »), `title` l'infobulle courte,
  * affichée au survol ET au focus clavier (à gauche de l'icône : la colonne d'actions est la
  * dernière, la place y est toujours libre).
+ * `tone` : couleur de l'action (view, edit, assign, danger ; `danger` reste accepté).
  * `disabledReason` : action impossible, expliquée avant l'essai. Le bouton reste focalisable
  * (aria-disabled, pas disabled) pour que la raison soit lue au clavier et au lecteur d'écran.
  */
-export default function IconAction({ to, state, onClick, label, title, danger = false, disabledReason, children }) {
+export default function IconAction({ to, state, onClick, label, title, tone, danger = false, disabledReason, children }) {
   const tipId = useId();
   const tip = disabledReason || title;
-  const tone = disabledReason
+  const palette = ACTION_TONES[tone ?? (danger ? 'danger' : 'view')];
+  const look = disabledReason
     ? `cursor-not-allowed text-slate-400 ${FOCUS_RING}`
-    : danger
-      ? 'cursor-pointer text-slate-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400'
-      : `cursor-pointer text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`;
-  const className = `inline-flex h-9 w-9 items-center justify-center rounded-lg transition ${tone}`;
+    : `cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${palette.icon}`;
+  const className = `inline-flex h-9 w-9 items-center justify-center rounded-lg transition ${look}`;
 
   let control;
   if (disabledReason) {

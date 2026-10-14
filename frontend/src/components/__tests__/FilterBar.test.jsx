@@ -22,6 +22,15 @@ describe('FilterBar', () => {
     expect(screen.queryByRole('button', { name: /filtres/i })).not.toBeInTheDocument();
   });
 
+  it('draws a soft chevron instead of the dark native arrow, and an off-white reset button', () => {
+    renderBar();
+
+    const select = screen.getByLabelText('Type');
+    expect(select).toHaveClass('appearance-none');
+    expect(select.parentElement.querySelector('svg')).toHaveClass('text-slate-400');
+    expect(screen.getByRole('button', { name: 'Réinitialiser' })).toHaveClass('bg-slate-50');
+  });
+
   describe('collapsible (mobile)', () => {
     it('keeps the primary field visible and folds the others behind a toggle', () => {
       renderBar({ collapsible: true });

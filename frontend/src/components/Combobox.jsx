@@ -294,7 +294,7 @@ export default function Combobox({
                 inputRef.current?.focus();
               }
             }}
-            className="flex h-8 w-7 cursor-pointer items-center justify-center text-slate-500 disabled:cursor-not-allowed"
+            className="flex h-8 w-7 cursor-pointer items-center justify-center text-slate-400 disabled:cursor-not-allowed"
           >
             <ChevronDownIcon className={`h-4 w-4 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>

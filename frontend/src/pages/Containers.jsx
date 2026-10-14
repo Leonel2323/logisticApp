@@ -12,6 +12,7 @@ import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
+import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import {
   BookingRef,
@@ -205,16 +206,16 @@ export default function Containers() {
         const number = container.container_number;
         return (
           <div className="-ml-2 flex items-center gap-1">
-            <IconAction to={`/containers/${container.id}`} state={linkState} label={`Voir ${number}`} title="Voir">
+            <IconAction to={`/containers/${container.id}`} state={linkState} tone="view" label={`Voir ${number}`} title="Voir">
               <EyeIcon className="h-4 w-4" />
             </IconAction>
             {canEdit && (
-              <IconAction to={`/containers/${container.id}/edit`} state={formState} label={`Modifier ${number}`} title="Modifier">
+              <IconAction to={`/containers/${container.id}/edit`} state={formState} tone="edit" label={`Modifier ${number}`} title="Modifier">
                 <PencilIcon className="h-4 w-4" />
               </IconAction>
             )}
             {canDelete && (
-              <IconAction onClick={() => openDeleteDialog(container)} label={`Supprimer ${number}`} title="Supprimer" danger>
+              <IconAction onClick={() => openDeleteDialog(container)} label={`Supprimer ${number}`} title="Supprimer" tone="danger">
                 <TrashIcon className="h-4 w-4" />
               </IconAction>
             )}
@@ -376,7 +377,6 @@ function ContainerNumberLink({ container, state, className = '' }) {
 }
 
 function ContainerCard({ container, linkState, formState, canEdit, canDelete, onDelete }) {
-  const cardAction = 'inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition';
   const number = container.container_number;
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
@@ -401,7 +401,7 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
       </div>
 
       <dl className="mt-4 flex-1 space-y-2 text-sm">
-        <CardRow icon={<DocumentIcon className="h-4 w-4" />} label="Booking">
+        <CardRow icon={<DocumentIcon className="h-4 w-4" />} label="Booking" tall>
           <BookingRef
             id={container.booking_id}
             number={container.booking_number}
@@ -425,36 +425,19 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
       </dl>
 
       <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-        <Link
-          to={`/containers/${container.id}`}
-          state={linkState}
-          aria-label={`Voir ${number}`}
-          className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
-        >
-          <EyeIcon className="h-4 w-4" />
-          Voir
-        </Link>
+        <CardAction to={`/containers/${container.id}`} state={linkState} tone="view" label={`Voir ${number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canEdit && (
-          <Link
+          <CardAction
             to={`/containers/${container.id}/edit`}
             state={formState}
-            aria-label={`Modifier ${number}`}
-            className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
-          >
-            <PencilIcon className="h-4 w-4" />
-            Modifier
-          </Link>
+            tone="edit"
+            label={`Modifier ${number}`}
+            text="Modifier"
+            icon={<PencilIcon className="h-4 w-4" />}
+          />
         )}
         {canDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label={`Supprimer ${number}`}
-            className={`${cardAction} border-red-200 text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400`}
-          >
-            <TrashIcon className="h-4 w-4" />
-            Supprimer
-          </button>
+          <CardAction onClick={onDelete} tone="danger" label={`Supprimer ${number}`} text="Supprimer" icon={<TrashIcon className="h-4 w-4" />} />
         )}
       </div>
     </article>
@@ -474,14 +457,15 @@ function ClientName({ container, className = '' }) {
   return <span className={`block text-slate-500 ${className}`}>Sans client</span>;
 }
 
-function CardRow({ icon, label, children }) {
+// `tall` : la valeur est un lien de 44 px de haut sur mobile (cible tactile) ; l'icône s'y centre.
+function CardRow({ icon, label, tall = false, children }) {
   return (
-    <div className="flex items-center gap-2">
-      <dt className="text-slate-500">
+    <div className="flex items-start gap-2.5">
+      <dt className={`flex w-4 shrink-0 items-center justify-center text-slate-400 ${tall ? 'h-11 sm:h-6' : 'h-5'}`}>
         {icon}
         <span className="sr-only">{label}</span>
       </dt>
-      <dd className="min-w-0">{children}</dd>
+      <dd className="min-w-0 flex-1 leading-5">{children}</dd>
     </div>
   );
 }

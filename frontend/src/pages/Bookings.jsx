@@ -12,6 +12,7 @@ import FilterBar from '../components/FilterBar';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
+import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import { EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { formatDate } from '../utils/date';
@@ -138,16 +139,16 @@ export default function Bookings() {
       label: 'Actions',
       render: (booking) => (
         <div className="-ml-2 flex items-center gap-1">
-          <IconAction to={`/bookings/${booking.id}`} state={linkState} label={`Voir ${booking.booking_number}`} title="Voir">
+          <IconAction to={`/bookings/${booking.id}`} state={linkState} tone="view" label={`Voir ${booking.booking_number}`} title="Voir">
             <EyeIcon className="h-4 w-4" />
           </IconAction>
           {canUpdate && (
-            <IconAction to={`/bookings/${booking.id}/edit`} state={formState} label={`Modifier ${booking.booking_number}`} title="Modifier">
+            <IconAction to={`/bookings/${booking.id}/edit`} state={formState} tone="edit" label={`Modifier ${booking.booking_number}`} title="Modifier">
               <PencilIcon className="h-4 w-4" />
             </IconAction>
           )}
           {canDelete && (
-            <IconAction onClick={() => openDeleteDialog(booking)} label={`Supprimer ${booking.booking_number}`} title="Supprimer" danger>
+            <IconAction onClick={() => openDeleteDialog(booking)} label={`Supprimer ${booking.booking_number}`} title="Supprimer" tone="danger">
               <TrashIcon className="h-4 w-4" />
             </IconAction>
           )}
@@ -317,7 +318,6 @@ function Period({ booking }) {
 }
 
 function BookingCard({ booking, linkState, formState, canUpdate, canDelete, onDelete }) {
-  const cardAction = 'inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition';
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
@@ -343,36 +343,19 @@ function BookingCard({ booking, linkState, formState, canUpdate, canDelete, onDe
         </div>
       </dl>
       <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-        <Link
-          to={`/bookings/${booking.id}`}
-          state={linkState}
-          aria-label={`Voir ${booking.booking_number}`}
-          className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
-        >
-          <EyeIcon className="h-4 w-4" />
-          Voir
-        </Link>
+        <CardAction to={`/bookings/${booking.id}`} state={linkState} tone="view" label={`Voir ${booking.booking_number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canUpdate && (
-          <Link
+          <CardAction
             to={`/bookings/${booking.id}/edit`}
             state={formState}
-            aria-label={`Modifier ${booking.booking_number}`}
-            className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
-          >
-            <PencilIcon className="h-4 w-4" />
-            Modifier
-          </Link>
+            tone="edit"
+            label={`Modifier ${booking.booking_number}`}
+            text="Modifier"
+            icon={<PencilIcon className="h-4 w-4" />}
+          />
         )}
         {canDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label={`Supprimer ${booking.booking_number}`}
-            className={`${cardAction} border-red-200 text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400`}
-          >
-            <TrashIcon className="h-4 w-4" />
-            Supprimer
-          </button>
+          <CardAction onClick={onDelete} tone="danger" label={`Supprimer ${booking.booking_number}`} text="Supprimer" icon={<TrashIcon className="h-4 w-4" />} />
         )}
       </div>
     </article>

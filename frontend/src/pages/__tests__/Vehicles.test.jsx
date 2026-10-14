@@ -274,6 +274,14 @@ describe('Vehicles — tableau et cartes', () => {
 });
 
 describe('Vehicles — filtres dans l’URL', () => {
+  it('has no status field in the filter bar: the KPI cards are the status filter', () => {
+    renderPage('/vehicles?status=maintenance');
+
+    expect(screen.queryByLabelText('Statut')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Type')).toBeInTheDocument();
+    expect(within(kpis()).getByRole('button', { name: /En maintenance/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('reads the filters from the URL and sends them to the API', () => {
     mockList({ total: 45, page: 2, limit: 20 });
     renderPage('/vehicles?type=REMORQUE&status=maintenance&driver_id=12&affectation=avec&search=lt-00&page=2&limit=20');
