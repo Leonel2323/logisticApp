@@ -8,6 +8,7 @@ jest.mock('../../models/containerModel', () => ({
   update: jest.fn(),
   remove: jest.fn(),
   markAsProcessed: jest.fn(),
+  cancelProcessing: jest.fn(),
   getMovements: jest.fn(),
 }));
 
@@ -19,6 +20,7 @@ const {
   update,
   remove,
   markProcessed,
+  cancelProcessing,
   movements,
 } = require('../containerController');
 
@@ -273,5 +275,41 @@ describe('movements', () => {
     await movements(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe('cancelProcessing', () => {
+  it('cancels the processing with the reason and the connected user, then returns the container', async () => {
+    const container = { id: 5, is_processed: false, cancelled_movement_id: 9 };
+    containerModel.cancelProcessing.mockResolvedValue(container);
+
+    const req = { user: ADMIN, params: { id: '5' }, body: { reason: 'Erreur de saisie' } };
+    const res = mockRes();
+    const next = jest.fn();
+
+    await cancelProcessing(req, res, next);
+
+    expect(containerModel.cancelProcessing).toHaveBeenCalledWith('5', { reason: 'Erreur de saisie', userId: 1 }, 'trx');
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when the container does not exist', async () => {
+    containerModel.cancelProcessing.mockResolvedValue(null);
+
+    const res = mockRes();
+    await cancelProcessing({ user: ADMIN, params: { id: '99' }, body: { reason: 'Erreur de saisie' } }, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it('forwards a conflict error (not processed) to next', async () => {
+    const err = Object.assign(new Error("Ce conteneur n'est pas marqué comme traité."), { status: 409 });
+    containerModel.cancelProcessing.mockRejectedValue(err);
+
+    const next = jest.fn();
+    await cancelProcessing({ user: ADMIN, params: { id: '5' }, body: { reason: 'Erreur de saisie' } }, mockRes(), next);
+
+    expect(next).toHaveBeenCalledWith(err);
   });
 });

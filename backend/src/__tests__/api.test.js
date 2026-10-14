@@ -388,6 +388,35 @@ describe('Containers', () => {
     expect(res.status).toBe(401);
   });
 
+  it('liste : 10 lignes par défaut et recherche nettoyée transmise au modèle', async () => {
+    containerModel.findAll.mockResolvedValue({ data: [], pagination: {} });
+
+    const res = await request(app).get('/api/containers?search=%20MSCU%20').set('Authorization', asViewer);
+
+    expect(res.status).toBe(200);
+    expect(containerModel.findAll).toHaveBeenCalledWith({ search: 'MSCU', page: 1, limit: 10 });
+  });
+
+  it('modification : 400 pour un corps vide, sans appeler le modèle', async () => {
+    const res = await request(app).put('/api/containers/5').set('Authorization', asAdmin).send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Aucune modification à enregistrer.');
+    expect(containerModel.update).not.toHaveBeenCalled();
+  });
+
+  it('création : le numéro est normalisé (majuscules, sans espace ni tiret)', async () => {
+    containerModel.create.mockResolvedValue({ id: 1 });
+
+    const res = await request(app)
+      .post('/api/containers')
+      .set('Authorization', asAdmin)
+      .send({ ...NEW_CONTAINER, container_number: 'test 000000-1' });
+
+    expect(res.status).toBe(201);
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ container_number: 'TEST0000001' }), 'trx');
+  });
+
   it('liste : convertit is_processed en booléen', async () => {
     containerModel.findAll.mockResolvedValue({ data: [], pagination: {} });
 

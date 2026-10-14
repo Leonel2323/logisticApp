@@ -4,19 +4,26 @@ jest.mock('../../config/db', () => {
   return db;
 });
 
+jest.mock('../bookingModel', () => ({ findOne: jest.fn() }));
+
 const db = require('../../config/db');
+const bookingModel = require('../bookingModel');
 const containerModel = require('../containerModel');
 const { markProcessed: markProcessedSchema } = require('../../validations/containerValidation');
 
 // Simule, dans la transaction : lecture du conteneur, mise à jour conditionnelle
 // (seulement s'il n'est pas encore traité), puis insertion du mouvement IN.
-function mockMarkAsProcessed(container, { updatedRows } = {}) {
+// refs : lignes renvoyées pour les véhicules / chauffeurs cherchés ({ vehicles: undefined } = introuvable).
+function mockMarkAsProcessed(container, { updatedRows, refs = {} } = {}) {
   const rows = updatedRows ?? (container ? [{ ...container, is_processed: true }] : []);
   const update = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue(rows) });
   const insert = jest.fn().mockResolvedValue([1]);
   const conditionalWhere = jest.fn().mockReturnValue({ update });
   const trx = jest.fn((table) => {
     if (table === 'container_movements') return { insert };
+    if (Object.prototype.hasOwnProperty.call(refs, table)) {
+      return { where: jest.fn(() => ({ first: jest.fn().mockResolvedValue(refs[table]) })) };
+    }
     return {
       where: jest.fn((criteria) =>
         'is_processed' in criteria ? conditionalWhere(criteria) : { first: jest.fn().mockResolvedValue(container) }
@@ -110,6 +117,39 @@ describe('markAsProcessed', () => {
 
     await expect(containerModel.markAsProcessed(5)).rejects.toMatchObject({ status: 409 });
   });
+
+  it('refuses (404) an unknown vehicle, without writing', async () => {
+    const { update, insert } = mockMarkAsProcessed({ id: 5, is_processed: false }, { refs: { vehicles: undefined } });
+
+    await expect(containerModel.markAsProcessed(5, { vehicle_id: 77 })).rejects.toMatchObject({
+      status: 404,
+      message: "Le véhicule #77 n'existe pas.",
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('refuses (404) an unknown driver, without writing', async () => {
+    const { update, insert } = mockMarkAsProcessed(
+      { id: 5, is_processed: false },
+      { refs: { vehicles: { id: 7 }, drivers: undefined } }
+    );
+
+    await expect(containerModel.markAsProcessed(5, { vehicle_id: 7, driver_id: 88 })).rejects.toMatchObject({
+      status: 404,
+      message: "Le chauffeur #88 n'existe pas.",
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('records the movement once the vehicle and the driver exist', async () => {
+    const { insert } = mockMarkAsProcessed({ id: 5, is_processed: false }, { refs: { vehicles: { id: 7 }, drivers: { id: 8 } } });
+
+    await containerModel.markAsProcessed(5, { vehicle_id: 7, driver_id: 8 });
+
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ vehicle_id: 7, driver_id: 8 }));
+  });
 });
 
 describe('mark-processed API schema', () => {
@@ -145,7 +185,10 @@ describe('findByContainerNumbers', () => {
 // Requête Knex simulée, chaînable et « thenable » ; first() renvoie `first`.
 function chain({ rows = [], first } = {}) {
   const query = {};
-  ['where', 'whereNot', 'whereNull', 'select', 'count', 'orderBy', 'limit', 'offset', 'insert', 'update'].forEach((method) => {
+  [
+    'where', 'whereNot', 'whereNull', 'whereILike', 'orWhereILike', 'leftJoin', 'select', 'count',
+    'orderBy', 'orderByRaw', 'limit', 'offset', 'insert', 'update',
+  ].forEach((method) => {
     query[method] = jest.fn(() => query);
   });
   query.first = jest.fn().mockResolvedValue(first);
@@ -167,33 +210,83 @@ function mockTables(tables) {
 
 const NEW_CONTAINER = { container_number: 'TEST0000001', type: '40FT', state: 'PLEIN', booking_id: 10, client_id: 5 };
 
+// Liste : conteneur (c) + numéro de booking (b) + client (cl), par jointures.
+const LIST_TABLE = 'containers as c';
+const MOVEMENTS_TABLE = 'container_movements as m';
+
 describe('findAll', () => {
-  it('applies the filters (is_processed false included) and paginates', async () => {
+  it('applies the filters (is_processed false included) on the container columns and paginates', async () => {
     const countQuery = chain({ first: { count: '41' } });
     const dataQuery = chain({ rows: [{ id: 1 }] });
-    mockTables({ containers: [countQuery, dataQuery] });
+    mockTables({ [LIST_TABLE]: [countQuery, dataQuery] });
 
     const result = await containerModel.findAll({ type: '20FT', state: 'VIDE', booking_id: 10, client_id: 5, is_processed: false, page: 2, limit: 20 });
 
     for (const query of [countQuery, dataQuery]) {
-      expect(query.where).toHaveBeenCalledWith('type', '20FT');
-      expect(query.where).toHaveBeenCalledWith('state', 'VIDE');
-      expect(query.where).toHaveBeenCalledWith('booking_id', 10);
-      expect(query.where).toHaveBeenCalledWith('client_id', 5);
-      expect(query.where).toHaveBeenCalledWith('is_processed', false);
+      expect(query.where).toHaveBeenCalledWith('c.type', '20FT');
+      expect(query.where).toHaveBeenCalledWith('c.state', 'VIDE');
+      expect(query.where).toHaveBeenCalledWith('c.booking_id', 10);
+      expect(query.where).toHaveBeenCalledWith('c.client_id', 5);
+      expect(query.where).toHaveBeenCalledWith('c.is_processed', false);
     }
     expect(dataQuery.offset).toHaveBeenCalledWith(20);
     expect(result).toEqual({ data: [{ id: 1 }], pagination: { page: 2, limit: 20, total: 41, totalPages: 3 } });
   });
 
-  it('does not filter on is_processed when it is absent', async () => {
+  it('does not filter on is_processed when it is absent, and shows 10 rows by default', async () => {
     const countQuery = chain({ first: { count: '0' } });
-    mockTables({ containers: [countQuery, chain()] });
+    const dataQuery = chain();
+    mockTables({ [LIST_TABLE]: [countQuery, dataQuery] });
 
     const result = await containerModel.findAll();
 
     expect(countQuery.where).not.toHaveBeenCalled();
-    expect(result.pagination).toEqual({ page: 1, limit: 20, total: 0, totalPages: 0 });
+    expect(dataQuery.limit).toHaveBeenCalledWith(10);
+    expect(result.pagination).toEqual({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  });
+
+  it('adds the booking number and the client name, never a whole joined row', async () => {
+    const dataQuery = chain();
+    mockTables({ [LIST_TABLE]: [chain({ first: { count: '0' } }), dataQuery] });
+
+    await containerModel.findAll();
+
+    expect(dataQuery.leftJoin).toHaveBeenCalledWith('bookings as b', 'b.id', 'c.booking_id');
+    expect(dataQuery.leftJoin).toHaveBeenCalledWith('clients as cl', 'cl.id', 'c.client_id');
+    expect(dataQuery.select).toHaveBeenCalledWith(
+      'c.*',
+      'b.booking_number',
+      'b.deleted_at as booking_deleted_at',
+      'cl.name as client_name',
+      'cl.code as client_code'
+    );
+  });
+
+  it('sorts the most recent first, with the id as a tie-breaker (stable pages)', async () => {
+    const dataQuery = chain();
+    mockTables({ [LIST_TABLE]: [chain({ first: { count: '0' } }), dataQuery] });
+
+    await containerModel.findAll();
+
+    expect(dataQuery.orderByRaw).toHaveBeenCalledWith('c.created_at DESC NULLS LAST, c.id DESC');
+  });
+
+  it('searches the container number, the merchandise and the booking number, LIKE wildcards escaped', async () => {
+    const countQuery = chain({ first: { count: '0' } });
+    const dataQuery = chain();
+    mockTables({ [LIST_TABLE]: [countQuery, dataQuery] });
+
+    await containerModel.findAll({ search: '50%_x' });
+
+    for (const query of [countQuery, dataQuery]) {
+      const group = query.where.mock.calls.map(([arg]) => arg).find((arg) => typeof arg === 'function');
+      expect(group).toBeInstanceOf(Function);
+      const inner = chain();
+      group(inner);
+      expect(inner.whereILike).toHaveBeenCalledWith('c.container_number', '%50\\%\\_x%');
+      expect(inner.orWhereILike).toHaveBeenCalledWith('c.merchandise', '%50\\%\\_x%');
+      expect(inner.orWhereILike).toHaveBeenCalledWith('b.booking_number', '%50\\%\\_x%');
+    }
   });
 });
 
@@ -209,7 +302,7 @@ describe('findById', () => {
     mockTables({
       containers: [chain({ first: { id: 5, booking_id: null, client_id: 8 } })],
       clients: [chain({ first: { id: 8, name: 'CLIENT TEST' } })],
-      container_movements: [movements],
+      [MOVEMENTS_TABLE]: [movements],
     });
 
     await expect(containerModel.findById(5)).resolves.toEqual({
@@ -218,9 +311,72 @@ describe('findById', () => {
       client_id: 8,
       booking: null,
       client: { id: 8, name: 'CLIENT TEST' },
-      movements: [{ id: 3 }],
+      movements: [{ id: 3, driver_name: null }],
     });
-    expect(movements.orderBy).toHaveBeenCalledWith('movement_datetime', 'desc');
+    expect(movements.where).toHaveBeenCalledWith('m.container_id', 5);
+    expect(movements.orderBy).toHaveBeenCalledWith([
+      { column: 'm.movement_datetime', order: 'desc' },
+      { column: 'm.id', order: 'desc' },
+    ]);
+  });
+
+  it('loads the active booking (status, client) without embedding all its containers', async () => {
+    bookingModel.findOne.mockResolvedValue({ id: 10, booking_number: 'BK0001', status: 'en_cours', deleted_at: null });
+    mockTables({
+      containers: [chain({ first: { id: 5, booking_id: 10, client_id: null } })],
+      [MOVEMENTS_TABLE]: [chain()],
+    });
+
+    const container = await containerModel.findById(5);
+
+    expect(bookingModel.findOne).toHaveBeenCalledWith(10);
+    expect(container.booking).toEqual({ id: 10, booking_number: 'BK0001', status: 'en_cours', deleted_at: null });
+    expect(container.booking).not.toHaveProperty('containers');
+  });
+
+  it('still names a deleted booking, flagged by deleted_at', async () => {
+    bookingModel.findOne.mockResolvedValue(undefined);
+    const deleted = { id: 10, booking_number: 'BK0001', shipping_company: 'MSC', deleted_at: '2026-10-01T10:00:00.000Z' };
+    const bookings = chain({ first: deleted });
+    mockTables({
+      containers: [chain({ first: { id: 5, booking_id: 10, client_id: null } })],
+      bookings: [bookings],
+      [MOVEMENTS_TABLE]: [chain()],
+    });
+
+    const container = await containerModel.findById(5);
+
+    expect(bookings.select).toHaveBeenCalledWith('id', 'booking_number', 'shipping_company', 'deleted_at');
+    expect(container.booking).toEqual(deleted);
+  });
+
+  it('names the vehicle, the driver and the users of each movement, never a password hash', async () => {
+    const movements = chain({
+      rows: [
+        { id: 3, vehicle_plate: 'LT123AB', driver_first_name: 'Paul', driver_last_name: 'Ngono', user_full_name: 'Awa Opératrice' },
+        { id: 2, driver_first_name: null, driver_last_name: 'Ekane' },
+      ],
+    });
+    mockTables({ containers: [chain({ first: { id: 5, booking_id: null, client_id: null } })], [MOVEMENTS_TABLE]: [movements] });
+
+    const container = await containerModel.findById(5);
+
+    expect(movements.leftJoin).toHaveBeenCalledWith('vehicles as v', 'v.id', 'm.vehicle_id');
+    expect(movements.leftJoin).toHaveBeenCalledWith('drivers as d', 'd.id', 'm.driver_id');
+    expect(movements.leftJoin).toHaveBeenCalledWith('users as u', 'u.id', 'm.user_id');
+    expect(movements.leftJoin).toHaveBeenCalledWith('users as cu', 'cu.id', 'm.cancelled_by');
+    expect(movements.select.mock.calls.flat()).toEqual([
+      'm.*',
+      'v.plate_number as vehicle_plate',
+      'd.first_name as driver_first_name',
+      'd.last_name as driver_last_name',
+      'u.full_name as user_full_name',
+      'cu.full_name as cancelled_by_full_name',
+    ]);
+    expect(container.movements).toEqual([
+      { id: 3, vehicle_plate: 'LT123AB', user_full_name: 'Awa Opératrice', driver_name: 'Paul Ngono' },
+      { id: 2, driver_name: 'Ekane' },
+    ]);
   });
 });
 
@@ -265,6 +421,21 @@ describe('create — intégrité (unicité + FK vérifiées avant insertion)', (
     await expect(containerModel.create(NEW_CONTAINER)).resolves.toMatchObject({ id: 42 });
     expect(insert.insert).toHaveBeenCalledWith(NEW_CONTAINER);
   });
+
+  it('normalizes the number (upper case, no space nor dash) before the uniqueness check and the insert', async () => {
+    const lookup = chain({ first: undefined });
+    const insert = chain({ rows: [{ id: 42 }] });
+    mockTables({
+      containers: [lookup, insert],
+      bookings: [chain({ first: { id: 10 } })],
+      clients: [chain({ first: { id: 5 } })],
+    });
+
+    await containerModel.create({ ...NEW_CONTAINER, container_number: ' test-000 0001 ' });
+
+    expect(lookup.where).toHaveBeenCalledWith({ container_number: 'TEST0000001' });
+    expect(insert.insert).toHaveBeenCalledWith(NEW_CONTAINER);
+  });
 });
 
 describe('update', () => {
@@ -290,6 +461,17 @@ describe('update', () => {
     await expect(containerModel.update(1, { state: 'VIDE' })).resolves.toEqual({ id: 1, state: 'VIDE' });
     await expect(containerModel.update(99, { state: 'VIDE' })).resolves.toBeNull();
   });
+
+  it('normalizes a new number before the uniqueness check and the update', async () => {
+    const lookup = chain({ first: undefined });
+    const write = chain({ rows: [{ id: 1, container_number: 'MSCU1234567' }] });
+    mockTables({ containers: [lookup, write] });
+
+    await containerModel.update(1, { container_number: 'mscu 123456-7' });
+
+    expect(lookup.where).toHaveBeenCalledWith({ container_number: 'MSCU1234567' });
+    expect(write.update).toHaveBeenCalledWith({ container_number: 'MSCU1234567' });
+  });
 });
 
 describe('remove', () => {
@@ -310,9 +492,28 @@ describe('remove', () => {
     expect(del.del).not.toHaveBeenCalled();
   });
 
+  it('refuses (409) a container linked to a sale, before the database does', async () => {
+    const del = chain();
+    mockTables({
+      containers: [chain({ first: { id: 1 } }), del],
+      container_movements: [chain({ first: { count: '0' } })],
+      sales: [chain({ first: { count: '2' } })],
+    });
+
+    await expect(containerModel.remove(1)).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible de supprimer un conteneur lié à une vente.',
+    });
+    expect(del.del).not.toHaveBeenCalled();
+  });
+
   it('deletes a container without movements', async () => {
     const del = chain();
-    mockTables({ containers: [chain({ first: { id: 1 } }), del], container_movements: [chain({ first: { count: '0' } })] });
+    mockTables({
+      containers: [chain({ first: { id: 1 } }), del],
+      container_movements: [chain({ first: { count: '0' } })],
+      sales: [chain({ first: { count: '0' } })],
+    });
 
     await expect(containerModel.remove(1)).resolves.toEqual({ id: 1 });
     expect(del.del).toHaveBeenCalled();
@@ -324,8 +525,10 @@ describe('getMovements', () => {
     mockTables({ containers: [chain({ first: undefined })] });
     await expect(containerModel.getMovements(99)).resolves.toBeNull();
 
-    mockTables({ containers: [chain({ first: { id: 1 } })], container_movements: [chain({ rows: [{ id: 3 }] })] });
-    await expect(containerModel.getMovements(1)).resolves.toEqual([{ id: 3 }]);
+    const movements = chain({ rows: [{ id: 3, driver_first_name: 'Paul', driver_last_name: 'Ngono' }] });
+    mockTables({ containers: [chain({ first: { id: 1 } })], [MOVEMENTS_TABLE]: [movements] });
+    await expect(containerModel.getMovements(1)).resolves.toEqual([{ id: 3, driver_name: 'Paul Ngono' }]);
+    expect(movements.where).toHaveBeenCalledWith('m.container_id', 1);
   });
 });
 

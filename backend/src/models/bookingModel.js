@@ -267,6 +267,7 @@ async function getStats(id) {
 
 module.exports = {
   findAll,
+  findOne,
   findById,
   findByBookingNumber,
   findByBookingNumbers,

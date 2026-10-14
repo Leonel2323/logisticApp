@@ -1,0 +1,70 @@
+const { create, update, list } = require('../containerValidation');
+const { joiPrefs } = require('../joiMessages');
+
+// Mêmes options que le middleware validate.
+const OPTIONS = { ...joiPrefs, abortEarly: false, stripUnknown: true };
+const VALID = { container_number: 'MSCU1234567', type: '40FT', state: 'PLEIN', booking_id: 10 };
+
+describe('container_number', () => {
+  it('normalizes the number: upper case, without spaces nor dashes', () => {
+    const { error, value } = create.validate({ ...VALID, container_number: ' mscu 123456-7 ' }, OPTIONS);
+
+    expect(error).toBeUndefined();
+    expect(value.container_number).toBe('MSCU1234567');
+  });
+
+  it('refuses other characters with a French message', () => {
+    const { error } = create.validate({ ...VALID, container_number: 'MSCU#123' }, OPTIONS);
+
+    expect(error.details[0].message).toBe('Le numéro de conteneur doit être alphanumérique.');
+  });
+
+  it('checks the length after normalization', () => {
+    const tooShort = create.validate({ ...VALID, container_number: 'AB-1' }, OPTIONS);
+    const tooLong = create.validate({ ...VALID, container_number: 'A'.repeat(51) }, OPTIONS);
+
+    expect(tooShort.error.details[0].message).toBe('Le numéro de conteneur doit contenir au moins 4 caractères.');
+    expect(tooLong.error.details[0].message).toBe('Le numéro de conteneur ne doit pas dépasser 50 caractères.');
+  });
+
+  it('is still required on creation', () => {
+    const missing = create.validate({ ...VALID, container_number: undefined }, OPTIONS);
+    const blank = create.validate({ ...VALID, container_number: '   ' }, OPTIONS);
+
+    expect(missing.error.details[0].message).toBe('Le numéro de conteneur est requis.');
+    expect(blank.error.details[0].message).toBe('Le numéro de conteneur est requis.');
+  });
+});
+
+describe('update', () => {
+  it('refuses an empty body (400) instead of reaching the database', () => {
+    const { error } = update.validate({}, OPTIONS);
+
+    expect(error.details[0].message).toBe('Aucune modification à enregistrer.');
+  });
+
+  it('refuses a body made only of unknown fields, once they are stripped', () => {
+    const { error } = update.validate({ created_by: 1, is_processed: true }, OPTIONS);
+
+    expect(error.details[0].message).toBe('Aucune modification à enregistrer.');
+  });
+
+  it('accepts a partial update and normalizes a new number', () => {
+    const { error, value } = update.validate({ container_number: 'mscu1234567' }, OPTIONS);
+
+    expect(error).toBeUndefined();
+    expect(value).toEqual({ container_number: 'MSCU1234567' });
+  });
+});
+
+describe('list', () => {
+  it('shows 10 rows by default, 100 at most', () => {
+    expect(list.validate({}, OPTIONS).value).toEqual({ page: 1, limit: 10 });
+    expect(list.validate({ limit: 101 }, OPTIONS).error).toBeDefined();
+  });
+
+  it('accepts a trimmed search of 100 characters at most', () => {
+    expect(list.validate({ search: '  MSCU  ' }, OPTIONS).value.search).toBe('MSCU');
+    expect(list.validate({ search: 'A'.repeat(101) }, OPTIONS).error).toBeDefined();
+  });
+});

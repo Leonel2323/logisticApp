@@ -79,7 +79,7 @@ Les droits sont contrôlés par le backend, quel que soit l'affichage du fronten
 
 ### Pagination
 
-Les listes acceptent `?page=1&limit=10`. `limit` vaut **10 par défaut** (clients, bookings) et au
+Les listes acceptent `?page=1&limit=10`. `limit` vaut **10 par défaut** (clients, bookings, conteneurs) et au
 maximum 100. Elles renvoient :
 
 ```json
@@ -760,7 +760,12 @@ Rôle : `admin`. La suppression est définitive.
 ### `GET /containers`
 
 Paramètres de query, tous facultatifs : `type`, `state`, `booking_id`, `client_id`,
-`is_processed` (`true` ou `false`), `page`, `limit`. Les conteneurs les plus récents sont renvoyés en premier.
+`is_processed` (`true` ou `false`), `search` (1 à 100 caractères : numéro de conteneur, marchandise
+ou numéro de booking, sans tenir compte de la casse), `page`, `limit` (10 par défaut). Les conteneurs
+les plus récents sont renvoyés en premier (départage par `id`, pour des pages stables).
+
+Chaque ligne ajoute `booking_number`, `booking_deleted_at` (date de suppression du booking, sinon
+`null`), `client_name` et `client_code` (`null` sans client).
 
 **200**
 
@@ -781,10 +786,14 @@ Paramètres de query, tous facultatifs : `type`, `state`, `booking_id`, `client_
         "arrival_datetime": "2026-10-02T07:00:00.000Z",
         "departure_datetime": "2026-10-03T09:30:00.000Z",
         "created_at": "2026-10-02T07:00:00.000Z",
-        "updated_at": "2026-10-03T09:30:00.000Z"
+        "updated_at": "2026-10-03T09:30:00.000Z",
+        "booking_number": "BK0216",
+        "booking_deleted_at": null,
+        "client_name": "SOCIETE EXEMPLE",
+        "client_code": "CLI0102"
       }
     ],
-    "pagination": { "page": 1, "limit": 20, "total": 514, "totalPages": 26 }
+    "pagination": { "page": 1, "limit": 10, "total": 514, "totalPages": 52 }
   },
   "error": null
 }
@@ -795,9 +804,12 @@ Pour obtenir seulement le total, utiliser `?limit=1` et lire `pagination.total`.
 ### `GET /containers/:id`
 
 Le conteneur, avec :
-- `booking` : le booking complet et ses conteneurs, ou `null` ;
+- `booking` : le booking avec son statut calculé et son client (`client_name`, `client_code`), sans
+  la liste de ses conteneurs. Un booking supprimé reste nommé : `id`, `booking_number`,
+  `shipping_company` et `deleted_at` renseigné. `null` sans booking ;
 - `client` : la ligne client, ou `null` ;
-- `movements` : ses mouvements, du plus récent au plus ancien.
+- `movements` : ses mouvements, du plus récent au plus ancien (voir
+  [`GET /containers/:id/movements`](#get-containersidmovements)).
 
 ```json
 {
@@ -810,7 +822,7 @@ Le conteneur, avec :
     "booking_id": 199,
     "is_processed": false,
     "...": "...",
-    "booking": { "id": 199, "booking_number": "BK9900001", "status": "en_cours", "containers": ["..."] },
+    "booking": { "id": 199, "booking_number": "BK9900001", "status": "en_cours", "client_name": "SOCIETE EXEMPLE", "deleted_at": null, "...": "..." },
     "client": null,
     "movements": []
   },
@@ -821,6 +833,10 @@ Le conteneur, avec :
 **Erreurs** : **404** `"Conteneur introuvable."` ; **400** pour un identifiant invalide.
 
 ### `GET /containers/:id/movements`
+
+Du plus récent au plus ancien. Un traitement annulé reste dans l'historique (`cancelled_at`
+renseigné). Chaque mouvement nomme son véhicule (`vehicle_plate`), son chauffeur (`driver_name`), son
+auteur (`user_full_name`) et l'auteur de l'annulation (`cancelled_by_full_name`) ; `null` si absent.
 
 **200**
 
@@ -839,7 +855,11 @@ Le conteneur, avec :
       "cancelled_at": null,
       "cancelled_by": null,
       "cancel_reason": null,
-      "created_at": "2026-10-03T09:30:00.000Z"
+      "created_at": "2026-10-03T09:30:00.000Z",
+      "vehicle_plate": null,
+      "driver_name": null,
+      "user_full_name": "Awa Opératrice",
+      "cancelled_by_full_name": null
     }
   ],
   "error": null
@@ -854,7 +874,7 @@ Rôles : `admin`, `supervisor` ou `operator` (saisie terrain).
 
 | Champ | Type | Règle |
 |---|---|---|
-| `container_number` | string | requis, alphanumérique, 4 à 50 caractères, unique |
+| `container_number` | string | requis, alphanumérique, 4 à 50 caractères, unique. Normalisé : majuscules, espaces et tirets retirés (`mscu 123456-7` → `MSCU1234567`) |
 | `type` | string | requis : `40FT`, `20FT` ou `10FT` |
 | `state` | string | requis : `PLEIN` ou `VIDE` |
 | `booking_id` | entier | requis, booking existant et non supprimé |
@@ -880,7 +900,8 @@ curl -X POST http://localhost:5000/api/containers \
 ### `PUT /containers/:id`
 
 Rôles : `admin` ou `supervisor` sur tout conteneur ; `operator` sur **ses** conteneurs non traités.
-Mêmes champs que la création, tous facultatifs. Les mêmes contrôles d'unicité et d'existence
+Mêmes champs que la création, tous facultatifs, mais **au moins un** : un corps vide (ou fait
+seulement de champs inconnus) est refusé. Les mêmes contrôles d'unicité et d'existence
 s'appliquent. Le contrôle de propriété se fait sous verrou : un conteneur ne peut pas être traité
 entre le contrôle et la modification.
 
@@ -888,7 +909,8 @@ entre le contrôle et la modification.
 
 **Erreurs**
 - **403** `"Vous ne pouvez modifier que les conteneurs que vous avez créés et qui ne sont pas encore traités."`
-- 400, 404 (conteneur, booking ou client introuvable), 409.
+- **400** `"Aucune modification à enregistrer."` (corps vide), et les erreurs de la création.
+- 404 (conteneur, booking ou client introuvable), 409.
 
 ### `DELETE /containers/:id`
 
@@ -898,6 +920,7 @@ Rôle : `admin`. C'est une suppression **définitive**.
 
 **Erreurs**
 - **409** `"Impossible de supprimer un conteneur ayant des mouvements associés."` : l'historique est conservé.
+- **409** `"Impossible de supprimer un conteneur lié à une vente."`
 - **404**
 - **403**
 
@@ -910,8 +933,8 @@ ou un auteur envoyés par le client sont ignorés.
 
 | Champ | Type | Règle |
 |---|---|---|
-| `vehicle_id` | entier ou `null` | facultatif |
-| `driver_id` | entier ou `null` | facultatif |
+| `vehicle_id` | entier ou `null` | facultatif, véhicule existant |
+| `driver_id` | entier ou `null` | facultatif, chauffeur existant |
 
 **200** : le conteneur, avec `"is_processed": true` et `departure_datetime` renseignée.
 
@@ -920,7 +943,7 @@ Les stats du booking (`QTE_ENL`, `SOLDE`, statut) en tiennent compte immédiatem
 **Erreurs**
 - **409** `"Ce conteneur est déjà marqué comme traité."`, y compris si deux requêtes arrivent en même
   temps : un seul mouvement `IN` actif peut exister par conteneur (garanti aussi par la base).
-- **404** `"Conteneur introuvable."`
+- **404** `"Conteneur introuvable."`, `"Le véhicule #7 n'existe pas."`, `"Le chauffeur #8 n'existe pas."`
 - **403**
 
 ### `POST /containers/:id/cancel-processing`
