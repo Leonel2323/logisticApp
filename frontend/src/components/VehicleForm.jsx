@@ -309,7 +309,8 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
 /** Chauffeurs libres (sans véhicule actif), recherche dans la liste. */
 function FreeDriverSelect({ value, onChange, error }) {
   const drivers = useDrivers();
-  const free = (drivers.data ?? []).filter((driver) => !driver.vehicle_id);
+  // Libres : actifs et sans véhicule (un chauffeur inactif ne reçoit plus de véhicule).
+  const free = (drivers.data ?? []).filter((driver) => !driver.vehicle_id && driver.status !== 'inactif');
   const options = free.map((driver) => ({
     value: String(driver.id),
     label: driverName(driver),

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as vehicleService from '../services/vehicleService';
-import { DRIVERS_KEY } from './useDrivers';
+import { DRIVERS_KEY, DRIVER_STATS_KEY } from './useDrivers';
+import { useDebouncedValue } from './useDebouncedValue';
 import { retryUnlessNotFound } from './queryRetry';
 
 // Clé du détail : l'id arrive en texte depuis l'URL ("7") et en nombre depuis l'API (7).
@@ -9,22 +11,46 @@ import { retryUnlessNotFound } from './queryRetry';
 export const vehicleKey = (id) => ['vehicle', String(id)];
 export const VEHICLE_STATS_KEY = ['vehicle-stats'];
 
-// Ce qui dépend d'un véhicule : les listes (toutes pages et filtres), les indicateurs et
-// la liste des chauffeurs (chacun y porte son véhicule actuel, utile à l'affectation).
-const VEHICLE_DEPENDENTS = [['vehicles'], VEHICLE_STATS_KEY, DRIVERS_KEY];
+// Ce qui dépend d'un véhicule : les listes (toutes pages et filtres), les indicateurs et les
+// chauffeurs (listes, indicateurs et fiches : chacun y porte son véhicule actuel).
+const VEHICLE_DEPENDENTS = [['vehicles'], VEHICLE_STATS_KEY, DRIVERS_KEY, DRIVER_STATS_KEY, ['driver']];
 
 function invalidateDependents(queryClient, id) {
   VEHICLE_DEPENDENTS.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
   if (id !== undefined) queryClient.invalidateQueries({ queryKey: vehicleKey(id) });
 }
 
-export function useVehicles(filters = {}) {
+export function useVehicles(filters = {}, { enabled = true } = {}) {
   return useQuery({
     queryKey: ['vehicles', filters],
     queryFn: () => vehicleService.getVehicles(filters),
+    enabled,
     // Changement de page ou de filtre : la liste affichée reste en place.
     placeholderData: keepPreviousData,
   });
+}
+
+const FREE_VEHICLES = 50;
+
+/**
+ * Véhicules sans chauffeur, recherche côté serveur (plaque, marque, modèle) : données d'un
+ * Combobox d'affectation, sans limite au nombre de véhicules.
+ */
+export function useFreeVehicles({ enabled = true } = {}) {
+  const [query, setQuery] = useState('');
+  const search = useDebouncedValue(query.trim(), 250);
+  const result = useVehicles({ has_driver: false, limit: FREE_VEHICLES, ...(search && { search }) }, { enabled });
+  return {
+    vehicles: result.data?.vehicles ?? [],
+    total: result.data?.pagination?.total ?? 0,
+    isLoading: result.isLoading,
+    isError: result.isError,
+    refetch: result.refetch,
+    // Saisie pas encore envoyée (attente de frappe) ou réponse en route : les résultats
+    // affichés ne correspondent pas encore à la saisie.
+    searching: result.isFetching || query.trim() !== search,
+    onSearch: setQuery,
+  };
 }
 
 export function useVehicleStats() {

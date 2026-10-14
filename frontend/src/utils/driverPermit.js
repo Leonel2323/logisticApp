@@ -22,3 +22,20 @@ export function permitValidity(expiry, today = todayInDouala()) {
   if (days <= WARNING_DAYS) return { state: 'soon', label: `Expire le ${formatDate(date)} (dans ${days} jour${days > 1 ? 's' : ''})` };
   return { state: 'valid', label: `Valide jusqu'au ${formatDate(date)}` };
 }
+
+/**
+ * Étiquette courte d'un permis pour un tableau ou une carte (le détail complet reste dans
+ * `permitValidity`). Vert au-delà de 30 jours, orange jusqu'à l'échéance, rouge une fois échu ;
+ * le libellé porte toujours le sens (la couleur n'est jamais seule).
+ * @param {string|null} expiry - « AAAA-MM-JJ »
+ * @param {string} [today]
+ * @returns {{ state: 'none'|'expired'|'soon'|'valid', label: string, days: number|null }}
+ */
+export function permitBadge(expiry, today = todayInDouala()) {
+  if (!expiry) return { state: 'none', label: 'Non renseigné', days: null };
+  const days = daysBetween(today, expiry.slice(0, 10));
+  if (days < 0) return { state: 'expired', label: 'Expiré', days };
+  if (days === 0) return { state: 'soon', label: "Expire aujourd'hui", days };
+  if (days <= WARNING_DAYS) return { state: 'soon', label: `Dans ${days} j`, days };
+  return { state: 'valid', label: 'Valide', days };
+}

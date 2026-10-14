@@ -128,6 +128,22 @@ describe('VehicleNew', () => {
     expect(screen.getByText('Le kilométrage doit être un nombre entier de kilomètres (ex. 250 000).', { selector: 'p' })).toBeInTheDocument();
   });
 
+  it('does not offer an inactive driver (the server refuses to assign one)', async () => {
+    h.useDrivers.mockReturnValue({
+      data: [...DRIVERS, { id: 14, first_name: 'Eric', last_name: 'Tchana', phone: null, status: 'inactif', vehicle_id: null, vehicle_plate: null }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderAt('/vehicles/new');
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Chauffeur' }));
+
+    expect(within(screen.getByRole('listbox', { name: 'Chauffeur' })).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Awa Ndiaye+237 6 77 00 11 22',
+    ]);
+  });
+
   it('creates the vehicle with a normalized payload and a free driver, then opens its detail', async () => {
     renderAt('/vehicles/new', { returnTo: { to: '/vehicles?status=disponible', state: null } });
 

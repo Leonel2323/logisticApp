@@ -126,6 +126,33 @@ describe('AssignDriverDialog — affectation', () => {
     ).toBeInTheDocument();
   });
 
+  it('never offers an inactive driver (the server refuses them)', async () => {
+    useDrivers.mockReturnValue({
+      data: [...DRIVERS.slice(0, 2), { id: 16, first_name: 'Eric', last_name: 'Tchana', phone: null, status: 'inactif', vehicle_id: null, vehicle_plate: null }],
+      isLoading: false,
+      isError: false,
+      refetch: refetchDrivers,
+    });
+    renderDialog();
+
+    await userEvent.click(driverField());
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Jean Mbarga+237 6 99 00 11 22', 'Awa NdiayeSans téléphone']);
+    expect(screen.queryByRole('option', { name: /Eric Tchana/ })).not.toBeInTheDocument();
+  });
+
+  it('says so when only inactive drivers are left', () => {
+    useDrivers.mockReturnValue({
+      data: [{ id: 16, first_name: 'Eric', last_name: 'Tchana', phone: null, status: 'inactif', vehicle_id: null, vehicle_plate: null }],
+      isLoading: false,
+      isError: false,
+      refetch: refetchDrivers,
+    });
+    renderDialog();
+
+    expect(screen.getByText('Aucun chauffeur libre : les autres conduisent déjà un véhicule ou sont inactifs.')).toBeInTheDocument();
+  });
+
   it('offers to retry when the drivers cannot be loaded', async () => {
     useDrivers.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: refetchDrivers });
     renderDialog();

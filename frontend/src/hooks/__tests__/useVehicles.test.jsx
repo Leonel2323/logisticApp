@@ -44,7 +44,7 @@ function setup(hook) {
 }
 
 const invalidatedKeys = (invalidate) => invalidate.mock.calls.map(([arg]) => arg.queryKey);
-const DEPENDENTS = [['vehicles'], ['vehicle-stats'], ['drivers']];
+const DEPENDENTS = [['vehicles'], ['vehicle-stats'], ['drivers'], ['driver-stats'], ['driver']];
 
 beforeEach(() => {
   vi.clearAllMocks();

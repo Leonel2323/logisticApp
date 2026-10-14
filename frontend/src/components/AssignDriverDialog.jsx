@@ -80,8 +80,10 @@ export default function AssignDriverDialog({ open, vehicle, onClose }) {
   const blocked = driverChangeBlockedReason(vehicle);
 
   const all = drivers.data ?? [];
-  // Libres : sans véhicule actif. Le chauffeur actuel est exclu (déjà sur ce véhicule).
-  const free = all.filter((driver) => !driver.vehicle_id);
+  // Libres : actifs et sans véhicule actif. Le chauffeur actuel est exclu (déjà sur ce véhicule) ;
+  // un chauffeur inactif ne reçoit plus de véhicule (le serveur le refuse).
+  const free = all.filter((driver) => !driver.vehicle_id && driver.status !== 'inactif');
+  const inactive = all.filter((driver) => driver.status === 'inactif' && !driver.vehicle_id).length;
   const busyElsewhere = all.filter((driver) => driver.vehicle_id && driver.vehicle_id !== vehicle.id).length;
   const options = free.map((driver) => ({
     value: String(driver.id),
@@ -269,7 +271,9 @@ export default function AssignDriverDialog({ open, vehicle, onClose }) {
                   drivers.isLoading
                     ? undefined
                     : free.length === 0
-                      ? 'Tous les chauffeurs conduisent déjà un véhicule : retirez-en un de son véhicule pour le libérer.'
+                      ? inactive > 0
+                        ? 'Aucun chauffeur libre : les autres conduisent déjà un véhicule ou sont inactifs.'
+                        : 'Tous les chauffeurs conduisent déjà un véhicule : retirez-en un de son véhicule pour le libérer.'
                       : busyElsewhere > 0
                         ? `${busyElsewhere} chauffeur${busyElsewhere > 1 ? 's' : ''} déjà affecté${busyElsewhere > 1 ? 's' : ''} à un autre véhicule ${busyElsewhere > 1 ? 'ne sont' : "n'est"} pas proposé${busyElsewhere > 1 ? 's' : ''}.`
                         : undefined

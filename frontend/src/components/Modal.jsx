@@ -6,7 +6,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * Boîte de dialogue modale accessible, commune à l'application : titre et description reliés,
  * focus placé à l'ouverture (`initialFocusRef`, sinon premier élément focusable), piège du
  * focus, Échap ou clic à l'extérieur pour fermer, focus rendu à l'élément d'origine.
- * Sur mobile, elle s'ouvre en bas de l'écran.
+ * Centrée à l'écran, sur mobile comme sur grand écran.
  *
  * @param {Object} props
  * @param {boolean} props.open

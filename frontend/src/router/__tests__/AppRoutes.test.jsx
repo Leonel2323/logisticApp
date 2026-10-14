@@ -20,6 +20,9 @@ vi.mock('../../pages/VehicleNew', () => ({ default: () => <h1>Nouveau véhicule<
 vi.mock('../../pages/VehicleDetail', () => ({ default: () => <h1>Détail véhicule</h1> }));
 vi.mock('../../pages/VehicleEdit', () => ({ default: () => <h1>Modifier véhicule</h1> }));
 vi.mock('../../pages/Drivers', () => ({ default: () => <h1>Chauffeurs</h1> }));
+vi.mock('../../pages/DriverNew', () => ({ default: () => <h1>Nouveau chauffeur</h1> }));
+vi.mock('../../pages/DriverDetail', () => ({ default: () => <h1>Détail chauffeur</h1> }));
+vi.mock('../../pages/DriverEdit', () => ({ default: () => <h1>Modifier chauffeur</h1> }));
 vi.mock('../../pages/Fuel', () => ({ default: () => <h1>Carburant</h1> }));
 vi.mock('../../pages/ImportExcel', () => ({ default: () => <h1>Import Excel</h1> }));
 vi.mock('../../pages/Profile', () => ({ default: () => <h1>Mon profil</h1> }));
@@ -67,6 +70,8 @@ describe('aiguillage et gardes', () => {
     ['/clients', 'Clients'],
     ['/vehicles', 'Véhicules'],
     ['/vehicles/7', 'Détail véhicule'],
+    ['/drivers', 'Chauffeurs'],
+    ['/drivers/4', 'Détail chauffeur'],
     ['/profil', 'Mon profil'],
     ['/dashboard', 'Tableau de bord'],
   ])('le lecteur ouvre %s', (path, title) => {
@@ -75,7 +80,7 @@ describe('aiguillage et gardes', () => {
     expect(pageTitle()).toBe(title);
   });
 
-  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/import'], ['/admin/users']])(
+  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/drivers/new'], ['/drivers/4/edit'], ['/import'], ['/admin/users']])(
     'le lecteur reçoit « Accès refusé » sur %s',
     (path) => {
       renderAt(path);
@@ -110,6 +115,20 @@ describe('aiguillage et gardes', () => {
     renderAt('/vehicles/7/edit');
 
     expect(pageTitle()).toBe('Modifier véhicule');
+  });
+
+  it('« /drivers/new » ouvre la création, jamais la fiche d’un chauffeur « new »', () => {
+    asUser([...VIEWER, 'drivers:create']);
+    renderAt('/drivers/new');
+
+    expect(pageTitle()).toBe('Nouveau chauffeur');
+  });
+
+  it('la modification d’un chauffeur exige drivers:update', () => {
+    asUser([...VIEWER, 'drivers:update']);
+    renderAt('/drivers/4/edit');
+
+    expect(pageTitle()).toBe('Modifier chauffeur');
   });
 
   it('un superviseur ouvre la liste des comptes (lecture)', () => {

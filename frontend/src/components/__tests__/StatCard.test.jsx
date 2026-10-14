@@ -39,4 +39,22 @@ describe('StatCard — variante indicateur', () => {
     expect(group).toHaveAttribute('aria-busy', 'true');
     expect(group).not.toHaveTextContent('0');
   });
+
+  it('has a red tone for urgent figures (expired permits)', () => {
+    render(<StatCard variant="kpi" label="Permis expirés" value={2} icon={<svg data-testid="icon" />} tone="red" />);
+
+    expect(screen.getByTestId('icon').parentElement).toHaveClass('bg-red-50', 'text-red-600');
+  });
+
+  it('rings an active red card in red', () => {
+    render(<StatCard variant="kpi" label="Permis expirés" value={2} tone="red" onClick={() => {}} active />);
+
+    expect(screen.getByRole('button', { name: 'Permis expirés : 2' })).toHaveClass('ring-red-600');
+  });
+
+  it('falls back to the neutral tone for an unknown one', () => {
+    render(<StatCard variant="kpi" label="X" value={1} icon={<svg data-testid="icon" />} tone="pink" />);
+
+    expect(screen.getByTestId('icon').parentElement).toHaveClass('bg-slate-100');
+  });
 });
