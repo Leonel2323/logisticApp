@@ -56,7 +56,9 @@ describe('useCancelContainerProcessing', () => {
     expect(queryClient.getQueryData(STATS_KEY).booking.status).toBe('en_cours');
     expect(queryClient.getQueryData(LIST_KEY).containers[0].is_processed).toBe(false);
     expect(showToast).toHaveBeenCalledWith('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
-    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['containers'], ['booking-stats'], ['container', 7]]);
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
+      ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['container', '7'],
+    ]);
   });
 
   it('leaves the cache untouched when the server refuses (the dialog shows why)', async () => {

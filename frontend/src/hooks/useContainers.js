@@ -9,6 +9,21 @@ import {
 } from '../utils/bookingStats';
 import { todayInDouala } from '../utils/date';
 import { bookingStatsKey } from './useBookings';
+import { retryUnlessNotFound } from './queryRetry';
+
+// Clé du détail : l'id arrive en texte depuis l'URL ("7") et en nombre depuis
+// l'API (7). Normalisé, sinon une mutation ne retrouve pas le détail en cache.
+export const containerKey = (id) => ['container', String(id)];
+
+// Ce qui dépend d'un conteneur : les listes de conteneurs, les stats et les fiches de
+// booking (statut calculé, liste de ses conteneurs), la liste des bookings (statut) et
+// les fiches clients (statut de leurs bookings). Préfixes : chaque clé couvre toutes
+// les pages et tous les ids.
+const CONTAINER_DEPENDENTS = [['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client']];
+
+function invalidateDependents(queryClient) {
+  CONTAINER_DEPENDENTS.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+}
 
 export function useContainers(filters = {}) {
   return useQuery({
@@ -21,60 +36,47 @@ export function useContainers(filters = {}) {
 
 export function useContainer(id) {
   return useQuery({
-    queryKey: ['container', id],
+    queryKey: containerKey(id),
     queryFn: () => containerService.getContainerById(id),
     enabled: Boolean(id),
+    retry: retryUnlessNotFound,
   });
 }
 
+// Création, modification, suppression : comme pour les clients et les bookings, le hook
+// tient le cache à jour et la page choisit son message (toast de succès, erreur sous le
+// bon champ), pour qu'une erreur ne s'affiche jamais deux fois.
+
 export function useCreateContainer() {
   const queryClient = useQueryClient();
-  const { showToast } = useToast();
 
   return useMutation({
     mutationFn: (data) => containerService.createContainer(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['containers'] });
-      queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
-      showToast('Conteneur créé avec succès.', 'success');
-    },
-    onError: (err) => {
-      showToast(err.message || 'Impossible de créer le conteneur.', 'error');
-    },
+    onSuccess: () => invalidateDependents(queryClient),
   });
 }
 
 export function useUpdateContainer() {
   const queryClient = useQueryClient();
-  const { showToast } = useToast();
 
   return useMutation({
     mutationFn: ({ id, data }) => containerService.updateContainer(id, data),
     onSuccess: (_result, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['containers'] });
-      queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['container', id] });
-      showToast('Conteneur mis à jour avec succès.', 'success');
-    },
-    onError: (err) => {
-      showToast(err.message || 'Impossible de mettre à jour le conteneur.', 'error');
+      invalidateDependents(queryClient);
+      queryClient.invalidateQueries({ queryKey: containerKey(id) });
     },
   });
 }
 
 export function useDeleteContainer() {
   const queryClient = useQueryClient();
-  const { showToast } = useToast();
 
   return useMutation({
     mutationFn: (id) => containerService.deleteContainer(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['containers'] });
-      queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
-      showToast('Conteneur supprimé avec succès.', 'success');
-    },
-    onError: (err) => {
-      showToast(err.message || 'Impossible de supprimer le conteneur.', 'error');
+    onSuccess: (_result, id) => {
+      // Retiré plutôt qu'invalidé : le recharger donnerait un 404.
+      queryClient.removeQueries({ queryKey: containerKey(id) });
+      invalidateDependents(queryClient);
     },
   });
 }
@@ -111,16 +113,15 @@ export function useMarkContainerProcessed() {
     },
     // Succès ou échec : on resynchronise avec le serveur, qui reste la référence.
     onSettled: (_result, _error, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['containers'] });
-      queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['container', id] });
+      invalidateDependents(queryClient);
+      queryClient.invalidateQueries({ queryKey: containerKey(id) });
     },
   });
 }
 
 export function useContainerMovements(id) {
   return useQuery({
-    queryKey: ['container', id, 'movements'],
+    queryKey: [...containerKey(id), 'movements'],
     queryFn: () => containerService.getContainerMovements(id),
     enabled: Boolean(id),
   });
@@ -147,9 +148,8 @@ export function useCancelContainerProcessing() {
         if (stats) queryClient.setQueryData(statsKey, revertProcessedContainer(stats, type, todayInDouala()));
       }
       showToast('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
-      queryClient.invalidateQueries({ queryKey: ['containers'] });
-      queryClient.invalidateQueries({ queryKey: ['booking-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['container', id] });
+      invalidateDependents(queryClient);
+      queryClient.invalidateQueries({ queryKey: containerKey(id) });
     },
   });
 }

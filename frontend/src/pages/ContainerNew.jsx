@@ -8,17 +8,15 @@ import ClientSelect from '../components/ClientSelect';
 import { useCreateContainer } from '../hooks/useContainers';
 import { useBooking } from '../hooks/useBookings';
 import { useReturnTo } from '../hooks/useReturnTo';
-
-const TYPE_OPTIONS = [
-  { value: '40FT', label: '40FT' },
-  { value: '20FT', label: '20FT' },
-  { value: '10FT', label: '10FT' },
-];
-
-const STATE_OPTIONS = [
-  { value: 'PLEIN', label: 'Plein' },
-  { value: 'VIDE', label: 'Vide' },
-];
+import { useToast } from '../context/ToastContext';
+import {
+  CONTAINER_CATEGORY_OPTIONS,
+  CONTAINER_STATE_OPTIONS,
+  CONTAINER_TYPE_OPTIONS,
+  DEFAULT_CONTAINER_CATEGORY,
+} from '../utils/containerTypes';
+import { containerErrorField } from '../utils/containerApiErrors';
+import { doualaLocalToISO } from '../utils/date';
 
 export default function ContainerNew() {
   const navigate = useNavigate();
@@ -26,6 +24,7 @@ export default function ContainerNew() {
   const { returnTo } = useReturnTo('/containers');
   const [submitError, setSubmitError] = useState(null);
   const createContainer = useCreateContainer();
+  const { showToast } = useToast();
 
   // ?booking_id=<id> (ex. depuis /bookings/:id) : présélectionne le booking s'il
   // existe. Un id mal formé est traité comme introuvable sans appeler l'API.
@@ -43,12 +42,14 @@ export default function ContainerNew() {
     control,
     setValue,
     getValues,
+    setError,
     formState: { errors },
   } = useForm({
     defaultValues: {
       container_number: '',
       type: '',
       state: '',
+      category: DEFAULT_CONTAINER_CATEGORY,
       merchandise: '',
       booking_id: '',
       client_id: '',
@@ -69,15 +70,25 @@ export default function ContainerNew() {
       container_number: values.container_number.trim(),
       type: values.type,
       state: values.state,
+      category: values.category,
       merchandise: values.merchandise.trim() || null,
       booking_id: Number(values.booking_id),
       client_id: values.client_id ? Number(values.client_id) : null,
-      arrival_datetime: values.arrival_datetime ? new Date(values.arrival_datetime).toISOString() : null,
+      // Saisie lue à l'heure de Douala, quel que soit le fuseau du navigateur.
+      arrival_datetime: doualaLocalToISO(values.arrival_datetime),
     };
 
     createContainer.mutate(payload, {
-      onSuccess: () => navigate('/containers'),
-      onError: (err) => setSubmitError(err.message || 'Impossible de créer le conteneur.'),
+      onSuccess: (container) => {
+        showToast(container?.container_number ? `Conteneur « ${container.container_number} » créé.` : 'Conteneur créé.');
+        navigate('/containers');
+      },
+      // Une erreur qui vise un champ s'affiche sous ce champ ; sinon en haut du formulaire.
+      onError: (err) => {
+        const field = containerErrorField(err.message);
+        if (field) setError(field, { type: 'server', message: err.message }, { shouldFocus: true });
+        else setSubmitError(err.message || 'Impossible de créer le conteneur.');
+      },
     });
   }
 
@@ -125,7 +136,7 @@ export default function ContainerNew() {
             name="type"
             required
             placeholder="Sélectionner un type"
-            options={TYPE_OPTIONS}
+            options={CONTAINER_TYPE_OPTIONS}
             register={register}
             error={errors.type}
             rules={{ required: 'Le type est requis.' }}
@@ -136,21 +147,31 @@ export default function ContainerNew() {
             name="state"
             required
             placeholder="Sélectionner un état"
-            options={STATE_OPTIONS}
+            options={CONTAINER_STATE_OPTIONS}
             register={register}
             error={errors.state}
             rules={{ required: "L'état est requis." }}
           />
         </div>
 
-        <FormInput
-          label="Marchandise"
-          name="merchandise"
-          placeholder="Ex : Pièces détachées"
-          register={register}
-          error={errors.merchandise}
-          rules={{ maxLength: { value: 255, message: 'La marchandise ne doit pas dépasser 255 caractères.' } }}
-        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormSelect
+            label="Catégorie"
+            name="category"
+            options={CONTAINER_CATEGORY_OPTIONS}
+            register={register}
+            error={errors.category}
+          />
+
+          <FormInput
+            label="Marchandise"
+            name="merchandise"
+            placeholder="Ex : Pièces détachées"
+            register={register}
+            error={errors.merchandise}
+            rules={{ maxLength: { value: 255, message: 'La marchandise ne doit pas dépasser 255 caractères.' } }}
+          />
+        </div>
 
         <Controller
           control={control}
@@ -169,7 +190,9 @@ export default function ContainerNew() {
         <Controller
           control={control}
           name="client_id"
-          render={({ field }) => <ClientSelect value={field.value} onChange={field.onChange} />}
+          render={({ field, fieldState }) => (
+            <ClientSelect value={field.value} onChange={field.onChange} error={fieldState.error?.message} />
+          )}
         />
 
         <FormInput
@@ -183,7 +206,7 @@ export default function ContainerNew() {
         <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:justify-end">
           <Link
             to={returnTo.to}
-          state={returnTo.state}
+            state={returnTo.state}
             className="flex min-h-11 items-center justify-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 sm:order-1"
           >
             Annuler

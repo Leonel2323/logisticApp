@@ -89,8 +89,9 @@ describe('useMarkContainerProcessed — mise à jour immédiate', () => {
 
     await act(async () => result.current.mutateAsync(VARIABLES));
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['booking-stats'] });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['containers'] });
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
+      ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['container', '7'],
+    ]);
   });
 
   it('still works without stats to update (other pages)', async () => {

@@ -17,14 +17,15 @@ import { formatDate } from '../utils/date';
 import { readId } from '../utils/listParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
 import { useListParams } from '../hooks/useListParams';
+import { CONTAINER_STATE_OPTIONS, CONTAINER_TYPE_OPTIONS, PROCESSING_STATUS_OPTIONS } from '../utils/containerTypes';
 
 const CONTAINERS_PAGE_SIZE = 10;
 
 // Filtres de la section Conteneurs (appliqués par l'API à tous les conteneurs du booking).
 const CONTAINER_FILTERS = [
-  { key: 'type', label: 'Type', options: [{ value: '40FT', label: '40FT' }, { value: '20FT', label: '20FT' }, { value: '10FT', label: '10FT' }] },
-  { key: 'state', label: 'État', options: [{ value: 'PLEIN', label: 'Plein' }, { value: 'VIDE', label: 'Vide' }] },
-  { key: 'status', label: 'Statut', options: [{ value: 'en_attente', label: 'En attente' }, { value: 'traite', label: 'Traité' }] },
+  { key: 'type', label: 'Type', options: CONTAINER_TYPE_OPTIONS },
+  { key: 'state', label: 'État', options: CONTAINER_STATE_OPTIONS },
+  { key: 'status', label: 'Statut', options: PROCESSING_STATUS_OPTIONS },
 ];
 
 // Filtres et page dans l'URL de la fiche : retrouvés au retour d'un formulaire

@@ -1,7 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useContainer, useContainerMovements, useContainers, useCreateContainer, useDeleteContainer, useUpdateContainer } from '../useContainers';
+import {
+  containerKey,
+  useContainer,
+  useContainerMovements,
+  useContainers,
+  useCreateContainer,
+  useDeleteContainer,
+  useUpdateContainer,
+} from '../useContainers';
 
 const { containerService, showToast } = vi.hoisted(() => ({
   containerService: {
@@ -21,9 +29,10 @@ vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }
 function setup(hook) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+  const remove = vi.spyOn(queryClient, 'removeQueries');
   const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   const { result } = renderHook(hook, { wrapper });
-  return { result, invalidate };
+  return { result, invalidate, remove };
 }
 
 const invalidatedKeys = (invalidate) => invalidate.mock.calls.map(([arg]) => arg.queryKey);
@@ -53,41 +62,74 @@ describe('requêtes', () => {
     await waitFor(() => expect(container.current.data).toEqual({ id: 5 }));
     await waitFor(() => expect(movements.current.data).toEqual([{ id: 1 }]));
   });
+
+  it('useContainer does not retry a 404: the « not found » screen shows at once', async () => {
+    containerService.getContainerById.mockRejectedValue(Object.assign(new Error('Conteneur introuvable.'), { status: 404 }));
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useContainer('99'), { wrapper });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(containerService.getContainerById).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryCache().find({ queryKey: ['container', '99'] })).toBeDefined();
+  });
 });
 
-describe('mutations — cache des stats et message', () => {
-  it('create refreshes the lists and every booking stats, then confirms', async () => {
+// Ce qui dépend d'un conteneur : listes, stats et fiches de booking (statut calculé),
+// liste des bookings, fiches clients (statut de leurs bookings).
+const DEPENDENTS = [['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client']];
+
+describe('containerKey', () => {
+  it('normalizes the id: "7" from the URL and 7 from the API share the cache', () => {
+    expect(containerKey(7)).toEqual(['container', '7']);
+    expect(containerKey('7')).toEqual(containerKey(7));
+  });
+});
+
+describe('mutations — cache, sans message (la page choisit le sien)', () => {
+  it('create refreshes everything that depends on containers', async () => {
     containerService.createContainer.mockResolvedValue({ id: 5 });
     const { result, invalidate } = setup(() => useCreateContainer());
 
     await act(() => result.current.mutateAsync({ container_number: 'TEST0000001' }));
 
-    expect(invalidatedKeys(invalidate)).toEqual([['containers'], ['booking-stats']]);
-    expect(showToast).toHaveBeenCalledWith('Conteneur créé avec succès.', 'success');
+    expect(invalidatedKeys(invalidate)).toEqual(DEPENDENTS);
+    expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('create shows the API reason on failure (e.g. duplicate number)', async () => {
+  it('create leaves the cache untouched and shows nothing on failure (the form shows why)', async () => {
     containerService.createContainer.mockRejectedValue(new Error('Le numéro de conteneur "TEST0000001" est déjà utilisé.'));
     const { result, invalidate } = setup(() => useCreateContainer());
 
     await act(() => result.current.mutateAsync({}).catch(() => {}));
 
     expect(invalidate).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledWith('Le numéro de conteneur "TEST0000001" est déjà utilisé.', 'error');
+    expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('update also refreshes the container detail', async () => {
+  it('update also refreshes the container detail, whatever the id type', async () => {
     containerService.updateContainer.mockResolvedValue({ id: 5 });
     const { result, invalidate } = setup(() => useUpdateContainer());
 
     await act(() => result.current.mutateAsync({ id: 5, data: { state: 'VIDE' } }));
 
     expect(containerService.updateContainer).toHaveBeenCalledWith(5, { state: 'VIDE' });
-    expect(invalidatedKeys(invalidate)).toEqual([['containers'], ['booking-stats'], ['container', 5]]);
-    expect(showToast).toHaveBeenCalledWith('Conteneur mis à jour avec succès.', 'success');
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, ['container', '5']]);
+    expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('update and delete fall back to a French message', async () => {
+  it('delete removes the detail from the cache (reloading it would give a 404)', async () => {
+    containerService.deleteContainer.mockResolvedValue(null);
+    const { result, invalidate, remove } = setup(() => useDeleteContainer());
+
+    await act(() => result.current.mutateAsync(5));
+
+    expect(remove).toHaveBeenCalledWith({ queryKey: ['container', '5'] });
+    expect(invalidatedKeys(invalidate)).toEqual(DEPENDENTS);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('update and delete show nothing on failure either', async () => {
     containerService.updateContainer.mockRejectedValue(new Error(''));
     containerService.deleteContainer.mockRejectedValue(new Error(''));
     const { result: update } = setup(() => useUpdateContainer());
@@ -96,19 +138,6 @@ describe('mutations — cache des stats et message', () => {
     await act(() => update.current.mutateAsync({ id: 5, data: {} }).catch(() => {}));
     await act(() => remove.current.mutateAsync(5).catch(() => {}));
 
-    expect(showToast.mock.calls).toEqual([
-      ['Impossible de mettre à jour le conteneur.', 'error'],
-      ['Impossible de supprimer le conteneur.', 'error'],
-    ]);
-  });
-
-  it('delete refreshes the lists and the stats', async () => {
-    containerService.deleteContainer.mockResolvedValue(null);
-    const { result, invalidate } = setup(() => useDeleteContainer());
-
-    await act(() => result.current.mutateAsync(5));
-
-    expect(invalidatedKeys(invalidate)).toEqual([['containers'], ['booking-stats']]);
-    expect(showToast).toHaveBeenCalledWith('Conteneur supprimé avec succès.', 'success');
+    expect(showToast).not.toHaveBeenCalled();
   });
 });
