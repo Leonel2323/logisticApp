@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Combobox from './Combobox';
+import { ChevronDownIcon, FilterIcon } from './icons';
 
 const DEBOUNCE_MS = 300;
 
@@ -19,6 +20,8 @@ const DEBOUNCE_MS = 300;
  * @property {string|null} [selectedLabel] - combobox : libellé de la valeur choisie.
  * @property {(query: string) => void} [onSearch] - combobox : recherche côté serveur.
  * @property {boolean} [loading] - combobox : recherche en cours.
+ * @property {boolean} [primary] - `collapsible` : champ toujours visible sur mobile (ex. recherche).
+ * @property {boolean} [grow] - text : le champ prend la place libre de sa ligne (texte d'aide long).
  */
 
 /**
@@ -41,40 +44,87 @@ const DEBOUNCE_MS = 300;
  * @param {Object<string, string>} props.filters - Valeurs courantes, indexées par `key` de champ.
  * @param {(key: string, value: string) => void} props.onFilterChange
  * @param {() => void} props.onReset
+ * @param {boolean} [props.collapsible=false] - Sous 768 px, seuls les champs `primary`
+ *   restent visibles ; les autres se déplient par un bouton « Filtres » qui compte ceux actifs.
  */
-export default function FilterBar({ fields, filters, onFilterChange, onReset }) {
+export default function FilterBar({ fields, filters, onFilterChange, onReset, collapsible = false }) {
+  const [open, setOpen] = useState(false);
+  const regionId = useId();
+
+  function renderField(field) {
+    const value = filters[field.key] ?? '';
+    if (field.type === 'select') return <SelectFilter key={field.key} field={field} value={value} onChange={onFilterChange} />;
+    if (field.type === 'combobox') {
+      // Recherche + liste déroulante (client, compagnie…) : on tape ou on choisit.
+      return (
+        <Combobox
+          key={field.key}
+          id={`filter-${field.key}`}
+          variant="filter"
+          label={field.label}
+          value={String(value)}
+          selectedLabel={field.selectedLabel ?? (value ? String(value) : null)}
+          options={field.options || []}
+          onSearch={field.onSearch}
+          loading={field.loading}
+          placeholder={field.placeholder || 'Tous'}
+          onChange={(next) => onFilterChange(field.key, next)}
+        />
+      );
+    }
+    return <TextFilter key={field.key} field={field} value={value} onChange={onFilterChange} />;
+  }
+
+  const resetButton = (
+    <button
+      type="button"
+      onClick={onReset}
+      className="min-h-11 w-full rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+    >
+      Réinitialiser
+    </button>
+  );
+
+  if (!collapsible) {
+    return (
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+        {fields.map(renderField)}
+        {resetButton}
+      </div>
+    );
+  }
+
+  const primary = fields.filter((field) => field.primary);
+  const secondary = fields.filter((field) => !field.primary);
+  const active = secondary.filter((field) => filters[field.key] !== undefined && filters[field.key] !== null && filters[field.key] !== '').length;
+  // Le nom accessible commence par le texte visible (« Filtres ») et dit combien sont actifs.
+  const toggleLabel = active > 0 ? `Filtres (${active} actif${active > 1 ? 's' : ''})` : 'Filtres';
+
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
-      {fields.map((field) => {
-        const value = filters[field.key] ?? '';
-        if (field.type === 'select') return <SelectFilter key={field.key} field={field} value={value} onChange={onFilterChange} />;
-        if (field.type === 'combobox') {
-          // Recherche + liste déroulante (client, compagnie…) : on tape ou on choisit.
-          return (
-            <Combobox
-              key={field.key}
-              id={`filter-${field.key}`}
-              variant="filter"
-              label={field.label}
-              value={String(value)}
-              selectedLabel={field.selectedLabel ?? (value ? String(value) : null)}
-              options={field.options || []}
-              onSearch={field.onSearch}
-              loading={field.loading}
-              placeholder={field.placeholder || 'Tous'}
-              onChange={(next) => onFilterChange(field.key, next)}
-            />
-          );
-        }
-        return <TextFilter key={field.key} field={field} value={value} onChange={onFilterChange} />;
-      })}
+      {primary.map(renderField)}
       <button
         type="button"
-        onClick={onReset}
-        className="min-h-11 w-full rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        aria-expanded={open}
+        aria-controls={regionId}
+        aria-label={toggleLabel}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 md:hidden"
       >
-        Réinitialiser
+        <FilterIcon className="h-4 w-4" />
+        Filtres
+        {active > 0 && (
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-900 px-1.5 text-xs font-semibold tabular-nums text-white">
+            {active}
+          </span>
+        )}
+        <ChevronDownIcon className={`h-4 w-4 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
+      {/* « contents » : les champs repliés restent des éléments de la même ligne flexible. */}
+      <div id={regionId} className={open ? 'contents' : 'hidden md:contents'}>
+        {secondary.map(renderField)}
+        {resetButton}
+      </div>
     </div>
   );
 }
@@ -131,7 +181,7 @@ function TextFilter({ field, value, onChange }) {
   };
 
   return (
-    <div className="flex w-full flex-col gap-1 sm:w-auto">
+    <div className={`flex w-full flex-col gap-1 ${field.grow ? 'sm:min-w-72 sm:flex-1' : 'sm:w-auto'}`}>
       <label htmlFor={`filter-${field.key}`} className="text-xs font-medium text-slate-600">
         {field.label}
       </label>

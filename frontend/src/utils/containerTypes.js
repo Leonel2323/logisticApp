@@ -39,3 +39,22 @@ export const CONTAINER_CATEGORY_VALUES = values(CONTAINER_CATEGORY_OPTIONS);
 
 export const CONTAINER_STATE_LABELS = labels(CONTAINER_STATE_OPTIONS);
 export const CONTAINER_CATEGORY_LABELS = labels(CONTAINER_CATEGORY_OPTIONS);
+
+// Badges (StatusBadge colorMap / labelMap). Texte 700 sur fond 50 : contraste ≥ 4,5:1.
+export const CONTAINER_CATEGORY_COLORS = {
+  standard: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+  reefer: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+  open_top: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  flat_rack: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  conteneur_citerne: 'bg-teal-50 text-teal-700 ring-teal-600/20',
+};
+
+export const PROCESSING_STATUS_COLORS = {
+  en_attente: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+  traite: 'bg-green-50 text-green-700 ring-green-600/20',
+};
+
+export const PROCESSING_STATUS_LABELS = labels(PROCESSING_STATUS_OPTIONS);
+
+/** Statut de traitement d'un conteneur, pour StatusBadge. */
+export const processingStatus = (container) => (container.is_processed ? 'traite' : 'en_attente');

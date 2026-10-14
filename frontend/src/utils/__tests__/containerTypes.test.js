@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  CONTAINER_CATEGORY_COLORS,
   CONTAINER_CATEGORY_LABELS,
   CONTAINER_CATEGORY_OPTIONS,
   CONTAINER_CATEGORY_VALUES,
@@ -10,6 +11,8 @@ import {
   CONTAINER_TYPE_OPTIONS,
   CONTAINER_TYPE_VALUES,
   DEFAULT_CONTAINER_CATEGORY,
+  PROCESSING_STATUS_COLORS,
+  PROCESSING_STATUS_LABELS,
   PROCESSING_STATUS_OPTIONS,
 } from '../containerTypes';
 
@@ -45,6 +48,12 @@ describe('container constants', () => {
 
   it('default to the standard category, like the database', () => {
     expect(DEFAULT_CONTAINER_CATEGORY).toBe('standard');
+  });
+
+  it('give every category and processing status a badge colour (the label is always shown too)', () => {
+    CONTAINER_CATEGORY_VALUES.forEach((value) => expect(CONTAINER_CATEGORY_COLORS[value]).toMatch(/^bg-\S+ text-\S+ ring-\S+$/));
+    expect(Object.keys(PROCESSING_STATUS_COLORS)).toEqual(['en_attente', 'traite']);
+    expect(PROCESSING_STATUS_LABELS).toEqual({ en_attente: 'En attente', traite: 'Traité' });
   });
 
   it('describe the processing status filter', () => {

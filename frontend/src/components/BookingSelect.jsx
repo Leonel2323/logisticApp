@@ -1,14 +1,5 @@
-import { useState } from 'react';
 import Combobox from './Combobox';
-import { useBooking, useBookings } from '../hooks/useBookings';
-import { useDebouncedValue } from '../hooks/useDebouncedValue';
-
-const RESULTS = 10;
-
-/** « ZU1400003 — YANG MING — WOURI LOGISTICS » */
-function labelFor(booking) {
-  return [booking.booking_number, booking.shipping_company, booking.client_name].filter(Boolean).join(' — ');
-}
+import { useBookingSearch } from '../hooks/useBookingSearch';
 
 /**
  * Choix d'un booking dans un formulaire : recherche côté serveur (numéro,
@@ -22,29 +13,18 @@ function labelFor(booking) {
  * @param {boolean} [props.required=false]
  */
 export default function BookingSelect({ value, onChange, error, hint, required = false }) {
-  const [query, setQuery] = useState('');
-  const search = useDebouncedValue(query.trim(), 250);
-  const { data, isFetching } = useBookings({ ...(search && { search }), limit: RESULTS });
   const selectedId = value ? String(value) : '';
-  // Le booking choisi peut ne pas figurer dans les résultats : chargé à part pour son libellé.
-  const { data: selected } = useBooking(selectedId || null);
-
-  const options = (data?.bookings ?? []).map((booking) => ({
-    value: String(booking.id),
-    label: booking.booking_number,
-    hint: [booking.shipping_company, booking.client_name].filter(Boolean).join(' · '),
-  }));
+  const { options, loading, onSearch, selectedLabel } = useBookingSearch(selectedId);
 
   return (
     <Combobox
       id="booking_id"
       label="Booking"
       value={selectedId}
-      selectedLabel={selected ? labelFor(selected) : null}
+      selectedLabel={selectedLabel}
       options={options}
-      onSearch={setQuery}
-      // Saisie pas encore envoyée ou réponse en route : options pas encore à jour.
-      loading={isFetching || query.trim() !== search}
+      onSearch={onSearch}
+      loading={loading}
       onChange={(next) => onChange(next ? Number(next) : null)}
       placeholder="Rechercher par n°, compagnie ou client…"
       emptyMessage="Aucun booking trouvé."

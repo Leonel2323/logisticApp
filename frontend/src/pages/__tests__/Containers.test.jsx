@@ -1,120 +1,435 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Containers from '../Containers';
-import LocationProbe from '../../test/LocationProbe';
 
-const { useContainers, refetch, useAuth } = vi.hoisted(() => ({
-  useContainers: vi.fn(),
-  refetch: vi.fn(),
-  useAuth: vi.fn(),
-}));
+// Seuls les hooks de données, l'auth et le toast sont simulés : Table, FilterBar,
+// Pagination, StatusBadge et ConfirmDialog sont rendus pour de vrai.
+const { useContainers, useDeleteContainer, deleteMutate, refetch, useAuth, showToast, useClientSearch, useBookingSearch } =
+  vi.hoisted(() => ({
+    useContainers: vi.fn(),
+    useDeleteContainer: vi.fn(),
+    deleteMutate: vi.fn(),
+    refetch: vi.fn(),
+    useAuth: vi.fn(),
+    showToast: vi.fn(),
+    useClientSearch: vi.fn(),
+    useBookingSearch: vi.fn(),
+  }));
 
-vi.mock('../../hooks/useContainers', () => ({ useContainers }));
+vi.mock('../../hooks/useContainers', () => ({ useContainers, useDeleteContainer }));
+vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
+vi.mock('../../hooks/useBookingSearch', () => ({ useBookingSearch }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
-function grant(permissions) {
-  useAuth.mockReturnValue({ can: (permission) => permissions.includes(permission) });
+const ADMIN = ['containers:read', 'containers:create', 'containers:update', 'containers:update_any', 'containers:delete'];
+const OPERATOR = ['containers:read', 'containers:create', 'containers:update'];
+const VIEWER = ['containers:read'];
+function asUser(permissions = ADMIN, id = 1) {
+  useAuth.mockReturnValue({ user: { id }, can: (permission) => permissions.includes(permission) });
+}
+
+const CONTAINERS = [
+  {
+    id: 501,
+    container_number: 'MSCU1234567',
+    type: '40HC',
+    state: 'PLEIN',
+    category: 'reefer',
+    merchandise: 'Bananes plantain',
+    booking_id: 103,
+    booking_number: 'ZU1400003',
+    booking_deleted_at: null,
+    client_id: 62,
+    client_name: 'WOURI LOGISTICS',
+    client_code: 'CLI0062',
+    is_processed: false,
+    arrival_datetime: '2026-10-14T07:30:00.000Z',
+    created_by: 2,
+  },
+  {
+    id: 502,
+    container_number: 'MAEU7654321',
+    type: '20FT',
+    state: 'VIDE',
+    category: 'standard',
+    merchandise: null,
+    booking_id: 104,
+    booking_number: 'ZU1400004',
+    booking_deleted_at: '2026-10-01T10:00:00.000Z',
+    client_id: null,
+    client_name: null,
+    client_code: null,
+    is_processed: true,
+    arrival_datetime: null,
+    created_by: 2,
+  },
+];
+
+function mockList({ containers = CONTAINERS, total = containers.length, page = 1, limit = 10, ...state } = {}) {
+  useContainers.mockReturnValue({
+    data: { containers, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } },
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    error: null,
+    refetch,
+    ...state,
+  });
 }
 
 function LocationDisplay() {
   const location = useLocation();
-  return <p data-testid="location">{location.pathname}</p>;
+  return (
+    <>
+      <p data-testid="location">{location.pathname + location.search}</p>
+      <p data-testid="state">{JSON.stringify(location.state)}</p>
+    </>
+  );
 }
 
-function renderPage() {
+function renderPage(path = '/containers') {
   return render(
-    <MemoryRouter initialEntries={['/containers']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/containers" element={<Containers />} />
+        <Route
+          path="/containers"
+          element={
+            <>
+              <Containers />
+              <LocationDisplay />
+            </>
+          }
+        />
         <Route path="/containers/new" element={<LocationDisplay />} />
+        <Route path="/containers/:id" element={<LocationDisplay />} />
+        <Route path="/containers/:id/edit" element={<LocationDisplay />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-function mockQuery(state) {
-  useContainers.mockReturnValue({ data: undefined, isLoading: false, isError: false, error: null, refetch, ...state });
-}
+// La page rend le tableau (grand écran) et les cartes (mobile) ; jsdom
+// n'applique pas le CSS : on cible l'un ou l'autre explicitement.
+const table = () => screen.getByRole('table');
+const cards = () => screen.getByRole('list', { name: 'Conteneurs' });
+const location = () => screen.getByTestId('location').textContent;
+const lastQuery = () => useContainers.mock.calls.at(-1)[0];
 
 beforeEach(() => {
   vi.clearAllMocks();
-  grant(['containers:read', 'containers:create']);
+  asUser();
+  mockList();
+  useDeleteContainer.mockReturnValue({ mutate: deleteMutate, isPending: false });
+  useClientSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: null });
+  useBookingSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: null });
 });
 
-describe('Containers', () => {
-  it('shows the total number of containers, not the size of the first page', () => {
-    mockQuery({ data: { containers: [{ id: 1 }], pagination: { page: 1, limit: 1, total: 514, totalPages: 514 } } });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
+describe('Containers — affichage', () => {
+  it('shows the header with the total count, announced to screen readers', () => {
+    mockList({ total: 516 });
     renderPage();
 
-    expect(screen.getByText('514 conteneur(s)')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Conteneurs' })).toBeInTheDocument();
+    const count = screen.getByText('516 conteneurs');
+    expect(count.closest('[aria-live="polite"]')).not.toBeNull();
   });
 
-  it('shows a loading state instead of a misleading 0', () => {
-    mockQuery({ isLoading: true });
-
+  it('uses the singular for one container', () => {
+    mockList({ containers: [CONTAINERS[0]] });
     renderPage();
 
-    expect(screen.getByRole('status')).toHaveTextContent('Chargement...');
-    expect(screen.queryByText(/conteneur\(s\)/)).not.toBeInTheDocument();
+    expect(screen.getByText('1 conteneur')).toBeInTheDocument();
+  });
+
+  it('shows number, type, state, category, booking, client, arrival (Douala time) and status', () => {
+    renderPage();
+    const row = within(table()).getByRole('link', { name: 'MSCU1234567' }).closest('tr');
+
+    expect(within(row).getByText('40HC')).toBeInTheDocument();
+    expect(within(row).getByText('Plein')).toBeInTheDocument();
+    expect(within(row).getByText('Frigorifique (reefer)')).toBeInTheDocument();
+    expect(within(row).getByRole('link', { name: 'ZU1400003' })).toHaveAttribute('href', '/bookings/103');
+    expect(within(row).getByText('WOURI LOGISTICS')).toBeInTheDocument();
+    expect(within(row).getByText('14/10/2026 08:30')).toBeInTheDocument();
+    expect(within(row).getByText('En attente')).toBeInTheDocument();
+  });
+
+  it('names a deleted booking without linking to it', () => {
+    renderPage();
+    const row = within(table()).getByRole('link', { name: 'MAEU7654321' }).closest('tr');
+
+    expect(within(row).queryByRole('link', { name: 'ZU1400004' })).not.toBeInTheDocument();
+    expect(within(row).getByText('ZU1400004')).toBeInTheDocument();
+    expect(within(row).getByText('supprimé')).toBeInTheDocument();
+    expect(within(row).getByText('Traité')).toBeInTheDocument();
+  });
+
+  it('shows the same containers as cards on smaller screens', () => {
+    renderPage();
+
+    expect(within(cards()).getAllByRole('article')).toHaveLength(2);
+    expect(within(cards()).getByRole('link', { name: 'MSCU1234567' })).toHaveAttribute('href', '/containers/501');
+  });
+
+  it('shows a busy skeleton while loading', () => {
+    mockList({ isLoading: true, data: undefined });
+    renderPage();
+
+    expect(screen.getByRole('status', { name: 'Chargement des conteneurs' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('keeps the current page visible, dimmed, while the next one loads', () => {
+    mockList({ isFetching: true });
+    renderPage();
+
+    expect(screen.getByTestId('containers-results')).toHaveAttribute('aria-busy', 'true');
+    expect(table()).toBeInTheDocument();
   });
 
   it('shows the API error with a retry button', async () => {
     const user = userEvent.setup();
-    mockQuery({ isError: true, error: new Error('Erreur interne du serveur.') });
-
+    mockList({ isError: true, error: new Error('Serveur injoignable.'), data: undefined });
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Erreur interne du serveur.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Serveur injoignable.');
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(refetch).toHaveBeenCalled();
   });
 
-  it('falls back to a French message when the error has none', () => {
-    mockQuery({ isError: true, error: null });
-
-    renderPage();
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Impossible de charger les conteneurs.');
-  });
-
-  it('opens the creation form', async () => {
+  it('invites to create the first container when there is no filter', async () => {
     const user = userEvent.setup();
-    mockQuery({ data: { containers: [], pagination: { total: 0 } } });
+    mockList({ containers: [] });
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Nouveau conteneur' }));
-
-    expect(screen.getByTestId('location')).toHaveTextContent('/containers/new');
+    expect(screen.getByRole('heading', { name: 'Aucun conteneur trouvé' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Créer un conteneur' }));
+    expect(location()).toBe('/containers/new');
   });
 
-  it('hides the creation button from a role that cannot create containers', () => {
-    grant(['containers:read']);
-    mockQuery({ data: { containers: [], pagination: { total: 3 } } });
+  it('offers to reset the filters when they hide every container', async () => {
+    const user = userEvent.setup();
+    mockList({ containers: [] });
+    renderPage('/containers?type=40HC');
 
-    renderPage();
-
-    expect(screen.getByText('3 conteneur(s)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Nouveau conteneur' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Effacer les filtres' }));
+    expect(location()).toBe('/containers');
   });
 });
 
-describe('Containers — formulaire ouvert d’ici : « Annuler » y ramène', () => {
-  it('Nouveau conteneur transmet la liste comme page de retour', async () => {
-    grant(['containers:read', 'containers:create']);
-    render(
-      <MemoryRouter initialEntries={['/containers']}>
-        <Routes>
-          <Route path="/containers" element={<Containers />} />
-          <Route path="/containers/new" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>
-    );
+describe('Containers — filtres dans l’URL', () => {
+  it('reads every filter and the page from the URL; the status becomes is_processed', () => {
+    mockList({ total: 35, limit: 20 });
+    renderPage('/containers?status=traite&type=40HC&state=VIDE&category=reefer&booking_id=103&client_id=62&search=MSCU&page=2&limit=20');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Nouveau conteneur' }));
+    expect(lastQuery()).toEqual({
+      is_processed: true,
+      type: '40HC',
+      state: 'VIDE',
+      category: 'reefer',
+      booking_id: '103',
+      client_id: '62',
+      search: 'MSCU',
+      page: 2,
+      limit: 20,
+    });
+  });
 
-    expect(screen.getByTestId('return-to')).toHaveTextContent('/containers');
+  it('asks for the containers still to process with status=en_attente', () => {
+    renderPage('/containers?status=en_attente');
+
+    expect(lastQuery()).toMatchObject({ is_processed: false });
+  });
+
+  it('uses 10 rows per page by default', () => {
+    renderPage();
+
+    expect(lastQuery()).toEqual({ page: 1, limit: 10 });
+  });
+
+  it('ignores invalid values coming from a hand-edited URL (the API would answer 400)', () => {
+    renderPage('/containers?status=x&type=45HC&state=x&category=x&booking_id=abc&client_id=0&search=%20%20&page=-3&limit=999');
+
+    expect(lastQuery()).toEqual({ page: 1, limit: 10 });
+  });
+
+  it('filters by type and goes back to the first page', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?page=3');
+
+    await user.selectOptions(screen.getByLabelText('Type'), '40HC');
+    expect(location()).toBe('/containers?type=40HC');
+  });
+
+  it('filters by processing status in one tap (segmented control), the active one pressed', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?page=2');
+    const group = screen.getByRole('group', { name: 'Filtrer par statut' });
+
+    expect(within(group).getByRole('button', { name: 'Tous' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(group).getByRole('button', { name: 'En attente' }));
+    expect(location()).toBe('/containers?status=en_attente');
+    expect(within(group).getByRole('button', { name: 'En attente' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(group).getByRole('button', { name: 'Tous' }));
+    expect(location()).toBe('/containers');
+  });
+
+  it('searches 300 ms after the last keystroke', () => {
+    vi.useFakeTimers();
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'MSCU' } });
+    expect(location()).toBe('/containers');
+    act(() => vi.advanceTimersByTime(300));
+    expect(location()).toBe('/containers?search=MSCU');
+  });
+
+  it('filters the booking and the client through a searchable list (server search)', () => {
+    useBookingSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: 'ZU1400003 — YANG MING' });
+    useClientSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: 'WOURI LOGISTICS' });
+    renderPage('/containers?booking_id=103&client_id=62');
+
+    expect(useBookingSearch).toHaveBeenCalledWith('103');
+    expect(useClientSearch).toHaveBeenCalledWith('62');
+    expect(screen.getByRole('combobox', { name: 'Booking' })).toHaveValue('ZU1400003 — YANG MING');
+    expect(screen.getByRole('combobox', { name: 'Client' })).toHaveValue('WOURI LOGISTICS');
+  });
+
+  it('folds the secondary filters behind a toggle on mobile, counting the active ones', () => {
+    renderPage('/containers?type=40HC&state=PLEIN&search=MSCU');
+
+    expect(screen.getByRole('button', { name: 'Filtres (2 actifs)' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('resets every filter', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?type=40HC&search=MSCU&page=2');
+
+    await user.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    expect(location()).toBe('/containers');
+  });
+
+  it('changes page through the pagination', async () => {
+    const user = userEvent.setup();
+    mockList({ total: 35 });
+    renderPage();
+
+    await user.click(screen.getAllByRole('button', { name: /page suivante/i })[0]);
+    expect(location()).toBe('/containers?page=2');
+  });
+
+  it('goes back to the last page when the current one no longer exists', () => {
+    mockList({ total: 12, page: 5 });
+    renderPage('/containers?page=5');
+
+    expect(location()).toBe('/containers?page=2');
+  });
+});
+
+describe('Containers — actions selon le rôle', () => {
+  it('admin sees create, view, edit and delete (delete only without history)', () => {
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'Nouveau conteneur' })).toBeInTheDocument();
+    expect(within(table()).getByRole('link', { name: 'Voir MSCU1234567' })).toBeInTheDocument();
+    expect(within(table()).getByRole('link', { name: 'Modifier MSCU1234567' })).toBeInTheDocument();
+    expect(within(table()).getByRole('button', { name: 'Supprimer MSCU1234567' })).toBeInTheDocument();
+    // Traité : il a un mouvement, la suppression est refusée (la fiche explique pourquoi).
+    expect(within(table()).queryByRole('button', { name: 'Supprimer MAEU7654321' })).not.toBeInTheDocument();
+  });
+
+  it('an operator edits only the unprocessed containers he created, and never deletes', () => {
+    asUser(OPERATOR, 2);
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'Nouveau conteneur' })).toBeInTheDocument();
+    expect(within(table()).getByRole('link', { name: 'Modifier MSCU1234567' })).toBeInTheDocument();
+    expect(within(table()).queryByRole('link', { name: 'Modifier MAEU7654321' })).not.toBeInTheDocument();
+    expect(within(table()).queryByRole('button', { name: /^Supprimer/ })).not.toBeInTheDocument();
+  });
+
+  it('an operator cannot edit a container created by someone else', () => {
+    asUser(OPERATOR, 3);
+    renderPage();
+
+    expect(within(table()).queryByRole('link', { name: /^Modifier/ })).not.toBeInTheDocument();
+  });
+
+  it('a viewer only reads', () => {
+    asUser(VIEWER, 4);
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Nouveau conteneur' })).not.toBeInTheDocument();
+    expect(within(table()).queryByRole('link', { name: /^Modifier/ })).not.toBeInTheDocument();
+    expect(within(table()).getByRole('link', { name: 'Voir MSCU1234567' })).toBeInTheDocument();
+  });
+});
+
+describe('Containers — navigation', () => {
+  it('opens the creation page with the filtered list as return page', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?type=40HC');
+
+    await user.click(screen.getByRole('button', { name: 'Nouveau conteneur' }));
+
+    expect(location()).toBe('/containers/new');
+    expect(JSON.parse(screen.getByTestId('state').textContent).returnTo).toEqual({ to: '/containers?type=40HC', state: null });
+  });
+
+  it('opens the detail with the filtered list as origin (« Retour à la liste »)', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?type=40HC');
+
+    await user.click(within(table()).getByRole('link', { name: 'MSCU1234567' }));
+
+    expect(location()).toBe('/containers/501');
+    expect(JSON.parse(screen.getByTestId('state').textContent).from).toBe('/containers?type=40HC');
+  });
+});
+
+describe('Containers — suppression', () => {
+  it('asks for confirmation, naming the container', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(within(table()).getByRole('button', { name: 'Supprimer MSCU1234567' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Supprimer ce conteneur ?' });
+    expect(dialog).toHaveTextContent('MSCU1234567');
+    expect(within(dialog).getByRole('button', { name: 'Annuler' })).toHaveFocus();
+  });
+
+  it('deletes, closes the dialog and confirms with a toast', async () => {
+    const user = userEvent.setup();
+    deleteMutate.mockImplementation((id, { onSuccess }) => onSuccess());
+    renderPage();
+
+    await user.click(within(table()).getByRole('button', { name: 'Supprimer MSCU1234567' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Supprimer' }));
+
+    expect(deleteMutate).toHaveBeenCalledWith(501, expect.any(Object));
+    expect(showToast).toHaveBeenCalledWith('Conteneur « MSCU1234567 » supprimé.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the dialog open with the backend message when deletion is refused', async () => {
+    const user = userEvent.setup();
+    const message = 'Impossible de supprimer un conteneur ayant des mouvements associés.';
+    deleteMutate.mockImplementation((id, { onError }) => onError(new Error(message)));
+    renderPage();
+
+    await user.click(within(table()).getByRole('button', { name: 'Supprimer MSCU1234567' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Supprimer' }));
+
+    expect(within(screen.getByRole('dialog')).getByText(message)).toBeInTheDocument();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

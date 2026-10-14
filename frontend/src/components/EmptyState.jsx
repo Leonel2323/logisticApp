@@ -15,12 +15,13 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
  * @param {string} [props.createLabel] - Bouton de création (absent si `onCreate` n'est pas fourni).
  * @param {() => void} props.onReset
  * @param {() => void} [props.onCreate]
+ * @param {import('react').ReactNode} [props.icon] - Icône de la ressource quand rien n'existe encore.
  */
-export default function EmptyState({ title, hasFilters, filteredMessage, emptyMessage, readOnlyMessage, createLabel, onReset, onCreate }) {
+export default function EmptyState({ title, hasFilters, filteredMessage, emptyMessage, readOnlyMessage, createLabel, onReset, onCreate, icon }) {
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">
-        {hasFilters ? <SearchIcon className="h-6 w-6" /> : <UsersIcon className="h-6 w-6" />}
+        {hasFilters ? <SearchIcon className="h-6 w-6" /> : icon ?? <UsersIcon className="h-6 w-6" />}
       </span>
       <h2 className="mt-4 text-base font-semibold text-slate-900">{title}</h2>
       <p className="mt-1 max-w-sm text-sm text-slate-500">{hasFilters ? filteredMessage : onCreate ? emptyMessage : readOnlyMessage}</p>

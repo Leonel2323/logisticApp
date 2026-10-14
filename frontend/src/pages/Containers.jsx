@@ -1,66 +1,521 @@
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { useContainers } from '../hooks/useContainers';
+import { useCallback, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useContainers, useDeleteContainer } from '../hooks/useContainers';
+import { useBookingSearch } from '../hooks/useBookingSearch';
+import { useClientSearch } from '../hooks/useClientSearch';
+import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import Table from '../components/Table';
+import Pagination from '../components/Pagination';
+import FilterBar from '../components/FilterBar';
+import ConfirmDialog from '../components/ConfirmDialog';
+import IconAction from '../components/IconAction';
+import EmptyState from '../components/EmptyState';
+import {
+  BookingRef,
+  ContainerCategoryBadge,
+  ContainerStateLabel,
+  ContainerTypeTag,
+  ProcessingBadge,
+} from '../components/ContainerBadges';
+import { ClockIcon, ContainerIcon, DocumentIcon, EyeIcon, PackageIcon, PencilIcon, PlusIcon, TrashIcon, UserIcon } from '../components/icons';
+import {
+  CONTAINER_CATEGORY_OPTIONS,
+  CONTAINER_CATEGORY_VALUES,
+  CONTAINER_STATE_OPTIONS,
+  CONTAINER_TYPE_OPTIONS,
+  CONTAINER_TYPE_VALUES,
+  PROCESSING_STATUS_OPTIONS,
+} from '../utils/containerTypes';
+import { canDeleteContainer, canEditContainer } from '../utils/containerAccess';
+import { formatDateTime } from '../utils/date';
+import { PAGE_SIZES, readId, readPagination, readText } from '../utils/listParams';
 
-// Seul le total est affiché pour l'instant : une page d'un élément suffit,
-// le nombre de conteneurs vient de pagination.total.
-const COUNT_FILTERS = { limit: 1 };
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
+
+const STATE_VALUES = CONTAINER_STATE_OPTIONS.map((option) => option.value);
+const STATUS_VALUES = PROCESSING_STATUS_OPTIONS.map((option) => option.value);
+// Sélecteur segmenté : le filtre le plus utilisé, en un seul toucher.
+const STATUS_TABS = [{ value: '', label: 'Tous' }, { value: 'en_attente', label: 'En attente' }, { value: 'traite', label: 'Traités' }];
+
+/**
+ * Filtres lus dans l'URL, nettoyés : une URL modifiée à la main ne doit pas
+ * provoquer un 400 de l'API (type inconnu, id non numérique, limite hors bornes…).
+ */
+function readFilters(searchParams) {
+  const filters = {};
+  const status = searchParams.get('status');
+  if (STATUS_VALUES.includes(status)) filters.status = status;
+  const type = searchParams.get('type');
+  if (CONTAINER_TYPE_VALUES.includes(type)) filters.type = type;
+  const state = searchParams.get('state');
+  if (STATE_VALUES.includes(state)) filters.state = state;
+  const category = searchParams.get('category');
+  if (CONTAINER_CATEGORY_VALUES.includes(category)) filters.category = category;
+  const bookingId = readId(searchParams.get('booking_id'));
+  if (bookingId) filters.booking_id = bookingId;
+  const clientId = readId(searchParams.get('client_id'));
+  if (clientId) filters.client_id = clientId;
+  const search = readText(searchParams.get('search'));
+  if (search) filters.search = search;
+  return { ...filters, ...readPagination(searchParams) };
+}
+
+/** Filtres de l'écran → paramètres de GET /containers (statut → is_processed). */
+function toQuery({ status, ...filters }) {
+  return status ? { is_processed: status === 'traite', ...filters } : filters;
+}
+
+function countLabel(total) {
+  return `${total} conteneur${total > 1 ? 's' : ''}`;
+}
 
 export default function Containers() {
   const navigate = useNavigate();
-  // Formulaire de création ouvert d'ici : « Annuler » y ramène.
+  const location = useLocation();
+  // La fiche ramène à cette liste, filtres et page compris.
+  const linkState = { from: `${location.pathname}${location.search}` };
+  // Formulaires ouverts d'ici : « Annuler » y ramène, filtres compris.
   const here = useHereAsReturn();
-  // Bouton affiché selon les droits ; le serveur refuse de toute façon (403).
-  const { can } = useAuth();
+  const formState = { ...linkState, returnTo: here };
+  // Actions affichées selon les droits ; le serveur refuse de toute façon (403).
+  const { can, user } = useAuth();
   const canCreate = can('containers:create');
-  const { data, isLoading, isError, error, refetch } = useContainers(COUNT_FILTERS);
+  const { showToast } = useToast();
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
 
-  let content;
-  if (isLoading) {
-    content = (
-      <p role="status" className="mt-2 flex items-center gap-2 text-slate-500">
-        <span
-          className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600"
-          aria-hidden="true"
-        />
-        Chargement...
-      </p>
-    );
-  } else if (isError) {
-    content = (
-      <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-6 text-center">
-        <p role="alert" className="text-sm text-red-700">
-          {error?.message || 'Impossible de charger les conteneurs.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          className="mt-3 min-h-11 rounded border border-red-300 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-        >
-          Réessayer
-        </button>
-      </div>
-    );
-  } else {
-    content = <p className="mt-2 text-slate-500">{data?.pagination?.total ?? 0} conteneur(s)</p>;
+  const { filters, updateParams, handleFilterChange, resetFilters } = useListParams(readFilters);
+  const hasFilters = Object.keys(filters).some((key) => key !== 'page' && key !== 'limit');
+
+  const { data, isLoading, isFetching, isError, error, refetch } = useContainers(toQuery(filters));
+  const deleteContainer = useDeleteContainer();
+  const bookingSearch = useBookingSearch(filters.booking_id ?? '');
+  const clientSearch = useClientSearch(filters.client_id ?? '');
+
+  const containers = data?.containers ?? [];
+  const pagination = data?.pagination ?? { page: filters.page, limit: filters.limit, total: 0 };
+  usePageClamp({ data, isFetching, total: pagination.total, limit: pagination.limit, page: filters.page, updateParams });
+
+  const filterFields = [
+    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'N° conteneur, booking, marchandise…', primary: true, grow: true },
+    {
+      key: 'booking_id',
+      label: 'Booking',
+      type: 'combobox',
+      options: bookingSearch.options,
+      onSearch: bookingSearch.onSearch,
+      loading: bookingSearch.loading,
+      // Le libellé arrive avec la fiche du booking ; en attendant, son numéro.
+      selectedLabel: bookingSearch.selectedLabel ?? (filters.booking_id ? `Booking #${filters.booking_id}` : null),
+      placeholder: 'Tous les bookings',
+    },
+    {
+      key: 'client_id',
+      label: 'Client',
+      type: 'combobox',
+      options: clientSearch.options,
+      onSearch: clientSearch.onSearch,
+      loading: clientSearch.loading,
+      selectedLabel: clientSearch.selectedLabel ?? (filters.client_id ? `Client #${filters.client_id}` : null),
+      placeholder: 'Tous les clients',
+    },
+    { key: 'type', label: 'Type', type: 'select', options: CONTAINER_TYPE_OPTIONS, placeholder: 'Tous les types' },
+    { key: 'state', label: 'État', type: 'select', options: CONTAINER_STATE_OPTIONS, placeholder: 'Tous les états' },
+    { key: 'category', label: 'Catégorie', type: 'select', options: CONTAINER_CATEGORY_OPTIONS, placeholder: 'Toutes les catégories' },
+  ];
+
+  const actions = (container) => ({
+    canEdit: canEditContainer(can, user, container),
+    canDelete: canDeleteContainer(can, container),
+  });
+
+  function openDeleteDialog(container) {
+    setDeleteError(null);
+    setDeleteTarget(container);
   }
 
+  const closeDeleteDialog = useCallback(() => {
+    setDeleteTarget(null);
+    setDeleteError(null);
+  }, []);
+
+  function handleDeleteConfirm() {
+    if (!deleteTarget) return;
+    const { id, container_number: number } = deleteTarget;
+    setDeleteError(null);
+    deleteContainer.mutate(id, {
+      onSuccess: () => {
+        setDeleteTarget(null);
+        showToast(`Conteneur « ${number} » supprimé.`);
+      },
+      onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
+    });
+  }
+
+  const openCreate = () => navigate('/containers/new', { state: { returnTo: here } });
+
+  const columns = [
+    {
+      key: 'container_number',
+      label: 'Conteneur',
+      wrap: true,
+      render: (container) => (
+        <div className="min-w-0">
+          <ContainerNumberLink container={container} state={linkState} />
+          {container.merchandise && <p className="max-w-56 truncate text-xs text-slate-500" title={container.merchandise}>{container.merchandise}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'specs',
+      label: 'Caractéristiques',
+      render: (container) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <ContainerTypeTag type={container.type} />
+          <ContainerStateLabel state={container.state} />
+          <ContainerCategoryBadge category={container.category} />
+        </div>
+      ),
+    },
+    {
+      key: 'booking',
+      label: 'Booking · Client',
+      wrap: true,
+      render: (container) => (
+        <div className="min-w-0">
+          <BookingRef id={container.booking_id} number={container.booking_number} deleted={Boolean(container.booking_deleted_at)} />
+          <p className={`truncate text-xs ${container.client_name ? 'text-slate-600' : 'text-slate-500'}`}>
+            {container.client_name ?? 'Sans client'}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'arrival_datetime',
+      label: 'Arrivée',
+      render: (container) => <span className="tabular-nums text-slate-700">{formatDateTime(container.arrival_datetime)}</span>,
+    },
+    { key: 'is_processed', label: 'Statut', render: (container) => <ProcessingBadge container={container} /> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (container) => {
+        const { canEdit, canDelete } = actions(container);
+        const number = container.container_number;
+        return (
+          <div className="-ml-2 flex items-center gap-1">
+            <IconAction to={`/containers/${container.id}`} state={linkState} label={`Voir ${number}`} title="Voir">
+              <EyeIcon className="h-4 w-4" />
+            </IconAction>
+            {canEdit && (
+              <IconAction to={`/containers/${container.id}/edit`} state={formState} label={`Modifier ${number}`} title="Modifier">
+                <PencilIcon className="h-4 w-4" />
+              </IconAction>
+            )}
+            {canDelete && (
+              <IconAction onClick={() => openDeleteDialog(container)} label={`Supprimer ${number}`} title="Supprimer" danger>
+                <TrashIcon className="h-4 w-4" />
+              </IconAction>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-800">Conteneurs</h1>
+    <div className="mx-auto max-w-7xl">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Conteneurs</h1>
+          <p className="mt-1 text-sm text-slate-500" aria-live="polite">
+            {isLoading ? (
+              <span className="inline-block h-4 w-24 rounded bg-slate-200 align-middle motion-safe:animate-pulse" aria-hidden="true" />
+            ) : (
+              <>
+                <span className="font-medium tabular-nums text-slate-700">{countLabel(pagination.total)}</span>
+                <span className="hidden sm:inline"> · arrivées et enlèvements au port</span>
+              </>
+            )}
+          </p>
+        </div>
         {canCreate && (
           <button
             type="button"
-            onClick={() => navigate('/containers/new', { state: { returnTo: here } })}
-            className="min-h-11 rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            onClick={openCreate}
+            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
           >
+            <PlusIcon className="h-4 w-4" />
             Nouveau conteneur
           </button>
         )}
+      </header>
+
+      <div role="group" aria-label="Filtrer par statut" className="mt-6 grid grid-cols-3 gap-1 rounded-lg bg-slate-200/70 p-1 sm:inline-grid sm:w-auto">
+        {STATUS_TABS.map((tab) => {
+          const active = (filters.status ?? '') === tab.value;
+          return (
+            <button
+              key={tab.value || 'all'}
+              type="button"
+              aria-pressed={active}
+              onClick={() => handleFilterChange('status', tab.value)}
+              className={`min-h-11 cursor-pointer whitespace-nowrap rounded-md px-3 text-sm font-medium transition sm:min-h-9 sm:px-5 ${FOCUS_RING} ${
+                active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
-      {content}
+
+      <div className="mt-4">
+        <FilterBar collapsible fields={filterFields} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
+      </div>
+
+      <section aria-label="Liste des conteneurs" className="mt-4">
+        {isError ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+            <p className="text-sm text-red-700">{error?.message || 'Impossible de charger les conteneurs.'}</p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-3 min-h-11 cursor-pointer rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            >
+              Réessayer
+            </button>
+          </div>
+        ) : isLoading ? (
+          <ListSkeleton />
+        ) : containers.length === 0 ? (
+          <EmptyState
+            title="Aucun conteneur trouvé"
+            hasFilters={hasFilters}
+            filteredMessage="Aucun conteneur ne correspond à ces filtres. Essayez un autre numéro, un autre booking ou un autre statut."
+            emptyMessage="Enregistrez votre premier conteneur : il sera rattaché à un booking."
+            readOnlyMessage="Aucun conteneur n'est encore enregistré."
+            createLabel="Créer un conteneur"
+            icon={<ContainerIcon className="h-6 w-6" />}
+            onReset={resetFilters}
+            onCreate={canCreate ? openCreate : undefined}
+          />
+        ) : (
+          <div data-testid="containers-results" aria-busy={isFetching} className="relative">
+            {/* Changement de page ou de filtre : l'ancienne liste reste lisible, atténuée. */}
+            {isFetching && (
+              <div className="absolute inset-x-0 -top-2 h-0.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+                <div className="h-full w-1/3 rounded-full bg-slate-600 motion-safe:animate-pulse" />
+              </div>
+            )}
+            <div className={`motion-safe:transition-opacity ${isFetching ? 'opacity-60' : 'opacity-100'}`}>
+              {/* Grand écran (≥ 1280 px) : tableau */}
+              <div className="hidden overflow-hidden rounded-xl shadow-sm xl:block">
+                <Table columns={columns} data={containers} emptyMessage="Aucun conteneur trouvé." />
+              </div>
+
+              {/* Mobile, tablette et petit portable : cartes */}
+              <ul aria-label="Conteneurs" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:hidden">
+                {containers.map((container) => (
+                  <li key={container.id}>
+                    <ContainerCard
+                      container={container}
+                      linkState={linkState}
+                      formState={formState}
+                      {...actions(container)}
+                      onDelete={() => openDeleteDialog(container)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="mt-2">
+              <Pagination
+                page={pagination.page}
+                limit={pagination.limit}
+                total={pagination.total}
+                limitOptions={PAGE_SIZES}
+                onPageChange={(page) => updateParams({ page })}
+                onLimitChange={(limit) => updateParams({ limit, page: 1 })}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Supprimer ce conteneur ?"
+        message={
+          deleteTarget
+            ? `Le conteneur « ${deleteTarget.container_number} » (${deleteTarget.type}, booking ${deleteTarget.booking_number ?? '—'}) sera définitivement supprimé. Un conteneur qui a un historique de mouvements ou qui est lié à une vente ne peut pas l'être.`
+            : ''
+        }
+        confirmLabel="Supprimer"
+        loading={deleteContainer.isPending}
+        error={deleteError}
+        onConfirm={handleDeleteConfirm}
+        onCancel={closeDeleteDialog}
+      />
+    </div>
+  );
+}
+
+function ContainerNumberLink({ container, state, className = '' }) {
+  return (
+    <Link
+      to={`/containers/${container.id}`}
+      state={state}
+      className={`inline-flex min-h-6 items-center rounded font-mono font-semibold tracking-wide text-slate-900 hover:text-slate-700 hover:underline ${FOCUS_RING} ${className}`}
+    >
+      {container.container_number}
+    </Link>
+  );
+}
+
+function ContainerCard({ container, linkState, formState, canEdit, canDelete, onDelete }) {
+  const cardAction = 'inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition';
+  const number = container.container_number;
+  return (
+    <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+      <div className="flex items-start gap-3">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 ring-1 ring-inset ring-slate-300/60"
+          aria-hidden="true"
+        >
+          <ContainerIcon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <ContainerNumberLink container={container} state={linkState} className="min-h-11 break-all sm:min-h-6" />
+            <ProcessingBadge container={container} />
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <ContainerTypeTag type={container.type} />
+            <ContainerStateLabel state={container.state} />
+            <ContainerCategoryBadge category={container.category} />
+          </div>
+        </div>
+      </div>
+
+      <dl className="mt-4 flex-1 space-y-2 text-sm">
+        <CardRow icon={<DocumentIcon className="h-4 w-4" />} label="Booking">
+          <BookingRef
+            id={container.booking_id}
+            number={container.booking_number}
+            deleted={Boolean(container.booking_deleted_at)}
+            className="min-h-11 sm:min-h-6"
+          />
+        </CardRow>
+        <CardRow icon={<UserIcon className="h-4 w-4" />} label="Client">
+          <span className={`break-words ${container.client_name ? 'text-slate-700' : 'text-slate-500'}`}>{container.client_name ?? 'Sans client'}</span>
+        </CardRow>
+        <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Arrivée">
+          <span className={`tabular-nums ${container.arrival_datetime ? 'text-slate-700' : 'text-slate-500'}`}>
+            {container.arrival_datetime ? formatDateTime(container.arrival_datetime) : 'Non renseignée'}
+          </span>
+        </CardRow>
+        {container.merchandise && (
+          <CardRow icon={<PackageIcon className="h-4 w-4" />} label="Marchandise">
+            <span className="break-words text-slate-700">{container.merchandise}</span>
+          </CardRow>
+        )}
+      </dl>
+
+      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+        <Link
+          to={`/containers/${container.id}`}
+          state={linkState}
+          aria-label={`Voir ${number}`}
+          className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
+        >
+          <EyeIcon className="h-4 w-4" />
+          Voir
+        </Link>
+        {canEdit && (
+          <Link
+            to={`/containers/${container.id}/edit`}
+            state={formState}
+            aria-label={`Modifier ${number}`}
+            className={`${cardAction} border-slate-200 text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
+          >
+            <PencilIcon className="h-4 w-4" />
+            Modifier
+          </Link>
+        )}
+        {canDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Supprimer ${number}`}
+            className={`${cardAction} border-red-200 text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400`}
+          >
+            <TrashIcon className="h-4 w-4" />
+            Supprimer
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function CardRow({ icon, label, children }) {
+  return (
+    <div className="flex items-center gap-2">
+      <dt className="text-slate-500">
+        {icon}
+        <span className="sr-only">{label}</span>
+      </dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}
+
+// Squelette à la forme exacte du contenu : rien ne saute quand les données arrivent.
+function ListSkeleton() {
+  const rows = Array.from({ length: 6 }, (_, index) => index);
+  const bar = 'rounded bg-slate-200 motion-safe:animate-pulse';
+  return (
+    <div role="status" aria-busy="true" aria-label="Chargement des conteneurs">
+      <span className="sr-only">Chargement des conteneurs…</span>
+      <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm xl:block" aria-hidden="true">
+        <div className="h-11 border-b border-slate-200 bg-slate-50" />
+        {rows.map((row) => (
+          <div key={row} className="flex items-center gap-6 border-b border-slate-100 px-4 py-3 last:border-0">
+            <div className={`h-4 w-32 ${bar}`} />
+            <div className="flex flex-1 gap-2">
+              <div className={`h-5 w-12 ${bar}`} />
+              <div className={`h-5 w-24 ${bar}`} />
+            </div>
+            <div className={`h-4 w-28 ${bar}`} />
+            <div className={`h-4 w-28 ${bar}`} />
+            <div className="h-6 w-20 rounded-full bg-slate-100 motion-safe:animate-pulse" />
+            <div className="h-8 w-24 rounded bg-slate-100 motion-safe:animate-pulse" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:hidden" aria-hidden="true">
+        {rows.map((row) => (
+          <div key={row} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-slate-200 motion-safe:animate-pulse" />
+              <div className="flex-1 space-y-2">
+                <div className={`h-4 w-3/4 ${bar}`} />
+                <div className="h-4 w-1/2 rounded bg-slate-100 motion-safe:animate-pulse" />
+              </div>
+            </div>
+            <div className="mt-4 space-y-2">
+              <div className="h-4 w-2/3 rounded bg-slate-100 motion-safe:animate-pulse" />
+              <div className="h-4 w-1/2 rounded bg-slate-100 motion-safe:animate-pulse" />
+            </div>
+            <div className="mt-4 h-11 rounded-lg bg-slate-100 motion-safe:animate-pulse" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -255,3 +255,70 @@ export function CalendarIcon(props) {
     </Icon>
   );
 }
+
+/** Conteneur maritime vu de face : caisse à nervures verticales. */
+export function ContainerIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="2" y="6" width="20" height="13" rx="1.5" />
+      <path d="M6 9v7M10 9v7M14 9v7M18 9v7" />
+    </Icon>
+  );
+}
+
+export function FilterIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z" />
+    </Icon>
+  );
+}
+
+export function TruckIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2 6h11v10H2zM13 10h4l3 3v3h-7" />
+      <circle cx="6" cy="18" r="2" />
+      <circle cx="17" cy="18" r="2" />
+    </Icon>
+  );
+}
+
+export function ClockIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </Icon>
+  );
+}
+
+/** Entrée : flèche qui descend dans un bac (mouvement IN). */
+export function ArrowInIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v11M7 9l5 5 5-5" />
+      <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+    </Icon>
+  );
+}
+
+/** Sortie : flèche qui remonte d'un bac (mouvement OUT). */
+export function ArrowOutIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 14V3M7 8l5-5 5 5" />
+      <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+    </Icon>
+  );
+}
+
+/** Marchandise : colis. */
+export function PackageIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+      <path d="M3 8l9 5 9-5M12 13v8" />
+    </Icon>
+  );
+}

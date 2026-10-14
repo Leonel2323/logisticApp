@@ -17,7 +17,13 @@ import { formatDate } from '../utils/date';
 import { readId } from '../utils/listParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
 import { useListParams } from '../hooks/useListParams';
-import { CONTAINER_STATE_OPTIONS, CONTAINER_TYPE_OPTIONS, PROCESSING_STATUS_OPTIONS } from '../utils/containerTypes';
+import {
+  CONTAINER_STATE_OPTIONS,
+  CONTAINER_TYPE_OPTIONS,
+  PROCESSING_STATUS_COLORS,
+  PROCESSING_STATUS_LABELS,
+  PROCESSING_STATUS_OPTIONS,
+} from '../utils/containerTypes';
 
 const CONTAINERS_PAGE_SIZE = 10;
 
@@ -56,11 +62,6 @@ const ALERTS = [
   { key: 'is_empty', text: 'aucun conteneur', tone: 'border-slate-200 bg-slate-100 text-slate-700' },
 ];
 
-const PROCESSED_COLORS = {
-  traite: 'bg-green-50 text-green-700 ring-green-600/20',
-  en_attente: 'bg-slate-100 text-slate-600 ring-slate-500/20',
-};
-const PROCESSED_LABELS = { traite: 'Traité', en_attente: 'En attente' };
 
 const DETAIL_COLUMNS = [
   { key: 'type', label: 'Type' },
@@ -355,7 +356,7 @@ function BookingContainers({ bookingId }) {
       key: 'is_processed',
       label: 'Statut',
       render: (row) => (
-        <StatusBadge status={row.is_processed ? 'traite' : 'en_attente'} colorMap={PROCESSED_COLORS} labelMap={PROCESSED_LABELS} />
+        <StatusBadge status={row.is_processed ? 'traite' : 'en_attente'} colorMap={PROCESSING_STATUS_COLORS} labelMap={PROCESSING_STATUS_LABELS} />
       ),
     },
   ];
