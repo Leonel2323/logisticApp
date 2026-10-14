@@ -100,7 +100,7 @@ export default function Containers() {
   usePageClamp({ data, isFetching, total: pagination.total, limit: pagination.limit, page: filters.page, updateParams });
 
   const filterFields = [
-    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'N° conteneur, booking, marchandise…', primary: true, grow: true },
+    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'N° conteneur, booking…', primary: true, grow: true },
     {
       key: 'booking_id',
       label: 'Booking',
@@ -187,9 +187,7 @@ export default function Containers() {
       render: (container) => (
         <div className="min-w-0">
           <BookingRef id={container.booking_id} number={container.booking_number} deleted={Boolean(container.booking_deleted_at)} />
-          <p className={`truncate text-xs ${container.client_name ? 'text-slate-600' : 'text-slate-500'}`}>
-            {container.client_name ?? 'Sans client'}
-          </p>
+          <ClientName container={container} className="truncate text-xs" />
         </div>
       ),
     },
@@ -412,7 +410,7 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
           />
         </CardRow>
         <CardRow icon={<UserIcon className="h-4 w-4" />} label="Client">
-          <span className={`break-words ${container.client_name ? 'text-slate-700' : 'text-slate-500'}`}>{container.client_name ?? 'Sans client'}</span>
+          <ClientName container={container} className="break-words" />
         </CardRow>
         <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Arrivée">
           <span className={`tabular-nums ${container.arrival_datetime ? 'text-slate-700' : 'text-slate-500'}`}>
@@ -461,6 +459,19 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
       </div>
     </article>
   );
+}
+
+/** Client du conteneur, sinon celui de son booking (le cas courant), signalé comme tel. */
+function ClientName({ container, className = '' }) {
+  if (container.client_name) return <span className={`block text-slate-700 ${className}`}>{container.client_name}</span>;
+  if (container.booking_client_name) {
+    return (
+      <span className={`block text-slate-700 ${className}`}>
+        {container.booking_client_name} <span className="text-slate-500">(client du booking)</span>
+      </span>
+    );
+  }
+  return <span className={`block text-slate-500 ${className}`}>Sans client</span>;
 }
 
 function CardRow({ icon, label, children }) {

@@ -1,6 +1,7 @@
 jest.mock('../../config/db', () => {
   const db = jest.fn();
   db.transaction = jest.fn();
+  db.raw = jest.fn((sql, bindings) => ({ sql, bindings }));
   return db;
 });
 
@@ -186,7 +187,7 @@ describe('findByContainerNumbers', () => {
 function chain({ rows = [], first } = {}) {
   const query = {};
   [
-    'where', 'whereNot', 'whereNull', 'whereILike', 'orWhereILike', 'leftJoin', 'select', 'count',
+    'where', 'whereNot', 'whereNull', 'whereRaw', 'whereILike', 'orWhereILike', 'leftJoin', 'select', 'count',
     'orderBy', 'orderByRaw', 'limit', 'offset', 'insert', 'update',
   ].forEach((method) => {
     query[method] = jest.fn(() => query);
@@ -226,7 +227,8 @@ describe('findAll', () => {
       expect(query.where).toHaveBeenCalledWith('c.type', '20FT');
       expect(query.where).toHaveBeenCalledWith('c.state', 'VIDE');
       expect(query.where).toHaveBeenCalledWith('c.booking_id', 10);
-      expect(query.where).toHaveBeenCalledWith('c.client_id', 5);
+      // Client du conteneur, sinon celui de son booking (cas courant : pas de client propre).
+      expect(query.whereRaw).toHaveBeenCalledWith('COALESCE(c.client_id, b.client_id) = ?', [5]);
       expect(query.where).toHaveBeenCalledWith('c.is_processed', false);
     }
     expect(dataQuery.offset).toHaveBeenCalledWith(20);
@@ -264,12 +266,16 @@ describe('findAll', () => {
 
     expect(dataQuery.leftJoin).toHaveBeenCalledWith('bookings as b', 'b.id', 'c.booking_id');
     expect(dataQuery.leftJoin).toHaveBeenCalledWith('clients as cl', 'cl.id', 'c.client_id');
+    expect(dataQuery.leftJoin).toHaveBeenCalledWith('clients as bcl', 'bcl.id', 'b.client_id');
     expect(dataQuery.select).toHaveBeenCalledWith(
       'c.*',
       'b.booking_number',
       'b.deleted_at as booking_deleted_at',
       'cl.name as client_name',
-      'cl.code as client_code'
+      'cl.code as client_code',
+      'b.client_id as booking_client_id',
+      'bcl.name as booking_client_name',
+      { sql: 'EXISTS (SELECT 1 FROM container_movements m WHERE m.container_id = c.id) AS has_movements', bindings: undefined }
     );
   });
 

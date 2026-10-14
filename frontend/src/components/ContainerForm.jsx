@@ -109,11 +109,23 @@ function numberHint(value) {
  * @param {{ label: string, to?: string }[]} props.breadcrumb - Dernier élément : la page courante.
  * @param {Object} [props.defaultValues=EMPTY_CONTAINER]
  * @param {string} [props.bookingHint] - Ex. « Booking introuvable » (lien de création périmé).
+ * @param {string} [props.bookingFallbackLabel] - Libellé du booking choisi s'il ne peut être chargé (supprimé).
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le conteneur (mutateAsync).
  * @param {(container: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave - Annuler ou abandonner la saisie.
  */
-export default function ContainerForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_CONTAINER, bookingHint, save, onSaved, onLeave }) {
+export default function ContainerForm({
+  mode,
+  title,
+  description,
+  breadcrumb,
+  defaultValues = EMPTY_CONTAINER,
+  bookingHint,
+  bookingFallbackLabel,
+  save,
+  onSaved,
+  onLeave,
+}) {
   const labels = LABELS[mode];
   const form = useEntityForm({
     defaultValues,
@@ -219,6 +231,7 @@ export default function ContainerForm({ mode, title, description, breadcrumb, de
                   field.onBlur();
                 }}
                 hint={bookingHint && !field.value ? bookingHint : undefined}
+                fallbackLabel={bookingFallbackLabel}
                 error={fieldState.error?.message}
               />
             )}

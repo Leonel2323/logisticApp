@@ -19,5 +19,6 @@ export function canEditContainer(can, user, container) {
  * mouvement, que le serveur refuse de perdre).
  */
 export function canDeleteContainer(can, container) {
-  return can('containers:delete') && !container.is_processed;
+  // has_movements : un traitement annulé laisse son mouvement dans l'historique.
+  return can('containers:delete') && !container.is_processed && !container.has_movements;
 }

@@ -15,9 +15,9 @@ import { readId } from '../utils/listParams';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
 
-/** Liste d'origine transmise par la fiche (filtres compris) ; jamais une adresse externe. */
+/** Liste des conteneurs d'origine (filtres compris), sinon la liste complète ; jamais une adresse externe. */
 function listOrigin(from) {
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/containers';
+  return typeof from === 'string' && /^\/containers(\?|$)/.test(from) ? from : '/containers';
 }
 
 /** Conteneur de l'API → valeurs du formulaire : pas de null, ids en texte, arrivée à l'heure de Douala. */
@@ -48,7 +48,8 @@ export default function ContainerEdit() {
   const listHref = listOrigin(location.state?.from);
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
-  const showDetail = () => navigate(detailHref, { state: { from: location.state?.from } });
+  const originState = { from: location.state?.from, fromState: location.state?.fromState };
+  const showDetail = () => navigate(detailHref, { state: originState });
   const { goBack } = useReturnTo(detailHref);
 
   const backLink = (
@@ -94,7 +95,7 @@ export default function ContainerEdit() {
             ? 'Ce conteneur est déjà traité : seuls un administrateur ou un superviseur peuvent le modifier.'
             : 'Vous ne pouvez modifier que les conteneurs que vous avez créés.'}
         </p>
-        <Link to={detailHref} state={{ from: location.state?.from }} className={`${BUTTON} mt-5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
+        <Link to={detailHref} state={originState} className={`${BUTTON} mt-5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
           <ArrowLeftIcon className="h-4 w-4" />
           Retour à la fiche
         </Link>
@@ -120,6 +121,7 @@ export default function ContainerEdit() {
         { label: 'Modifier' },
       ]}
       defaultValues={toFormValues(container)}
+      bookingFallbackLabel={container.booking?.deleted_at ? `${container.booking.booking_number} (supprimé)` : undefined}
       save={(changes) => updateContainer.mutateAsync({ id: container.id, data: changes })}
       onSaved={(updated) => {
         if (updated) showToast(`Conteneur « ${updated.container_number} » modifié.`);

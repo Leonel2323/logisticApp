@@ -358,7 +358,7 @@ function BookingContainers({ bookingId }) {
         // La fiche du conteneur ramène ici (« Retour à la liste »), filtres compris.
         <Link
           to={`/containers/${row.id}`}
-          state={{ from: here.to }}
+          state={{ from: here.to, fromState: here.state }}
           className={`inline-flex min-h-11 items-center rounded font-mono font-medium text-slate-900 hover:underline md:min-h-6 ${FOCUS_RING}`}
         >
           {row.container_number}

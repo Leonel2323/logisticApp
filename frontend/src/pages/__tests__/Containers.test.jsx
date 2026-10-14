@@ -224,6 +224,39 @@ describe('Containers — affichage', () => {
   });
 });
 
+describe('Containers — constats de la relecture', () => {
+  it('does not offer to delete an unprocessed container that has a history (cancelled processing)', () => {
+    mockList({ containers: [{ ...CONTAINERS[0], has_movements: true }] });
+    renderPage();
+
+    expect(within(table()).queryByRole('button', { name: 'Supprimer MSCU1234567' })).not.toBeInTheDocument();
+  });
+
+  it('shows the booking client when the container has no client of its own', () => {
+    mockList({ containers: [{ ...CONTAINERS[0], client_id: null, client_name: null, booking_client_name: 'PULLMAN TRANSIT' }] });
+    renderPage();
+    const row = within(table()).getByRole('link', { name: 'MSCU1234567' }).closest('tr');
+
+    expect(within(row).getByText('PULLMAN TRANSIT')).toBeInTheDocument();
+    expect(within(row).getByText('(client du booking)')).toBeInTheDocument();
+  });
+
+  it('keeps « Réinitialiser » reachable on mobile when a filter is active, without opening « Filtres »', () => {
+    renderPage('/containers?search=MSCU');
+
+    const toggle = screen.getByRole('button', { name: 'Filtres' });
+    const region = document.getElementById(toggle.getAttribute('aria-controls'));
+    const resets = screen.getAllByRole('button', { name: 'Réinitialiser' });
+    expect(resets.some((button) => !region.contains(button))).toBe(true);
+  });
+
+  it('cuts a hand-edited search longer than the API accepts (100 characters) instead of failing', () => {
+    renderPage(`/containers?search=${'A'.repeat(150)}`);
+
+    expect(lastQuery().search).toHaveLength(100);
+  });
+});
+
 describe('Containers — filtres dans l’URL', () => {
   it('reads every filter and the page from the URL; the status becomes is_processed', () => {
     mockList({ total: 35, limit: 20 });
@@ -313,7 +346,7 @@ describe('Containers — filtres dans l’URL', () => {
     const user = userEvent.setup();
     renderPage('/containers?type=40HC&search=MSCU&page=2');
 
-    await user.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    await user.click(screen.getAllByRole('button', { name: 'Réinitialiser' })[0]);
     expect(location()).toBe('/containers');
   });
 

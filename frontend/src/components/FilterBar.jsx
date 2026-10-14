@@ -22,6 +22,7 @@ const DEBOUNCE_MS = 300;
  * @property {boolean} [loading] - combobox : recherche en cours.
  * @property {boolean} [primary] - `collapsible` : champ toujours visible sur mobile (ex. recherche).
  * @property {boolean} [grow] - text : le champ prend la place libre de sa ligne (texte d'aide long).
+ * @property {number} [maxLength=100] - text : longueur maximale (celle des recherches de l'API).
  */
 
 /**
@@ -44,7 +45,8 @@ const DEBOUNCE_MS = 300;
  * @param {Object<string, string>} props.filters - Valeurs courantes, indexées par `key` de champ.
  * @param {(key: string, value: string) => void} props.onFilterChange
  * @param {() => void} props.onReset
- * @param {boolean} [props.collapsible=false] - Sous 768 px, seuls les champs `primary`
+ * @param {boolean} [props.collapsible=false] - Sous 1024 px (téléphones, y compris en paysage,
+ *   et tablettes en portrait), seuls les champs `primary`
  *   restent visibles ; les autres se déplient par un bouton « Filtres » qui compte ceux actifs.
  */
 export default function FilterBar({ fields, filters, onFilterChange, onReset, collapsible = false }) {
@@ -94,9 +96,11 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
     );
   }
 
+  const isActive = (field) => filters[field.key] !== undefined && filters[field.key] !== null && filters[field.key] !== '';
   const primary = fields.filter((field) => field.primary);
   const secondary = fields.filter((field) => !field.primary);
-  const active = secondary.filter((field) => filters[field.key] !== undefined && filters[field.key] !== null && filters[field.key] !== '').length;
+  const active = secondary.filter(isActive).length;
+  const anyActive = fields.some(isActive);
   // Le nom accessible commence par le texte visible (« Filtres ») et dit combien sont actifs.
   const toggleLabel = active > 0 ? `Filtres (${active} actif${active > 1 ? 's' : ''})` : 'Filtres';
 
@@ -109,7 +113,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
         aria-controls={regionId}
         aria-label={toggleLabel}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 md:hidden"
+        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 lg:hidden"
       >
         <FilterIcon className="h-4 w-4" />
         Filtres
@@ -120,10 +124,12 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
         )}
         <ChevronDownIcon className={`h-4 w-4 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
+      {/* Mobile : « Réinitialiser » reste à portée dès qu'un filtre est actif, même replié. */}
+      {anyActive && <div className="contents lg:hidden">{resetButton}</div>}
       {/* « contents » : les champs repliés restent des éléments de la même ligne flexible. */}
-      <div id={regionId} className={open ? 'contents' : 'hidden md:contents'}>
+      <div id={regionId} className={open ? 'contents' : 'hidden lg:contents'}>
         {secondary.map(renderField)}
-        {resetButton}
+        <div className="hidden lg:contents">{resetButton}</div>
       </div>
     </div>
   );
@@ -190,6 +196,7 @@ function TextFilter({ field, value, onChange }) {
         type="text"
         value={localValue}
         placeholder={field.placeholder}
+        maxLength={field.maxLength ?? 100}
         onChange={handleChange}
         className="min-h-11 rounded border border-slate-300 px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
       />

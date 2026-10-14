@@ -47,6 +47,16 @@ describe('CopyButton', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Copie automatique impossible');
   });
 
+  it('never claims a selection that did not happen (compact button, clipboard refused)', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('refusé'));
+    render(<CopyButton compact text="MSCU1234567" label="Copier le numéro MSCU1234567" />);
+
+    await user.click(screen.getByRole('button', { name: 'Copier le numéro MSCU1234567' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Copie automatique impossible : copiez le texte à la main.');
+  });
+
   it('clears the confirmation after a few seconds', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

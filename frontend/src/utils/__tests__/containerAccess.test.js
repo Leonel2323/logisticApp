@@ -30,4 +30,8 @@ describe('canDeleteContainer', () => {
     expect(canDeleteContainer(MANAGER, { is_processed: true })).toBe(false);
     expect(canDeleteContainer(OPERATOR, { is_processed: false })).toBe(false);
   });
+
+  it('is not offered for an unprocessed container that keeps a cancelled movement', () => {
+    expect(canDeleteContainer(MANAGER, { is_processed: false, has_movements: true })).toBe(false);
+  });
 });

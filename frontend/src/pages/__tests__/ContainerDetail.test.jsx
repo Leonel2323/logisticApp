@@ -371,6 +371,49 @@ describe('ContainerDetail — suppression', () => {
   });
 });
 
+describe('ContainerDetail — constats de la relecture', () => {
+  it('says before why a processing cannot be cancelled once its booking is deleted', () => {
+    mockContainer({ ...PROCESSED, booking: { id: 103, booking_number: 'ZU1400003', deleted_at: '2026-10-20T10:00:00Z' } });
+    renderPage();
+    const button = screen.getByRole('button', { name: 'Annuler le traitement' });
+
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('Annulation impossible : le booking de ce conteneur a été supprimé.');
+  });
+
+  it('shows the booking client when the container has no client of its own', () => {
+    mockContainer({ ...PENDING, client_id: null, client: null, booking: { ...BOOKING, client_id: 62 } });
+    renderPage();
+    const links = screen.getByRole('region', { name: 'Rattachement' });
+
+    expect(within(links).getByRole('link', { name: 'WOURI LOGISTICS' })).toHaveAttribute('href', '/clients/62');
+    expect(within(links).getByText('Client du booking')).toBeInTheDocument();
+  });
+
+  it('opened from a booking: goes back to that booking (with its state), « Conteneurs » stays the list', () => {
+    renderPage('/containers/501', { from: '/bookings/103?page=2', fromState: { from: '/bookings?status=retard' } });
+
+    expect(screen.getByRole('link', { name: 'Retour au booking' })).toHaveAttribute('href', '/bookings/103?page=2');
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Conteneurs' })).toHaveAttribute(
+      'href',
+      '/containers'
+    );
+  });
+
+  it('allows deleting a processed container that has no movement (the server only checks the history)', () => {
+    mockContainer({ ...PENDING, is_processed: true, movements: [] });
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'Supprimer' })).toBeEnabled();
+  });
+
+  it('lets a very long container number wrap in the breadcrumb (no horizontal scroll at 320 px)', () => {
+    renderPage();
+
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByText('MSCU1234567')).toHaveClass('break-all');
+  });
+});
+
 describe('ContainerDetail — chargement et erreurs', () => {
   it('shows « introuvable » for an invalid id without calling the API', () => {
     renderPage('/containers/abc');

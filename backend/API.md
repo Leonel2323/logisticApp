@@ -770,7 +770,12 @@ ou numéro de booking, sans tenir compte de la casse), `page`, `limit` (10 par d
 les plus récents sont renvoyés en premier (départage par `id`, pour des pages stables).
 
 Chaque ligne ajoute `booking_number`, `booking_deleted_at` (date de suppression du booking, sinon
-`null`), `client_name` et `client_code` (`null` sans client).
+`null`), `client_name` et `client_code` (client propre du conteneur, `null` sans client),
+`booking_client_id` et `booking_client_name` (client du booking) et `has_movements` (`true` si le
+conteneur a un historique de mouvements, même annulé : sa suppression sera refusée).
+
+`client_id` filtre sur le **client effectif** : celui du conteneur s'il en a un, sinon celui de son
+booking (un conteneur ne reçoit un client propre que s'il diffère de celui du booking).
 
 **200**
 

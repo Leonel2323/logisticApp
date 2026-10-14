@@ -144,6 +144,14 @@ describe('ContainerEdit', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('names a deleted booking instead of showing an empty field', () => {
+    useBooking.mockReturnValue({ data: undefined, isError: true, error: Object.assign(new Error('introuvable'), { status: 404 }) });
+    mockContainer({ ...CONTAINER, booking: { id: 103, booking_number: 'ZU1400003', deleted_at: '2026-10-20T10:00:00Z' } });
+    renderPage();
+
+    expect(screen.getByRole('combobox', { name: 'Booking' })).toHaveValue('ZU1400003 (supprimé)');
+  });
+
   it('waits for fresh data before prefilling (a cached version could be stale)', () => {
     mockContainer(CONTAINER, { isFetchedAfterMount: false });
     renderPage();

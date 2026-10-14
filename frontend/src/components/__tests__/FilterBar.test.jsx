@@ -29,7 +29,7 @@ describe('FilterBar', () => {
       const toggle = screen.getByRole('button', { name: 'Filtres' });
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       const region = document.getElementById(toggle.getAttribute('aria-controls'));
-      expect(region).toHaveClass('hidden', 'md:contents');
+      expect(region).toHaveClass('hidden', 'lg:contents');
       expect(region).toContainElement(screen.getByLabelText('Type'));
       expect(region).not.toContainElement(screen.getByLabelText('Recherche'));
     });
@@ -51,6 +51,20 @@ describe('FilterBar', () => {
       renderBar({ collapsible: true, filters: { search: 'MSCU', type: '40HC', state: 'PLEIN' } });
 
       expect(screen.getByRole('button', { name: 'Filtres (2 actifs)' })).toBeInTheDocument();
+    });
+
+    it('shows « Réinitialiser » outside the folded part as soon as a filter is active', () => {
+      renderBar({ collapsible: true, filters: { search: 'MSCU' } });
+
+      const toggle = screen.getByRole('button', { name: 'Filtres' });
+      const region = document.getElementById(toggle.getAttribute('aria-controls'));
+      expect(screen.getAllByRole('button', { name: 'Réinitialiser' }).some((button) => !region.contains(button))).toBe(true);
+    });
+
+    it('limits a text filter to 100 characters, like the API', () => {
+      renderBar({ collapsible: true });
+
+      expect(screen.getByLabelText('Recherche')).toHaveAttribute('maxlength', '100');
     });
 
     it('uses the singular for one active filter', () => {

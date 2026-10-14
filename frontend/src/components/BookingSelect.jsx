@@ -11,8 +11,9 @@ import { useBookingSearch } from '../hooks/useBookingSearch';
  * @param {string} [props.error]
  * @param {string} [props.hint] - Information discrète sous le champ.
  * @param {boolean} [props.required=false]
+ * @param {string} [props.fallbackLabel] - Libellé si le booking choisi ne peut être chargé (ex. supprimé).
  */
-export default function BookingSelect({ value, onChange, error, hint, required = false }) {
+export default function BookingSelect({ value, onChange, error, hint, required = false, fallbackLabel }) {
   const selectedId = value ? String(value) : '';
   const { options, loading, onSearch, selectedLabel } = useBookingSearch(selectedId);
 
@@ -21,7 +22,7 @@ export default function BookingSelect({ value, onChange, error, hint, required =
       id="booking_id"
       label="Booking"
       value={selectedId}
-      selectedLabel={selectedLabel}
+      selectedLabel={selectedLabel ?? (selectedId ? fallbackLabel ?? null : null)}
       options={options}
       onSearch={onSearch}
       loading={loading}

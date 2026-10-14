@@ -7,8 +7,6 @@ import { useToast } from '../context/ToastContext';
 import { listOriginOf, useReturnTo } from '../hooks/useReturnTo';
 import { readId } from '../utils/listParams';
 
-const BREADCRUMB = [{ label: 'Conteneurs', to: '/containers' }, { label: 'Nouveau conteneur' }];
-
 export default function ContainerNew() {
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -25,14 +23,17 @@ export default function ContainerNew() {
   // Valeurs initiales fixées une fois : on attend la réponse avant d'afficher le formulaire.
   if (requestedId && requested.isLoading) return <Loader inline label="Chargement du booking…" />;
   const preset = requested.data ? String(requested.data.id) : '';
-  const bookingNotFound = Boolean(bookingParam) && !preset;
+  // Introuvable : id mal formé ou 404. Une panne réseau laisse simplement le champ vide.
+  const bookingNotFound = Boolean(bookingParam) && (!requestedId || requested.error?.status === 404);
+  // Le fil d'Ariane ramène à la liste telle qu'on l'a quittée, comme « Annuler ».
+  const breadcrumb = [{ label: 'Conteneurs', to: listOriginOf(returnTo, '/containers') ?? '/containers' }, { label: 'Nouveau conteneur' }];
 
   return (
     <ContainerForm
       mode="create"
       title="Nouveau conteneur"
       description="Le conteneur est rattaché à un booking ; son numéro est enregistré en majuscules, sans espace ni tiret."
-      breadcrumb={BREADCRUMB}
+      breadcrumb={breadcrumb}
       defaultValues={{ ...EMPTY_CONTAINER, booking_id: preset }}
       bookingHint={bookingNotFound ? 'Booking introuvable' : undefined}
       save={(payload) => createContainer.mutateAsync(payload)}

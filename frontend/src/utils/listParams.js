@@ -21,8 +21,11 @@ export function readId(value) {
   return Number(value) <= MAX_DB_ID ? value : null;
 }
 
-/** Texte non vide lu dans l'URL, ou null. */
-export function readText(value) {
-  const text = value?.trim();
+/**
+ * Texte non vide lu dans l'URL, ou null. Coupé à `maxLength` (limite des recherches de
+ * l'API) : une URL modifiée à la main ne doit pas provoquer un 400.
+ */
+export function readText(value, maxLength = 100) {
+  const text = value?.trim().slice(0, maxLength).trim();
   return text ? text : null;
 }

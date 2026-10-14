@@ -130,6 +130,22 @@ describe('ContainerNew — paramètre ?booking_id', () => {
     expect(useBooking).not.toHaveBeenCalledWith('abc');
   });
 
+  it('does not call a booking « introuvable » when it only failed to load (network)', () => {
+    useBooking.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error('Serveur injoignable.') });
+    renderPage('?booking_id=103');
+
+    expect(screen.queryByText('Booking introuvable')).not.toBeInTheDocument();
+  });
+
+  it('keeps the list filters on the breadcrumb, like « Annuler »', () => {
+    renderPage('', { returnTo: { to: '/containers?type=40HC', state: null } });
+
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Conteneurs' })).toHaveAttribute(
+      'href',
+      '/containers?type=40HC'
+    );
+  });
+
   it('leaves the field empty without the parameter', () => {
     renderPage();
 

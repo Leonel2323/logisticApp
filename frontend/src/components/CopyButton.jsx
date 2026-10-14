@@ -22,8 +22,12 @@ export default function CopyButton({ text, label, selectTargetId, compact = fals
       setStatus('Copié dans le presse-papiers.');
     } catch {
       const target = selectTargetId ? document.getElementById(selectTargetId) : null;
-      if (target?.select) target.select();
-      setStatus('Copie automatique impossible : le texte est sélectionné, utilisez Ctrl+C.');
+      if (target?.select) {
+        target.select();
+        setStatus('Copie automatique impossible : le texte est sélectionné, utilisez Ctrl+C.');
+      } else {
+        setStatus('Copie automatique impossible : copiez le texte à la main.');
+      }
     }
     timer.current = setTimeout(() => setStatus(null), 4000);
   }

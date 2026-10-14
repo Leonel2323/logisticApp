@@ -26,12 +26,13 @@ function escapeLike(text) {
   return text.replace(/[\\%_]/g, '\\$&');
 }
 
-// Liste : le conteneur (c), son booking (b) et son client (cl). Jointures 1-1 :
-// le décompte reste celui des conteneurs.
+// Liste : le conteneur (c), son booking (b), son client propre (cl) et celui du
+// booking (bcl). Jointures 1-1 : le décompte reste celui des conteneurs.
 function listQuery() {
   return db(`${TABLE} as c`)
     .leftJoin('bookings as b', 'b.id', 'c.booking_id')
-    .leftJoin('clients as cl', 'cl.id', 'c.client_id');
+    .leftJoin('clients as cl', 'cl.id', 'c.client_id')
+    .leftJoin('clients as bcl', 'bcl.id', 'b.client_id');
 }
 
 function applyFilters(query, { type, state, category, booking_id, client_id, is_processed, search } = {}) {
@@ -39,7 +40,9 @@ function applyFilters(query, { type, state, category, booking_id, client_id, is_
   if (state) query.where('c.state', state);
   if (category) query.where('c.category', category);
   if (booking_id) query.where('c.booking_id', booking_id);
-  if (client_id) query.where('c.client_id', client_id);
+  // Client effectif : celui du conteneur s'il en a un, sinon celui de son booking
+  // (le formulaire ne demande un client que s'il diffère de celui du booking).
+  if (client_id) query.whereRaw('COALESCE(c.client_id, b.client_id) = ?', [client_id]);
   if (typeof is_processed === 'boolean') query.where('c.is_processed', is_processed);
   if (search) {
     const pattern = `%${escapeLike(search)}%`;
@@ -66,7 +69,11 @@ async function findAll(filters = {}) {
       'b.booking_number',
       'b.deleted_at as booking_deleted_at',
       'cl.name as client_name',
-      'cl.code as client_code'
+      'cl.code as client_code',
+      'b.client_id as booking_client_id',
+      'bcl.name as booking_client_name',
+      // Historique présent : la suppression sera refusée (l'écran le dit avant).
+      db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.container_id = c.id) AS has_movements')
     )
     .orderByRaw('c.created_at DESC NULLS LAST, c.id DESC')
     .limit(limit)

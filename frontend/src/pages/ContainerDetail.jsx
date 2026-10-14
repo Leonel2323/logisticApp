@@ -49,6 +49,10 @@ export default function ContainerDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const backTo = listOrigin(location.state?.from);
+  const backState = location.state?.fromState ?? null;
+  // Ouverte depuis la fiche d'un booking : on y retourne, et on le dit.
+  const fromBooking = backTo.startsWith('/bookings/');
+  const listHref = fromBooking ? '/containers' : backTo;
   const validId = readId(id);
   // Formulaire ouvert d'ici (Modifier) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -64,9 +68,9 @@ export default function ContainerDetail() {
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const backLink = (
-    <Link to={backTo} className={`${OUTLINE} col-span-2`}>
+    <Link to={backTo} state={backState} className={`${OUTLINE} col-span-2`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      Retour à la liste
+      {fromBooking ? 'Retour au booking' : 'Retour à la liste'}
     </Link>
   );
 
@@ -97,10 +101,12 @@ export default function ContainerDetail() {
   const movements = container.movements ?? [];
   const canProcess = !container.is_processed && can('containers:process');
   const canUnprocess = container.is_processed && can('containers:unprocess');
+  // Le serveur refuse d'annuler le traitement d'un conteneur dont le booking est supprimé.
+  const unprocessBlocked = Boolean(container.booking?.deleted_at);
   const canEdit = canEditContainer(can, user, container);
   const canDelete = can('containers:delete');
   // Le serveur refuse de perdre un historique : on le dit avant, bouton désactivé.
-  const deleteBlocked = movements.length > 0 || container.is_processed;
+  const deleteBlocked = movements.length > 0;
   const deleteReason = `Suppression impossible : ce conteneur a ${movements.length} ${plural(movements.length, 'mouvement', 'mouvements')} dans son historique.`;
   const processing = markProcessed.isPending;
   const statsVariables = { bookingId: container.booking_id, type: container.type };
@@ -116,7 +122,7 @@ export default function ContainerDetail() {
       onSuccess: () => {
         showToast(`Conteneur « ${number} » supprimé.`);
         // Retour à la liste d'origine (filtres compris) ; elle ne le montre plus.
-        navigate(backTo, { replace: true });
+        navigate(backTo, { replace: true, state: backState });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -134,13 +140,13 @@ export default function ContainerDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={backTo} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Conteneurs
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">
           /
         </span>
-        <span className="font-mono text-slate-700" aria-current="page">
+        <span className="break-all font-mono text-slate-700" aria-current="page">
           {number}
         </span>
       </nav>
@@ -193,7 +199,9 @@ export default function ContainerDetail() {
               <button
                 type="button"
                 onClick={openCancel}
-                className={`${BUTTON} col-span-2 border border-amber-300 bg-white text-amber-800 hover:bg-amber-50 focus-visible:ring-amber-500`}
+                disabled={unprocessBlocked}
+                aria-describedby={unprocessBlocked ? 'unprocess-blocked' : undefined}
+                className={`${BUTTON} col-span-2 border border-amber-300 bg-white text-amber-800 hover:bg-amber-50 focus-visible:ring-amber-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-500 disabled:hover:bg-white`}
               >
                 <UndoIcon className="h-4 w-4" />
                 Annuler le traitement
@@ -202,7 +210,7 @@ export default function ContainerDetail() {
             {canEdit && (
               <Link
                 to={`/containers/${container.id}/edit`}
-                state={{ from: location.state?.from, returnTo: here }}
+                state={{ from: location.state?.from, fromState: location.state?.fromState, returnTo: here }}
                 // Une seule action principale par écran : Modifier l'est quand il n'y a rien à traiter.
                 className={`${canProcess ? OUTLINE : PRIMARY} ${canDelete ? '' : 'col-span-2'}`}
               >
@@ -223,6 +231,12 @@ export default function ContainerDetail() {
               </button>
             )}
           </div>
+          {canUnprocess && unprocessBlocked && (
+            <p id="unprocess-blocked" className="flex items-start gap-1.5 text-xs text-slate-600 lg:max-w-xs lg:text-right">
+              <LockIcon className="mt-px h-3.5 w-3.5" />
+              Annulation impossible : le booking de ce conteneur a été supprimé.
+            </p>
+          )}
           {canDelete && deleteBlocked && (
             <p id="delete-blocked" className="flex items-start gap-1.5 text-xs text-slate-600 lg:max-w-xs lg:text-right">
               <LockIcon className="mt-px h-3.5 w-3.5" />
@@ -372,7 +386,18 @@ function Attachment({ container }) {
             <UserIcon className="h-4 w-4" />
             Client
           </p>
-          {client ? (
+          {!client && booking?.client_id && !booking.deleted_at ? (
+            // Pas de client propre (cas courant) : celui du booking, signalé comme tel.
+            <div className="mt-2 space-y-1">
+              <Link
+                to={`/clients/${booking.client_id}`}
+                className={`inline-flex min-h-11 items-center break-words rounded text-base font-semibold text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
+              >
+                {booking.client_name}
+              </Link>
+              <span className="block text-xs text-slate-500">Client du booking</span>
+            </div>
+          ) : client ? (
             <div className="mt-2 space-y-1">
               <Link
                 to={`/clients/${client.id}`}
