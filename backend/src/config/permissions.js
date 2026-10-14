@@ -60,6 +60,8 @@ const PERMISSIONS = Object.freeze({
   // Affectation / retrait du chauffeur d'un véhicule, tracés au journal d'audit.
   'vehicles:assign': MANAGERS,
   ...managed('drivers'),
+  // Affectation / retrait du véhicule d'un chauffeur, tracés au journal d'audit.
+  'drivers:assign': MANAGERS,
   ...managed('sales'),
 
   'fuel:read': EVERYONE,

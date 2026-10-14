@@ -56,7 +56,8 @@ const MATRIX = {
   '/clients': MANAGED,
   // Affectation / retrait du chauffeur : admin et supervisor (journal d'audit).
   '/vehicles': { ...MANAGED, assign: [A, ...SUPERVISORS] },
-  '/drivers': MANAGED,
+  // Affectation / retrait du véhicule d'un chauffeur : admin et supervisor (journal d'audit).
+  '/drivers': { ...MANAGED, assign: [A, ...SUPERVISORS] },
   '/sales': MANAGED,
   '/fuel': { read: EVERYONE, create: [A, ...SUPERVISORS, O], update: [A, ...SUPERVISORS], delete: [A] },
   // Ajout seul : aucune route de modification ni de suppression ; correction par contre-écriture.
@@ -78,7 +79,7 @@ function expectedProfiles({ method, path }) {
   if (path.endsWith('/cancel-processing')) action = 'unprocess';
   if (path.endsWith('/reverse')) action = 'reverse';
   if (path.endsWith('/reset-password')) action = 'update';
-  if (path.endsWith('/assign-driver') || path.endsWith('/unassign-driver')) action = 'assign';
+  if (/\/(un)?assign-(driver|vehicle)$/.test(path)) action = 'assign';
   const profiles = MATRIX[prefix][action];
   if (!profiles) throw new Error(`Action « ${action} » absente de la matrice pour ${prefix}`);
   return profiles;

@@ -1,9 +1,8 @@
 const Joi = require('joi');
 const { normalizePlateNumber } = require('../utils/plateNumber');
+const { INT_MAX, pageNumber, pageSize, reason } = require('./commonValidation');
 const { VEHICLE_TYPES, VEHICLE_STATUSES, DEFAULT_VEHICLE_STATUS, VEHICLE_YEAR_MIN, maxVehicleYear } = require('../constants/vehicles');
 
-// Clé PostgreSQL integer : au-delà, la base lèverait une erreur.
-const INT_MAX = 2147483647;
 
 // « a, b ou c » pour les messages d'erreur.
 const listing = (values) => `${values.slice(0, -1).join(', ')} ou ${values[values.length - 1]}`;
@@ -84,17 +83,8 @@ const create = Joi.object({
 // explique qu'un changement de chauffeur passe par l'affectation tracée.
 const update = Joi.object(fields).min(1).messages({ 'object.min': 'Aucune modification à enregistrer.' });
 
-const page = Joi.number().integer().min(1).default(1).messages({
-  'number.base': 'La page doit être un entier supérieur ou égal à 1.',
-  'number.integer': 'La page doit être un entier supérieur ou égal à 1.',
-  'number.min': 'La page doit être un entier supérieur ou égal à 1.',
-});
-const limit = Joi.number().integer().min(1).max(100).default(10).messages({
-  'number.base': 'Le nombre de lignes par page doit être compris entre 1 et 100.',
-  'number.integer': 'Le nombre de lignes par page doit être compris entre 1 et 100.',
-  'number.min': 'Le nombre de lignes par page doit être compris entre 1 et 100.',
-  'number.max': 'Le nombre de lignes par page doit être compris entre 1 et 100.',
-});
+const page = pageNumber.default(1);
+const limit = pageSize.default(10);
 
 const list = Joi.object({
   type: typeField,
@@ -111,12 +101,6 @@ const list = Joi.object({
 });
 
 const missions = Joi.object({ page, limit });
-
-// Note facultative, conservée dans le journal d'audit avec l'affectation.
-const reason = Joi.string().trim().max(500).empty('').messages({
-  'string.base': 'La note doit être une chaîne de caractères.',
-  'string.max': 'La note ne doit pas dépasser {#limit} caractères.',
-});
 
 const assignDriver = Joi.object({
   // null = absent : « Le chauffeur est requis. » plutôt qu'une erreur de type.

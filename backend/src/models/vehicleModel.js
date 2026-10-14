@@ -7,6 +7,7 @@ const {
   maxVehicleYear,
 } = require('../constants/vehicles');
 const { normalizePlateNumber, PLATE_NUMBER_PATTERN } = require('../utils/plateNumber');
+const { pageOf, pagination, escapeLike, fullName } = require('../utils/pagination');
 
 const TABLE = 'vehicles';
 
@@ -17,8 +18,6 @@ const TABLE = 'vehicles';
 const EDITABLE_FIELDS = ['plate_number', 'type', 'status', 'brand', 'model', 'year', 'mileage', 'driver_id'];
 const OPTIONAL_TEXT_FIELDS = ['brand', 'model'];
 
-const DEFAULT_LIMIT = 10;
-const MAX_LIMIT = 100;
 const RECENT_MISSIONS = 5;
 const TOP_VEHICLES = 5;
 
@@ -34,24 +33,6 @@ function httpError(status, message) {
 
 const plateTaken = (plate) => httpError(409, `L'immatriculation « ${plate} » est déjà utilisée par un autre véhicule.`);
 const driverNotFound = (id) => httpError(404, `Le chauffeur #${id} n'existe pas.`);
-
-// % et _ sont des jokers de LIKE : « ?search=_ » renverrait tous les véhicules.
-function escapeLike(text) {
-  return text.replace(/[\\%_]/g, '\\$&');
-}
-
-function pageOf(filters) {
-  const page = Number(filters.page) > 0 ? Math.floor(Number(filters.page)) : 1;
-  const limit = Number(filters.limit) > 0 ? Math.min(Math.floor(Number(filters.limit)), MAX_LIMIT) : DEFAULT_LIMIT;
-  return { page, limit, offset: (page - 1) * limit };
-}
-
-function pagination(page, limit, count) {
-  const total = Number(count);
-  return { page, limit, total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) };
-}
-
-const fullName = (first, last) => [first, last].filter(Boolean).join(' ') || null;
 
 /** Chauffeur tel qu'exposé : nom complet et téléphone entier (jamais tronqué). */
 function toDriver(driver) {
@@ -363,10 +344,14 @@ async function assertPlateFree(trx, plate, excludeId = null) {
  * passent l'une après l'autre (l'index unique reste le dernier rempart).
  */
 async function availableDriver(trx, driverId, { vehicleId = null, lock = false } = {}) {
-  const driverQuery = trx('drivers').where({ id: driverId });
+  // Un chauffeur supprimé n'existe plus pour l'affectation.
+  const driverQuery = trx('drivers').where({ id: driverId }).whereNull('deleted_at');
   if (lock) driverQuery.forUpdate();
   const driver = await driverQuery.first();
   if (!driver) throw driverNotFound(driverId);
+  if (driver.status === 'inactif') {
+    throw httpError(409, `${fullName(driver.first_name, driver.last_name)} est inactif : réactivez-le avant de lui affecter un véhicule.`);
+  }
 
   const busyQuery = trx(TABLE).where({ driver_id: driverId }).whereNull('deleted_at');
   if (vehicleId) busyQuery.whereNot({ id: vehicleId });

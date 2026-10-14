@@ -160,6 +160,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Véhicules (`vehicles:*`) | CRUD | CRU | R | R |
 | Affecter / retirer un chauffeur (`vehicles:assign`) | ✓ | ✓ | — | — |
 | Chauffeurs (`drivers:*`) | CRUD | CRU | R | R |
+| Affecter / retirer un véhicule (`drivers:assign`) | ✓ | ✓ | — | — |
 | Carburant (`fuel:*`) | CRUD | CRU | CR | R |
 | Ventes (`sales:*`) | CRUD | CRU | R | R |
 | Caisse (`cash:read`, `cash:create`) | CR | CR | — | R |
@@ -192,7 +193,8 @@ Plan comptable et embeddings ne s'écrivent pas depuis l'exploitation.
 Exceptions : `POST /containers/:id/mark-processed` → `containers:process` ;
 `POST /containers/:id/cancel-processing` → `containers:unprocess` ;
 `PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update` ;
-`POST /vehicles/:id/assign-driver` et `POST /vehicles/:id/unassign-driver` → `vehicles:assign`.
+`POST /vehicles/:id/assign-driver` et `POST /vehicles/:id/unassign-driver` → `vehicles:assign` ;
+`POST /drivers/:id/assign-vehicle` et `POST /drivers/:id/unassign-vehicle` → `drivers:assign`.
 
 Cette matrice est vérifiée automatiquement : un test envoie une requête réelle sur chaque route
 pour chaque profil (admin, supervisor avec et sans délégation, operator, viewer, sans token).
@@ -1206,6 +1208,140 @@ d'audit : `vehicle.unassign_driver`.
 - **409** `"Aucun chauffeur n'est affecté à ce véhicule."` ;
   `"Ce véhicule est en mission : son chauffeur ne peut pas être retiré avant la fin de la mission."`
 
+## Chauffeurs
+
+| Champ | Valeurs |
+|---|---|
+| `first_name`, `last_name` | obligatoires, 2 à 100 caractères (espaces superflus retirés) |
+| `phone` | facultatif ; enregistré au format E.164 (`+237699001122`), une saisie illisible répond **400**, jamais tronqué |
+| `email` | facultatif, 255 caractères au plus |
+| `permit_number` | **obligatoire à la création** ; enregistré en majuscules sans espace (`cm-pl 000001` → `CM-PL000001`) ; 3 à 50 caractères : lettres, chiffres, `/` ou `-` ; **unique** parmi les chauffeurs non supprimés (**409**) |
+| `permit_category` | **obligatoire à la création** : `A`, `B`, `C`, `D` ou `E` (minuscule acceptée) |
+| `permit_expiry` | **obligatoire à la création** ; date `AAAA-MM-JJ` qui existe au calendrier, **pas déjà échue** (jour de Douala) et dans les 20 ans |
+| `status` | `actif` (par défaut) ou `inactif` : un chauffeur inactif ne reçoit plus de véhicule |
+
+Un permis se remplace mais ne s'efface pas : un chauffeur resté sans permis (données anciennes) reste
+modifiable, et la date d'un permis déjà échu n'est contrôlée que si on la change (corriger un nom
+n'est pas bloqué).
+
+**État du permis** (calculé à la date du jour à Douala, ajouté à chaque chauffeur renvoyé) :
+`permit_status` = `none` (pas de date), `expired` (échu), `expiring` (échéance dans **30 jours** au plus,
+aujourd'hui compris : à renouveler), `valid` ; `permit_days_left` = jours restants (négatif si échu).
+Les réponses de création et de modification portent aussi cet état : l'écran peut avertir qu'un permis
+expire bientôt.
+
+**Suppression logique** : un chauffeur supprimé garde sa ligne (`deleted_at`) pour que l'historique des
+missions conserve son nom. Il disparaît de toutes les routes (404) et son numéro de permis peut être réutilisé.
+Une **mission** est un mouvement de conteneur non annulé (`container_movements.driver_id`).
+
+### `GET /drivers`
+
+Tous les rôles. **Sans paramètre**, renvoie **tous** les chauffeurs en tableau (sélecteur d'affectation),
+triés par nom, chacun avec son véhicule actif (`vehicle_id`, `vehicle_plate`, `null` s'il est libre).
+**Dès qu'un paramètre est donné**, la liste est paginée (10 lignes par défaut, 100 au plus) :
+
+| Paramètre | Rôle |
+|---|---|
+| `status` | `actif` ou `inactif` |
+| `permit_category` | `A` à `E` |
+| `permit_status` | `expired`, `expiring`, `valid` ou `none` |
+| `has_vehicle` | `true` : avec véhicule ; `false` : sans |
+| `search` | prénom, nom (ou « prénom nom »), e-mail, numéro de permis, chiffres du téléphone |
+| `page`, `limit` | pagination |
+
+**200** : `{ "drivers": [...], "pagination": { "page", "limit", "total", "totalPages" } }`. Chaque chauffeur :
+champs de la table, `full_name`, `permit_status`, `permit_days_left`, `vehicle` (`{ id, plate_number, type, status }`
+ou `null`), `missions_count`. Tri par nom, prénom puis `id` (une page ne répète ni ne saute jamais une ligne).
+**400** pour un filtre invalide.
+
+### `GET /drivers/stats`
+
+KPI en temps réel. Les permis expirés et expirant bientôt ne concernent que les chauffeurs **actifs**.
+
+```json
+{ "total": 30, "active": 27, "inactive": 3, "expired_permits": 2, "expiring_permits": 4,
+  "without_permit": 1, "with_vehicle": 20, "without_vehicle": 10,
+  "by_category": { "A": 0, "B": 7, "C": 9, "D": 10, "E": 2, "none": 2 },
+  "expiring_days": 30, "as_of": "2026-10-14" }
+```
+
+### `GET /drivers/expiring-permits`
+
+Alertes : chauffeurs **actifs** dont le permis expire dans `days` jours (1 à 365, **30** par défaut),
+aujourd'hui compris, du plus proche au plus lointain. **200** : `{ "drivers": [...], "count": 4, "days": 30 }`.
+**400** `"Le délai doit être un nombre entier de jours compris entre 1 et 365."`
+
+### `GET /drivers/expired-permits`
+
+Chauffeurs **actifs** dont le permis est échu, le plus ancien d'abord. **200** : `{ "drivers": [...], "count": 2 }`.
+
+### `GET /drivers/:id`
+
+Le chauffeur avec ses compteurs (`missions_count`, `last_mission_at`, `has_movements`), son `vehicle` actuel et
+ses 5 dernières missions (`recent_missions` : mouvement, conteneur, booking, client, véhicule, auteur).
+**404** `"Chauffeur introuvable."`
+
+### `GET /drivers/:id/missions`
+
+Historique paginé (`page`, `limit`) des missions du chauffeur, les plus récentes d'abord, annulées comprises
+(`is_cancelled`). **200** : `{ "missions": [...], "pagination": {...} }`. **404** si le chauffeur n'existe pas.
+
+### `POST /drivers`
+
+Rôles : `admin`, `supervisor`. Corps : `first_name`, `last_name`, `permit_number`, `permit_category`,
+`permit_expiry` (obligatoires) ; `phone`, `email`, `status` (facultatifs). **201** : le chauffeur, avec
+`permit_status` (prévenir l'utilisateur si `expiring`). Journal d'audit : `driver.create`.
+
+**Erreurs**
+- **400** `"Le prénom est requis."`, `"Catégorie de permis invalide : « F ». Valeurs acceptées : A, B, C, D, E."`,
+  `"Ce permis est déjà expiré (le 13/10/2026) : …"`, `"Date d'expiration invalide : … Format attendu : AAAA-MM-JJ …"`
+- **409** `"Le numéro de permis « CM-PL-000001 » est déjà attribué à Paul Essomba."`
+
+### `PUT /drivers/:id`
+
+Rôles : `admin`, `supervisor`. Modification **partielle** (au moins un champ ; **400** `"Aucune modification à
+enregistrer."`). Seuls les champs réellement changés sont écrits. Passer à `inactif` un chauffeur qui conduit un
+véhicule est refusé (**409**). Journal d'audit : `driver.update`.
+
+### `DELETE /drivers/:id`
+
+Rôle : `admin`. Suppression logique. **204**. Journal d'audit : `driver.delete`.
+
+**Erreurs**
+- **409** `"Impossible de supprimer Jean Mbarga : il conduit le véhicule TRSRLT0018. Retirez-le d'abord de ce véhicule."`
+- **409** `"Impossible de supprimer Jean Mbarga : il figure dans 3 mouvement(s) de conteneur, dont l'historique doit être conservé."` (annulés compris)
+- **404** `"Chauffeur introuvable."`
+
+### `POST /drivers/:id/assign-vehicle`
+
+Rôles : `admin`, `supervisor` (`drivers:assign`). Corps : `vehicle_id` (obligatoire), `reason` (note facultative,
+500 caractères au plus, gardée au journal). Transaction : véhicule puis chauffeur verrouillés, affectation et
+entrée d'audit enregistrées ensemble (deux affectations simultanées passent l'une après l'autre).
+
+**200** : le chauffeur avec son `vehicle`. Journal d'audit : `driver.assign_vehicle` (qui, quand, chauffeur,
+véhicule, note).
+
+**Erreurs**
+- **400** `"Le véhicule est requis."`
+- **404** `"Chauffeur introuvable."`, `"Le véhicule #7 n'existe pas."`
+- **409** `"Jean Mbarga est inactif : réactivez-le avant de lui affecter un véhicule."` ;
+  `"Jean Mbarga est déjà affecté au véhicule TRSRLT0018."` ;
+  `"Le véhicule TRSRLT0018 est déjà conduit par Paul Essomba. …"` ;
+  `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. …"`
+
+### `POST /drivers/:id/unassign-vehicle`
+
+Rôles : `admin`, `supervisor` (`drivers:assign`). Corps facultatif : `reason`. **200** : le chauffeur avec
+`vehicle: null` et `previous_vehicle`. Journal d'audit : `driver.unassign_vehicle`.
+
+**Erreurs**
+- **404** `"Chauffeur introuvable."`
+- **409** `"Jean Mbarga n'a aucun véhicule affecté."` ;
+  `"Le véhicule TRSRLT0018 est en mission : son chauffeur ne peut pas être retiré avant la fin de la mission."`
+
+L'affectation par le véhicule (`POST /vehicles/:id/assign-driver`) reste disponible ; les deux écrans
+produisent le même résultat en base. Un chauffeur supprimé ou inactif est refusé aux deux endroits.
+
 ## Import Excel
 
 ### `POST /imports/excel?mode=preview|commit`
@@ -1383,6 +1519,9 @@ Chaque action sensible est enregistrée : **qui** (`user_id`), **quoi** (`action
 | `vehicle.create`, `vehicle.update`, `vehicle.delete` | écriture sur un véhicule | plaque, champs modifiés, chauffeur libéré |
 | `vehicle.assign_driver` | chauffeur affecté | plaque, chauffeur, chauffeur précédent, note |
 | `vehicle.unassign_driver` | chauffeur retiré | plaque, chauffeur retiré, note |
+| `driver.create`, `driver.update`, `driver.delete` | écriture sur un chauffeur | nom, permis, champs modifiés |
+| `driver.assign_vehicle` | véhicule affecté depuis le chauffeur | chauffeur, véhicule, note |
+| `driver.unassign_vehicle` | véhicule retiré depuis le chauffeur | chauffeur, véhicule retiré, note |
 | `import.commit` | import Excel réel | fichier, compteurs, nombre d'erreurs |
 | `cash.create` | écriture de caisse | type, montant, solde après |
 | `cash.reverse` | contre-écriture | écriture d'origine, montant, motif |
@@ -1481,12 +1620,20 @@ date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`
 | DELETE | `/vehicles/:id` | admin | 204 |
 | POST | `/vehicles/:id/assign-driver` | admin, supervisor | 200 |
 | POST | `/vehicles/:id/unassign-driver` | admin, supervisor | 200 |
+| GET | `/drivers` | connecté | 200 |
+| GET | `/drivers/stats` | connecté | 200 |
+| GET | `/drivers/expiring-permits` | connecté | 200 |
+| GET | `/drivers/expired-permits` | connecté | 200 |
+| GET | `/drivers/:id` | connecté | 200 |
+| GET | `/drivers/:id/missions` | connecté | 200 |
+| POST | `/drivers` | admin, supervisor | 201 |
+| PUT | `/drivers/:id` | admin, supervisor | 200 |
+| DELETE | `/drivers/:id` | admin | 204 |
+| POST | `/drivers/:id/assign-vehicle` | admin, supervisor | 200 |
+| POST | `/drivers/:id/unassign-vehicle` | admin, supervisor | 200 |
 | POST | `/imports/excel` | admin, supervisor délégué | 200 |
 
-Les autres ressources (chauffeurs, carburant, mouvements, ventes, dépenses,
+Les autres ressources (carburant, mouvements, ventes, dépenses,
 plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici ; leurs
 permissions sont déjà appliquées (voir [Permissions](#permissions)).
 
-Chauffeurs : le téléphone est enregistré au format E.164
-(`+237699001122`) ; une saisie illisible répond **400**. `GET /drivers` renvoie tous les chauffeurs,
-triés par nom, chacun avec son véhicule actif (`vehicle_id`, `vehicle_plate`, `null` s'il est libre).

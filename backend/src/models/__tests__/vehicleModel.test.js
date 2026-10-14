@@ -552,6 +552,24 @@ describe('assignDriver', () => {
     expect(db.fake.sql().at(-1)).toBe('ROLLBACK');
   });
 
+  it('ignores a deleted driver (404): the lookup only sees active drivers', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]);
+
+    await expect(vehicleModel.assignDriver(7, 12)).rejects.toMatchObject({ status: 404 });
+    const lookup = db.fake.find(/^select \* from "drivers" where "id" = \$1/)[0];
+    expect(lookup.sql).toContain('"deleted_at" is null');
+  });
+
+  it('refuses an inactive driver (409)', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(SELECT_DRIVER, [{ ...DRIVER, status: 'inactif' }]);
+
+    await expect(vehicleModel.assignDriver(7, 12)).rejects.toMatchObject({
+      status: 409,
+      message: 'Jean Mbarga est inactif : réactivez-le avant de lui affecter un véhicule.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
   it('refuses a driver already assigned to this vehicle (409)', async () => {
     db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, driver_id: 12 }]).when(SELECT_DRIVER, [DRIVER]);
 

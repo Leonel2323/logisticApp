@@ -40,6 +40,7 @@ const EXPECTED = {
   'drivers:create': [A, S],
   'drivers:update': [A, S],
   'drivers:delete': [A],
+  'drivers:assign': [A, S],
   'fuel:read': EVERYONE,
   'fuel:create': [A, S, O],
   'fuel:update': [A, S],
