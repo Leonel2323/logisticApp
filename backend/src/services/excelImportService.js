@@ -20,6 +20,7 @@ const { joiPrefs, formatJoiError } = require('../validations/joiMessages');
 const { parseClientCodeNumber, formatClientCode } = require('../utils/clientCode');
 const { toE164, extractPhones, PHONE_EXAMPLES } = require('../utils/phone');
 const { CONTAINER_NUMBER_PATTERN } = require('../utils/containerNumber');
+const { normalizePlateNumber } = require('../utils/plateNumber');
 const { CONTAINER_TYPES } = require('../constants/containers');
 
 // Africa/Douala : UTC+1 toute l'année (pas d'heure d'été).
@@ -107,7 +108,7 @@ function headerKey(value) {
 
 function normalizePlate(value) {
   const text = cleanText(value);
-  return text ? text.toUpperCase().replace(/\s/g, '') : null;
+  return text ? normalizePlateNumber(text) : null;
 }
 
 function normalizeContainerNumber(value) {

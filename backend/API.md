@@ -944,7 +944,7 @@ ou un auteur envoyés par le client sont ignorés.
 
 | Champ | Type | Règle |
 |---|---|---|
-| `vehicle_id` | entier ou `null` | facultatif, véhicule existant |
+| `vehicle_id` | entier ou `null` | facultatif, véhicule existant et non supprimé |
 | `driver_id` | entier ou `null` | facultatif, chauffeur existant |
 
 **200** : le conteneur, avec `"is_processed": true` et `departure_datetime` renseignée.
@@ -988,7 +988,8 @@ La base le garantit aussi, même en SQL direct (trigger `trg_container_movements
 suppression et `TRUNCATE` refusés ; aucune colonne descriptive modifiable ; une annulation est
 définitive ; un mouvement est créé actif. Seules exceptions : le véhicule ou le chauffeur retiré
 quand il est supprimé (clé étrangère `ON DELETE SET NULL`), et la remise à zéro des données de démo
-par le seed, qui le déclare dans sa transaction.
+par le seed, qui le déclare dans sa transaction. Un véhicule n'est plus supprimé physiquement
+(suppression logique, `deleted_at`) : l'historique garde sa plaque.
 
 ### `GET /container-movements`
 
@@ -1274,3 +1275,8 @@ date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`
 Les autres ressources (véhicules, chauffeurs, carburant, mouvements, ventes, dépenses,
 plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici ; leurs
 permissions sont déjà appliquées (voir [Permissions](#permissions)).
+
+Véhicules (module en cours) : `GET /vehicles` renvoie déjà une page `{ vehicles, pagination }`
+(10 par défaut, 100 au maximum ; véhicules supprimés exclus) ; un véhicule introuvable ou supprimé
+répond **404** `"Véhicule introuvable."`. Chauffeurs : le téléphone est enregistré au format E.164
+(`+237699001122`) ; une saisie illisible répond **400**.

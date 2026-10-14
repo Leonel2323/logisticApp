@@ -198,6 +198,8 @@ describe('field normalizers', () => {
 
   it('normalizes plate and container numbers', () => {
     expect(normalizePlate(' lt 123  ab ')).toBe('LT123AB');
+    // Même règle que l'API (utils/plateNumber) : tirets retirés aussi.
+    expect(normalizePlate('lt-123-ab')).toBe('LT123AB');
     expect(normalizeContainerNumber('mscu 123456-7')).toBe('MSCU1234567');
   });
 

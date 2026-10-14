@@ -221,7 +221,10 @@ async function markAsProcessed(id, { vehicle_id, driver_id, processed_at, user_i
     if (container.is_processed) throw alreadyProcessed();
 
     // FK vérifiées avant d'écrire : un message précis plutôt que l'erreur de la base.
-    if (vehicle_id && !(await t('vehicles').where({ id: vehicle_id }).first())) throw notFound('Le véhicule', vehicle_id);
+    // Un véhicule supprimé (deleted_at) ne prend plus de mission.
+    if (vehicle_id && !(await t('vehicles').where({ id: vehicle_id }).whereNull('deleted_at').first())) {
+      throw notFound('Le véhicule', vehicle_id);
+    }
     if (driver_id && !(await t('drivers').where({ id: driver_id }).first())) throw notFound('Le chauffeur', driver_id);
 
     const now = processed_at || t.fn.now();

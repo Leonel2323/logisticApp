@@ -15,26 +15,37 @@ const { markProcessed: markProcessedSchema } = require('../../validations/contai
 // Simule, dans la transaction : lecture du conteneur, mise à jour conditionnelle
 // (seulement s'il n'est pas encore traité), puis insertion du mouvement IN.
 // refs : lignes renvoyées pour les véhicules / chauffeurs cherchés ({ vehicles: undefined } = introuvable).
+// Lecture simple (where … [whereNull …] first) qui renvoie row.
+function activeLookup(row) {
+  const lookup = { whereNull: jest.fn(), first: jest.fn().mockResolvedValue(row) };
+  lookup.whereNull.mockReturnValue(lookup);
+  return lookup;
+}
+
 function mockMarkAsProcessed(container, { updatedRows, refs = {} } = {}) {
   const rows = updatedRows ?? (container ? [{ ...container, is_processed: true }] : []);
   const update = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue(rows) });
   const insert = jest.fn().mockResolvedValue([1]);
   const conditionalWhere = jest.fn().mockReturnValue({ update });
+  const lookups = {};
   const trx = jest.fn((table) => {
     if (table === 'container_movements') return { insert };
     if (Object.prototype.hasOwnProperty.call(refs, table)) {
-      return { where: jest.fn(() => ({ first: jest.fn().mockResolvedValue(refs[table]) })) };
+      const lookup = { whereNull: jest.fn(), first: jest.fn().mockResolvedValue(refs[table]) };
+      lookup.whereNull.mockReturnValue(lookup);
+      lookups[table] = lookup;
+      return { where: jest.fn(() => lookup) };
     }
     return {
       where: jest.fn((criteria) =>
-        'is_processed' in criteria ? conditionalWhere(criteria) : { first: jest.fn().mockResolvedValue(container) }
+        'is_processed' in criteria ? conditionalWhere(criteria) : activeLookup(container)
       ),
     };
   });
   trx.fn = { now: jest.fn(() => 'NOW()') };
   db.transaction.mockImplementation((callback) => callback(trx));
 
-  return { update, insert, trx, conditionalWhere };
+  return { update, insert, trx, conditionalWhere, lookups };
 }
 
 afterEach(() => {
@@ -128,6 +139,14 @@ describe('markAsProcessed', () => {
     });
     expect(update).not.toHaveBeenCalled();
     expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('refuses (404) a deleted vehicle: only active vehicles can be used', async () => {
+    const { lookups } = mockMarkAsProcessed({ id: 5, is_processed: false }, { refs: { vehicles: { id: 7 } } });
+
+    await containerModel.markAsProcessed(5, { vehicle_id: 7 });
+
+    expect(lookups.vehicles.whereNull).toHaveBeenCalledWith('deleted_at');
   });
 
   it('refuses (404) an unknown driver, without writing', async () => {
