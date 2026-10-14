@@ -66,6 +66,7 @@ const VARIANTS = {
  * @param {boolean} [props.disabled=false]
  * @param {'form'|'filter'} [props.variant='form']
  * @param {boolean} [props.autoFocus=false] - Premier champ d'une page de formulaire.
+ * @param {import('react').RefObject} [props.inputRef] - Saisie exposée (ex. focus initial d'une fenêtre).
  */
 export default function Combobox({
   id,
@@ -85,11 +86,13 @@ export default function Combobox({
   disabled = false,
   variant = 'form',
   autoFocus = false,
+  inputRef: externalInputRef,
 }) {
   const listboxId = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const inputRef = useRef(null);
+  const ownInputRef = useRef(null);
+  const inputRef = externalInputRef ?? ownInputRef;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);

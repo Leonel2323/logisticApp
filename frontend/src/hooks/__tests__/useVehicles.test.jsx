@@ -1,0 +1,168 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  VEHICLE_STATS_KEY,
+  useAssignDriver,
+  useCreateVehicle,
+  useDeleteVehicle,
+  useUnassignDriver,
+  useUpdateVehicle,
+  useVehicle,
+  useVehicleMissions,
+  useVehicleStats,
+  useVehicles,
+  vehicleKey,
+} from '../useVehicles';
+import { driverName, useDrivers } from '../useDrivers';
+
+const { vehicleService, driverService } = vi.hoisted(() => ({
+  vehicleService: {
+    getVehicles: vi.fn(),
+    getVehicleStats: vi.fn(),
+    getVehicleById: vi.fn(),
+    getVehicleMissions: vi.fn(),
+    createVehicle: vi.fn(),
+    updateVehicle: vi.fn(),
+    deleteVehicle: vi.fn(),
+    assignDriver: vi.fn(),
+    unassignDriver: vi.fn(),
+  },
+  driverService: { getDrivers: vi.fn() },
+}));
+
+vi.mock('../../services/vehicleService', () => vehicleService);
+vi.mock('../../services/driverService', () => driverService);
+
+function setup(hook) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+  const remove = vi.spyOn(queryClient, 'removeQueries');
+  const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  const { result } = renderHook(hook, { wrapper });
+  return { result, invalidate, remove, queryClient };
+}
+
+const invalidatedKeys = (invalidate) => invalidate.mock.calls.map(([arg]) => arg.queryKey);
+const DEPENDENTS = [['vehicles'], ['vehicle-stats'], ['drivers']];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('requêtes', () => {
+  it('useVehicles passes the filters to the API', async () => {
+    vehicleService.getVehicles.mockResolvedValue({ vehicles: [], pagination: {} });
+    const { result } = setup(() => useVehicles({ status: 'maintenance', page: 2 }));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(vehicleService.getVehicles).toHaveBeenCalledWith({ status: 'maintenance', page: 2 });
+  });
+
+  it('useVehicleStats reads the KPIs under a shared key', async () => {
+    vehicleService.getVehicleStats.mockResolvedValue({ total: 37 });
+    const { result, queryClient } = setup(() => useVehicleStats());
+
+    await waitFor(() => expect(result.current.data).toEqual({ total: 37 }));
+    expect(queryClient.getQueryData(VEHICLE_STATS_KEY)).toEqual({ total: 37 });
+  });
+
+  it('useVehicle and useVehicleMissions wait for an id, then load under the normalized key', async () => {
+    const { result: none } = setup(() => useVehicle(null));
+    expect(none.current.fetchStatus).toBe('idle');
+
+    vehicleService.getVehicleById.mockResolvedValue({ id: 7 });
+    vehicleService.getVehicleMissions.mockResolvedValue({ missions: [] });
+    const { result: vehicle, queryClient } = setup(() => useVehicle(7));
+    await waitFor(() => expect(vehicle.current.data).toEqual({ id: 7 }));
+    expect(queryClient.getQueryData(['vehicle', '7'])).toEqual({ id: 7 });
+
+    const { result: missions } = setup(() => useVehicleMissions('7', { page: 2 }));
+    await waitFor(() => expect(missions.current.isSuccess).toBe(true));
+    expect(vehicleService.getVehicleMissions).toHaveBeenCalledWith('7', { page: 2 });
+  });
+
+  it('useVehicle does not retry a 404', async () => {
+    vehicleService.getVehicleById.mockRejectedValue(Object.assign(new Error('Véhicule introuvable.'), { status: 404 }));
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useVehicle('99'), { wrapper });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(vehicleService.getVehicleById).toHaveBeenCalledTimes(1);
+  });
+
+  it('useDrivers loads every driver once', async () => {
+    driverService.getDrivers.mockResolvedValue([{ id: 12, first_name: 'Jean', last_name: 'Mbarga' }]);
+    const { result } = setup(() => useDrivers());
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(driverName(result.current.data[0])).toBe('Jean Mbarga');
+    expect(driverName(null)).toBe('');
+  });
+
+  it('useDrivers can wait until it is needed', () => {
+    const { result } = setup(() => useDrivers({ enabled: false }));
+    expect(result.current.fetchStatus).toBe('idle');
+  });
+});
+
+describe('écritures : cache tenu à jour', () => {
+  it('a creation refreshes the lists, the KPIs and the drivers', async () => {
+    vehicleService.createVehicle.mockResolvedValue({ id: 8 });
+    const { result, invalidate } = setup(() => useCreateVehicle());
+
+    await act(() => result.current.mutateAsync({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' }));
+
+    expect(vehicleService.createVehicle).toHaveBeenCalledWith({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' });
+    expect(invalidatedKeys(invalidate)).toEqual(DEPENDENTS);
+  });
+
+  it('an update also refreshes the vehicle detail and the container detail pages', async () => {
+    vehicleService.updateVehicle.mockResolvedValue({ id: 7 });
+    const { result, invalidate } = setup(() => useUpdateVehicle());
+
+    await act(() => result.current.mutateAsync({ id: 7, data: { mileage: 1 } }));
+
+    expect(vehicleService.updateVehicle).toHaveBeenCalledWith(7, { mileage: 1 });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, vehicleKey(7), ['container']]);
+  });
+
+  it('a deletion removes the detail instead of refetching a 404', async () => {
+    vehicleService.deleteVehicle.mockResolvedValue(null);
+    const { result, invalidate, remove } = setup(() => useDeleteVehicle());
+
+    await act(() => result.current.mutateAsync(7));
+
+    expect(remove).toHaveBeenCalledWith({ queryKey: ['vehicle', '7'] });
+    expect(invalidatedKeys(invalidate)).toEqual(DEPENDENTS);
+  });
+
+  it('an assignment sends a numeric driver id and the note, then refreshes', async () => {
+    vehicleService.assignDriver.mockResolvedValue({ id: 7, driver_id: 12 });
+    const { result, invalidate } = setup(() => useAssignDriver());
+
+    await act(() => result.current.mutateAsync({ id: 7, driverId: '12', reason: 'Relève' }));
+
+    expect(vehicleService.assignDriver).toHaveBeenCalledWith(7, { driver_id: 12, reason: 'Relève' });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, vehicleKey(7)]);
+  });
+
+  it('an unassignment refreshes the same data', async () => {
+    vehicleService.unassignDriver.mockResolvedValue({ id: 7, driver_id: null });
+    const { result, invalidate } = setup(() => useUnassignDriver());
+
+    await act(() => result.current.mutateAsync({ id: 7 }));
+
+    expect(vehicleService.unassignDriver).toHaveBeenCalledWith(7, { reason: undefined });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, vehicleKey(7)]);
+  });
+
+  it('a refused write leaves the cache untouched', async () => {
+    vehicleService.assignDriver.mockRejectedValue(Object.assign(new Error('Déjà affecté.'), { status: 409 }));
+    const { result, invalidate } = setup(() => useAssignDriver());
+
+    await expect(act(() => result.current.mutateAsync({ id: 7, driverId: '12' }))).rejects.toThrow('Déjà affecté.');
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+});

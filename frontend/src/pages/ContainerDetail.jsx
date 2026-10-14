@@ -232,14 +232,14 @@ export default function ContainerDetail() {
             )}
           </div>
           {canUnprocess && unprocessBlocked && (
-            <p id="unprocess-blocked" className="flex items-start gap-1.5 text-xs text-slate-600 lg:max-w-xs lg:text-right">
-              <LockIcon className="mt-px h-3.5 w-3.5" />
+            <p id="unprocess-blocked" className="text-xs text-slate-600 lg:max-w-sm lg:text-right">
+              <LockIcon className="mr-1.5 inline h-3.5 w-3.5 -translate-y-px align-middle" />
               Annulation impossible : le booking de ce conteneur a été supprimé.
             </p>
           )}
           {canDelete && deleteBlocked && (
-            <p id="delete-blocked" className="flex items-start gap-1.5 text-xs text-slate-600 lg:max-w-xs lg:text-right">
-              <LockIcon className="mt-px h-3.5 w-3.5" />
+            <p id="delete-blocked" className="text-xs text-slate-600 lg:max-w-sm lg:text-right">
+              <LockIcon className="mr-1.5 inline h-3.5 w-3.5 -translate-y-px align-middle" />
               {deleteReason}
             </p>
           )}

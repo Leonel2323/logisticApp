@@ -1,0 +1,246 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import VehicleNew from '../VehicleNew';
+import VehicleEdit from '../VehicleEdit';
+import { maxVehicleYear } from '../../utils/vehicleTypes';
+
+const h = vi.hoisted(() => ({
+  useVehicle: vi.fn(),
+  useCreateVehicle: vi.fn(),
+  useUpdateVehicle: vi.fn(),
+  createMutateAsync: vi.fn(),
+  updateMutateAsync: vi.fn(),
+  useDrivers: vi.fn(),
+  refetch: vi.fn(),
+  useAuth: vi.fn(),
+  showToast: vi.fn(),
+}));
+
+vi.mock('../../hooks/useVehicles', () => ({ useVehicle: h.useVehicle, useCreateVehicle: h.useCreateVehicle, useUpdateVehicle: h.useUpdateVehicle }));
+vi.mock('../../hooks/useDrivers', async (importOriginal) => ({ ...(await importOriginal()), useDrivers: h.useDrivers }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: h.useAuth }));
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
+
+const MANAGER = ['vehicles:read', 'vehicles:create', 'vehicles:update'];
+const asUser = (permissions = MANAGER) => h.useAuth.mockReturnValue({ user: { id: 1 }, can: (p) => permissions.includes(p) });
+
+const DRIVERS = [
+  { id: 12, first_name: 'Jean', last_name: 'Mbarga', phone: '+237699001122', vehicle_id: 3, vehicle_plate: 'CMSRLT0001' },
+  { id: 13, first_name: 'Awa', last_name: 'Ndiaye', phone: '+237677001122', vehicle_id: null, vehicle_plate: null },
+];
+const VEHICLE = {
+  id: 7,
+  plate_number: 'TRSRLT0018',
+  type: 'TRACTEUR',
+  status: 'disponible',
+  brand: 'Mercedes',
+  model: 'Actros',
+  year: 2019,
+  mileage: 250000,
+  driver_id: 12,
+};
+
+function mockVehicle(vehicle = VEHICLE, state = {}) {
+  h.useVehicle.mockReturnValue({ data: vehicle, isLoading: false, isError: false, error: null, isFetchedAfterMount: true, refetch: h.refetch, ...state });
+}
+
+function LocationDisplay() {
+  const location = useLocation();
+  return (
+    <>
+      <p data-testid="location">{location.pathname + location.search}</p>
+      <p data-testid="state">{JSON.stringify(location.state)}</p>
+    </>
+  );
+}
+
+function renderAt(path, state) {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
+      <Routes>
+        <Route path="/vehicles/new" element={<VehicleNew />} />
+        <Route path="/vehicles/:id/edit" element={<VehicleEdit />} />
+        <Route path="/vehicles/:id" element={<LocationDisplay />} />
+        <Route path="/vehicles" element={<LocationDisplay />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+const location = () => screen.getByTestId('location').textContent;
+const field = (name) => screen.getByLabelText(name, { exact: false });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  asUser();
+  mockVehicle();
+  h.useDrivers.mockReturnValue({ data: DRIVERS, isLoading: false, isError: false, refetch: vi.fn() });
+  h.useCreateVehicle.mockReturnValue({ mutateAsync: h.createMutateAsync, isPending: false });
+  h.useUpdateVehicle.mockReturnValue({ mutateAsync: h.updateMutateAsync, isPending: false });
+  h.createMutateAsync.mockResolvedValue({ id: 40, plate_number: 'TRSRLT0040' });
+  h.updateMutateAsync.mockResolvedValue({ id: 7, plate_number: 'TRSRLT0018' });
+});
+
+describe('VehicleNew', () => {
+  it('starts on the plate, with the default status and the breadcrumb', () => {
+    renderAt('/vehicles/new');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Nouveau véhicule' })).toBeInTheDocument();
+    expect(field('Immatriculation')).toHaveFocus();
+    expect(field('Statut')).toHaveValue('disponible');
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Véhicules' })).toHaveAttribute(
+      'href',
+      '/vehicles'
+    );
+  });
+
+  it('refuses to send without plate and type, and focuses the error summary', async () => {
+    renderAt('/vehicles/new');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
+
+    expect(h.createMutateAsync).not.toHaveBeenCalled();
+    expect(await screen.findByText("L'immatriculation est requise.", { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Le type de véhicule est requis.', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('previews the plate and the mileage as they will be saved', async () => {
+    renderAt('/vehicles/new');
+
+    await userEvent.type(field('Immatriculation'), 'trsr lt-0040');
+    await userEvent.type(field('Kilométrage'), '250 000');
+
+    expect(screen.getByText('TRSRLT0040')).toBeInTheDocument();
+    expect(screen.getByText(/Sera enregistré : 250\s000\skm/)).toBeInTheDocument();
+  });
+
+  it('checks the year and the mileage when leaving the field', async () => {
+    renderAt('/vehicles/new');
+
+    await userEvent.type(field('Année de mise en circulation'), '1949');
+    await userEvent.tab();
+    await userEvent.type(field('Kilométrage'), '12,5');
+    await userEvent.tab();
+
+    expect(await screen.findByText(`L'année doit être comprise entre 1950 et ${maxVehicleYear()}.`, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Le kilométrage doit être un nombre entier de kilomètres (ex. 250 000).', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('creates the vehicle with a normalized payload and a free driver, then opens its detail', async () => {
+    renderAt('/vehicles/new', { returnTo: { to: '/vehicles?status=disponible', state: null } });
+
+    await userEvent.type(field('Immatriculation'), 'trsr lt-0040');
+    await userEvent.selectOptions(field('Type'), 'TRACTEUR');
+    await userEvent.type(field('Marque'), '  Volvo ');
+    await userEvent.type(field('Année de mise en circulation'), '2021');
+    await userEvent.type(field('Kilométrage'), '120 500');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Chauffeur' }));
+    // Jean Mbarga conduit déjà un véhicule : seule Awa Ndiaye est proposée.
+    expect(within(screen.getByRole('listbox', { name: 'Chauffeur' })).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Awa Ndiaye+237 6 77 00 11 22',
+    ]);
+    await userEvent.click(screen.getByRole('option', { name: /Awa Ndiaye/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
+
+    await waitFor(() => expect(location()).toBe('/vehicles/40'));
+    expect(h.createMutateAsync).toHaveBeenCalledWith({
+      plate_number: 'TRSRLT0040',
+      type: 'TRACTEUR',
+      status: 'disponible',
+      brand: 'Volvo',
+      year: 2021,
+      mileage: 120500,
+      driver_id: 13,
+    });
+    expect(h.showToast).toHaveBeenCalledWith('Véhicule « TRSRLT0040 » créé.');
+    expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ from: '/vehicles?status=disponible' });
+  });
+
+  it('places a duplicate plate refusal under the plate field', async () => {
+    h.createMutateAsync.mockRejectedValue(new Error("L'immatriculation « TRSRLT0040 » est déjà utilisée par un autre véhicule."));
+    renderAt('/vehicles/new');
+
+    await userEvent.type(field('Immatriculation'), 'TRSRLT0040');
+    await userEvent.selectOptions(field('Type'), 'CAMION');
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
+
+    const error = await screen.findByText("L'immatriculation « TRSRLT0040 » est déjà utilisée par un autre véhicule.", { selector: 'p' });
+    expect(field('Immatriculation')).toHaveAttribute('aria-describedby', error.id);
+  });
+
+  it('goes back to the page it came from on cancel', async () => {
+    renderAt('/vehicles/new', { returnTo: { to: '/vehicles?type=CAMION', state: null } });
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
+
+    expect(location()).toBe('/vehicles?type=CAMION');
+  });
+});
+
+describe('VehicleEdit', () => {
+  it('fills the form with the vehicle, without the driver field', () => {
+    renderAt('/vehicles/7/edit');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Modifier TRSRLT0018' })).toBeInTheDocument();
+    expect(field('Immatriculation')).toHaveValue('TRSRLT0018');
+    expect(field('Type')).toHaveValue('TRACTEUR');
+    expect(field('Kilométrage')).toHaveValue('250000');
+    expect(screen.queryByRole('combobox', { name: 'Chauffeur' })).not.toBeInTheDocument();
+  });
+
+  it('sends only the changed fields, an emptied field as null', async () => {
+    renderAt('/vehicles/7/edit', { from: '/vehicles?status=disponible' });
+
+    await userEvent.clear(field('Modèle'));
+    await userEvent.clear(field('Kilométrage'));
+    await userEvent.type(field('Kilométrage'), '260 000');
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    await waitFor(() => expect(location()).toBe('/vehicles/7'));
+    expect(h.updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { model: null, mileage: 260000 } });
+    expect(h.showToast).toHaveBeenCalledWith('Véhicule « TRSRLT0018 » modifié.');
+    expect(JSON.parse(screen.getByTestId('state').textContent)).toMatchObject({ from: '/vehicles?status=disponible' });
+  });
+
+  it('sends nothing when the input comes back to the saved values', async () => {
+    renderAt('/vehicles/7/edit');
+
+    await userEvent.clear(field('Immatriculation'));
+    await userEvent.type(field('Immatriculation'), 'trsr lt-0018');
+    await userEvent.clear(field('Kilométrage'));
+    await userEvent.type(field('Kilométrage'), '250 000');
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    await waitFor(() => expect(location()).toBe('/vehicles/7'));
+    expect(h.updateMutateAsync).not.toHaveBeenCalled();
+    expect(h.showToast).not.toHaveBeenCalled();
+  });
+
+  it('waits for fresh data before filling the form', () => {
+    mockVehicle(VEHICLE, { isFetchedAfterMount: false });
+    renderAt('/vehicles/7/edit');
+
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    expect(screen.getByText('Chargement du véhicule…')).toBeInTheDocument();
+  });
+
+  it('shows « not found » for a 404 and for an invalid id', () => {
+    mockVehicle(null, { isError: true, error: Object.assign(new Error('Véhicule introuvable.'), { status: 404 }) });
+    const { unmount } = renderAt('/vehicles/99/edit');
+    expect(screen.getByRole('heading', { name: 'Véhicule introuvable' })).toBeInTheDocument();
+    unmount();
+
+    renderAt('/vehicles/abc/edit');
+    expect(screen.getByRole('heading', { name: 'Véhicule introuvable' })).toBeInTheDocument();
+  });
+
+  it('explains instead of failing when the profile cannot edit', () => {
+    asUser(['vehicles:read']);
+    renderAt('/vehicles/7/edit');
+
+    expect(screen.getByRole('heading', { name: 'Modification impossible' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retour à la fiche' })).toHaveAttribute('href', '/vehicles/7');
+  });
+});

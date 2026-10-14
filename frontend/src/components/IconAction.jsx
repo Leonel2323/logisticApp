@@ -1,25 +1,60 @@
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
 /**
- * Action d'une ligne de tableau sous forme d'icône : lien (`to`) ou bouton
- * (`onClick`). `label` est le nom accessible complet (« Modifier BK0001 »),
- * `title` l'infobulle courte.
+ * Action d'une ligne de tableau sous forme d'icône : lien (`to`) ou bouton (`onClick`).
+ * `label` est le nom accessible complet (« Modifier BK0001 »), `title` l'infobulle courte,
+ * affichée au survol ET au focus clavier (à gauche de l'icône : la colonne d'actions est la
+ * dernière, la place y est toujours libre).
+ * `disabledReason` : action impossible, expliquée avant l'essai. Le bouton reste focalisable
+ * (aria-disabled, pas disabled) pour que la raison soit lue au clavier et au lecteur d'écran.
  */
-export default function IconAction({ to, state, onClick, label, title, danger = false, children }) {
-  const className = `inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition ${
-    danger
-      ? 'text-slate-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400'
-      : `text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`
-  }`;
-  return to ? (
-    <Link to={to} state={state} aria-label={label} title={title} className={className}>
-      {children}
-    </Link>
-  ) : (
-    <button type="button" onClick={onClick} aria-label={label} title={title} className={className}>
-      {children}
-    </button>
+export default function IconAction({ to, state, onClick, label, title, danger = false, disabledReason, children }) {
+  const tipId = useId();
+  const tip = disabledReason || title;
+  const tone = disabledReason
+    ? `cursor-not-allowed text-slate-400 ${FOCUS_RING}`
+    : danger
+      ? 'cursor-pointer text-slate-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400'
+      : `cursor-pointer text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`;
+  const className = `inline-flex h-9 w-9 items-center justify-center rounded-lg transition ${tone}`;
+
+  let control;
+  if (disabledReason) {
+    control = (
+      <button type="button" aria-disabled="true" aria-label={label} aria-describedby={tipId} className={className}>
+        {children}
+      </button>
+    );
+  } else if (to) {
+    control = (
+      <Link to={to} state={state} aria-label={label} className={className}>
+        {children}
+      </Link>
+    );
+  } else {
+    control = (
+      <button type="button" onClick={onClick} aria-label={label} className={className}>
+        {children}
+      </button>
+    );
+  }
+
+  return (
+    <span className="group/action relative inline-flex">
+      {control}
+      {tip && (
+        <span
+          id={disabledReason ? tipId : undefined}
+          role={disabledReason ? 'tooltip' : undefined}
+          aria-hidden={disabledReason ? undefined : 'true'}
+          className="pointer-events-none absolute right-full top-1/2 z-20 mr-1.5 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/action:opacity-100 group-focus-within/action:opacity-100 motion-reduce:transition-none"
+        >
+          {tip}
+        </span>
+      )}
+    </span>
   );
 }
