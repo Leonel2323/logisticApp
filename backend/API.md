@@ -1689,6 +1689,71 @@ Rôle : `admin`. Du plus récent au plus ancien.
 **Erreurs** : **400** `"La date de début doit être une date au format AAAA-MM-JJ."` (aussi pour une
 date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`.
 
+## Notifications
+
+### `GET /notifications`
+
+Tout utilisateur connecté. Alertes **calculées à la lecture** à partir des données existantes (rien à
+synchroniser) ; chaque source n'est interrogée que pour qui a le droit de la voir :
+
+| Type | Gravité | Source | Visible avec |
+|---|---|---|---|
+| `permis_expire` | `critical` | chauffeurs actifs au permis échu | `drivers:update` |
+| `permis_expire_bientot` | `warning` | permis échéant dans les 30 jours | `drivers:update` |
+| `booking_retard` | `warning` | statut calculé « retard » | `bookings:read` |
+| `carburant_suspect` | `warning` | anomalies des 30 derniers jours | `fuel:anomalies` |
+| `compte` | `warning` / `info` | journal d'audit : mot de passe réinitialisé, rôle ou délégation modifiés **par un autre** | le titulaire |
+
+Au-delà de 3 alertes d'un même type, une seule notification les regroupe (`count`) et mène à la
+liste filtrée. Ordre : critiques, puis à surveiller, puis informations. Chaque notification porte
+son état de lecture, **gardé en base par compte** (table `notification_reads`), le même sur tous
+les appareils (`read`, `read_at`) ; `unread_count` donne le total non lu.
+
+```json
+{
+  "notifications": [
+    {
+      "id": "booking_retard:groupe:3f9a1c2e",
+      "type": "booking_retard",
+      "category": "bookings",
+      "severity": "warning",
+      "title": "44 bookings en retard",
+      "message": "Des conteneurs restent à traiter après la date de fin.",
+      "link": { "to": "/bookings?status=retard", "label": "Voir les bookings en retard" },
+      "date": "2025-06-18",
+      "count": 44,
+      "read": false,
+      "read_at": null
+    }
+  ],
+  "unread_count": 1,
+  "incomplete": false,
+  "generated_at": "2026-10-15T13:04:00.000Z"
+}
+```
+
+- **Une lecture est définitive** : aucune route ne remet une notification « non lue ».
+- `id` est stable tant que la situation ne change pas ; un groupe change d'`id` quand ses membres
+  changent. Il est lu s'il a été lu lui-même ou si **chacun de ses membres** l'est (lire un groupe
+  lit aussi ses membres) : il reste lu quand un membre le quitte ou qu'il se défait, et ne redevient
+  non lu que si un **nouveau** membre le rejoint.
+- Les lectures de notifications disparues depuis plus de **90 jours** sont oubliées ; une
+  notification qui revient avant reste lue.
+- `incomplete: true` : une source (ou l'état de lecture) n'a pas pu être lue ; le reste est renvoyé
+  quand même, et aucune lecture n'est oubliée tant que la liste est incomplète.
+
+### `POST /notifications/read`
+
+Corps : `{ "ids": ["booking_retard:groupe:3f9a1c2e"] }` (1 à 100 identifiants, doublons retirés).
+Seules les notifications que le compte voit **en ce moment** sont marquées lues (un identifiant
+inconnu ou d'un autre rôle est ignoré) ; les lectures d'un autre compte ne sont jamais touchées.
+**200** : le nouvel état complet, comme `GET /notifications`.
+**400** `"Identifiant de notification invalide."` ou `"Au plus 100 notifications à la fois."`
+
+### `POST /notifications/read-all`
+
+Marque comme lues toutes les notifications actuelles du compte. **200** : le nouvel état complet.
+
 ## Récapitulatif des routes
 
 | Méthode | Route | Rôles | Succès |
@@ -1696,6 +1761,9 @@ date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`
 | GET | `/health` | public | 200 |
 | POST | `/auth/login` | public | 200 |
 | GET | `/auth/me` | connecté | 200 |
+| GET | `/notifications` | connecté (contenu selon les droits) | 200 |
+| POST | `/notifications/read` | connecté (son état de lecture) | 200 |
+| POST | `/notifications/read-all` | connecté (son état de lecture) | 200 |
 | PATCH | `/auth/me` | connecté | 200 |
 | POST | `/auth/logout` | connecté | 200 |
 | POST | `/auth/change-password` | connecté | 200 |

@@ -4,9 +4,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Layout from '../Layout';
 
-const { useAuth, logout } = vi.hoisted(() => ({ useAuth: vi.fn(), logout: vi.fn() }));
+const { useAuth, logout, useNotifications } = vi.hoisted(() => ({ useAuth: vi.fn(), logout: vi.fn(), useNotifications: vi.fn() }));
 
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
+// Le compteur de notifications vient de son hook (React Query), simulé ici.
+vi.mock('../../hooks/useNotifications', () => ({ useNotifications }));
 
 function renderLayout(path = '/bookings') {
   return render(
@@ -34,6 +36,7 @@ function asUser(permissions = ALL, user = { id: 1, role: 'admin', full_name: 'Aw
 beforeEach(() => {
   vi.clearAllMocks();
   asUser();
+  useNotifications.mockReturnValue({ unreadCount: 0 });
 });
 
 afterEach(() => {
@@ -62,6 +65,7 @@ describe('Layout — structure', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Tableau de bord',
+      'Notifications',
       'Bookings',
       'Conteneurs',
       'Clients',
@@ -80,6 +84,7 @@ describe('Layout — structure', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Tableau de bord',
+      'Notifications',
       'Bookings',
       'Conteneurs',
       'Clients',
@@ -197,5 +202,39 @@ describe('Layout — déconnexion', () => {
     await user.click(within(nav).getByRole('button', { name: 'Déconnexion' }));
 
     expect(logout).toHaveBeenCalled();
+  });
+});
+
+describe('Layout — notifications', () => {
+  it('shows the unread count next to « Notifications » in the sidebar, read in words', () => {
+    useNotifications.mockReturnValue({ unreadCount: 3 });
+    renderLayout();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    const link = within(nav).getByRole('link', { name: /^Notifications/ });
+    expect(link).toHaveAttribute('href', '/notifications');
+    expect(link).toHaveAccessibleName('Notifications, 3 non lues');
+    expect(within(link).getByText('3')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('caps the badge at « 9+ » and hides it when everything is read', () => {
+    useNotifications.mockReturnValue({ unreadCount: 12 });
+    const { unmount } = renderLayout();
+    expect(screen.getAllByText('9+').length).toBeGreaterThan(0);
+    unmount();
+
+    useNotifications.mockReturnValue({ unreadCount: 0 });
+    renderLayout();
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).getByRole('link', { name: 'Notifications' })).toBeInTheDocument();
+    expect(screen.queryByText('9+')).not.toBeInTheDocument();
+  });
+
+  it('puts a bell in the mobile top bar, named with the unread count', () => {
+    useNotifications.mockReturnValue({ unreadCount: 1 });
+    renderLayout();
+
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByRole('link', { name: 'Notifications, 1 non lue' })).toHaveAttribute('href', '/notifications');
   });
 });

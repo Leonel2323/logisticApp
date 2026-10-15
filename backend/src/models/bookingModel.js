@@ -269,7 +269,33 @@ async function getStats(id) {
   return rows;
 }
 
+const LATE_LIMIT = 500;
+
+/**
+ * Bookings en retard (statut calculé « retard » : conteneurs restants, date de fin dépassée à
+ * Douala), le plus en retard d'abord, avec le client et le nombre de conteneurs restants.
+ * Sert aux notifications.
+ */
+async function findLate() {
+  const rows = await listedBookings()
+    .whereRaw(`${STATUS_SQL} = 'retard'`)
+    .select(
+      'b.id',
+      'b.booking_number',
+      'b.end_date',
+      'c.name as client_name',
+      db.raw('(SELECT count(*)::int FROM containers x WHERE x.booking_id = b.id AND NOT x.is_processed) AS remaining')
+    )
+    .orderBy([
+      { column: 'b.end_date', order: 'asc' },
+      { column: 'b.id', order: 'asc' },
+    ])
+    .limit(LATE_LIMIT);
+  return rows.map((row) => ({ ...row, remaining: Number(row.remaining) }));
+}
+
 module.exports = {
+  findLate,
   findAll,
   findOne,
   findById,

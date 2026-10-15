@@ -6,7 +6,8 @@ const { authenticate } = require('../src/middlewares/authMiddleware');
 // Routes publiques (aucun token).
 const PUBLIC = ['GET /health', 'POST /auth/login'];
 // Routes ouvertes à tout utilisateur connecté, sans permission particulière.
-const AUTHENTICATED_ONLY = ['GET /auth/me', 'PATCH /auth/me', 'POST /auth/logout', 'POST /auth/change-password'];
+// Notifications : chaque source y est filtrée par sa propre permission (notificationService).
+const AUTHENTICATED_ONLY = ['GET /auth/me', 'PATCH /auth/me', 'POST /auth/logout', 'POST /auth/change-password', 'GET /notifications', 'POST /notifications/read', 'POST /notifications/read-all'];
 
 function mountPath(layer) {
   // Express 4 : /^\/clients\/?(?=\/|$)/i → "/clients"

@@ -24,6 +24,9 @@ vi.mock('../../pages/DriverNew', () => ({ default: () => <h1>Nouveau chauffeur</
 vi.mock('../../pages/DriverDetail', () => ({ default: () => <h1>Détail chauffeur</h1> }));
 vi.mock('../../pages/DriverEdit', () => ({ default: () => <h1>Modifier chauffeur</h1> }));
 vi.mock('../../pages/Fuel', () => ({ default: () => <h1>Carburant</h1> }));
+vi.mock('../../pages/Notifications', () => ({ default: () => <h1>Notifications</h1> }));
+// Compteur du menu (React Query) : simulé, l'aiguillage seul est testé ici.
+vi.mock('../../hooks/useNotifications', () => ({ useNotifications: () => ({ unreadCount: 0 }) }));
 vi.mock('../../pages/FuelNew', () => ({ default: () => <h1>Nouveau ravitaillement</h1> }));
 vi.mock('../../pages/FuelDetail', () => ({ default: () => <h1>Détail ravitaillement</h1> }));
 vi.mock('../../pages/FuelEdit', () => ({ default: () => <h1>Modifier ravitaillement</h1> }));
@@ -76,6 +79,7 @@ describe('aiguillage et gardes', () => {
     ['/drivers', 'Chauffeurs'],
     ['/drivers/4', 'Détail chauffeur'],
     ['/profil', 'Mon profil'],
+    ['/notifications', 'Notifications'],
     ['/dashboard', 'Tableau de bord'],
   ])('le lecteur ouvre %s', (path, title) => {
     renderAt(path);

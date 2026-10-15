@@ -16,6 +16,7 @@ const chatEmbeddingRoutes = require('./chatEmbeddingRoutes');
 const importRoutes = require('./importRoutes');
 const userRoutes = require('./userRoutes');
 const auditRoutes = require('./auditRoutes');
+const notificationRoutes = require('./notificationRoutes');
 
 const router = express.Router();
 
@@ -37,5 +38,6 @@ router.use('/chat-embeddings', chatEmbeddingRoutes);
 router.use('/imports', importRoutes);
 router.use('/users', userRoutes);
 router.use('/audit-logs', auditRoutes);
+router.use('/notifications', notificationRoutes);
 
 module.exports = router;

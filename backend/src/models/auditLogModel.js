@@ -34,5 +34,28 @@ async function findAll(filters = {}) {
   return { data, pagination: { page, limit, total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) } };
 }
 
+// Événements d'un compte qui le concernent directement (notifications du titulaire).
+const ACCOUNT_EVENTS = ['user.password_reset', 'user.update'];
+
+/**
+ * Ce que d'autres ont fait sur le compte `userId` depuis le jour `since` (AAAA-MM-JJ, Douala),
+ * le plus récent d'abord. Ses propres actions n'en font pas partie. Auteur : son nom seulement.
+ */
+async function findAccountEvents(userId, since) {
+  return db(`${TABLE} as a`)
+    .leftJoin('users as u', 'u.id', 'a.user_id')
+    .where('a.resource', 'users')
+    .where('a.resource_id', String(userId))
+    .whereIn('a.action', ACCOUNT_EVENTS)
+    .where((qb) => qb.whereNull('a.user_id').orWhere('a.user_id', '<>', userId))
+    .whereRaw("a.created_at >= (?::date)::timestamp AT TIME ZONE 'Africa/Douala'", [since])
+    .select('a.id', 'a.action', 'a.details', 'a.created_at', 'u.full_name as actor_name')
+    .orderBy([
+      { column: 'a.created_at', order: 'desc' },
+      { column: 'a.id', order: 'desc' },
+    ])
+    .limit(50);
+}
+
 // Ni modification ni suppression : le journal est en ajout seul (triggers en base).
-module.exports = { insert, findAll };
+module.exports = { insert, findAll, findAccountEvents };

@@ -3,11 +3,14 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { initials, roleLabel } from '../utils/access';
 import ErrorBoundary from './ErrorBoundary';
-import { LogOutIcon } from './icons';
+import { BellIcon, LogOutIcon } from './icons';
+import { useNotifications } from '../hooks/useNotifications';
 
 // Chaque lien n'apparaît qu'avec la permission de la page (mêmes gardes que les routes).
 const links = [
   { to: '/dashboard', label: 'Tableau de bord' },
+  // Notifications : pour tous, chacun ne reçoit que ce que ses droits autorisent (serveur).
+  { to: '/notifications', label: 'Notifications' },
   { to: '/bookings', label: 'Bookings', permission: 'bookings:read' },
   { to: '/containers', label: 'Conteneurs', permission: 'containers:read' },
   { to: '/clients', label: 'Clients', permission: 'clients:read' },
@@ -39,6 +42,10 @@ function CloseIcon() {
   );
 }
 
+// Badge de notifications : « 9+ » au-delà, le nombre exact restant lu en clair.
+const badgeText = (count) => (count > 9 ? '9+' : String(count));
+const unreadText = (count) => `${count} non lue${count > 1 ? 's' : ''}`;
+
 function NavLinks({ items, onNavigate }) {
   return (
     <ul className="space-y-1">
@@ -53,7 +60,18 @@ function NavLinks({ items, onNavigate }) {
               }`
             }
           >
-            {link.label}
+            <span className="min-w-0 flex-1 truncate">{link.label}</span>
+            {link.badge > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="ml-2 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold tabular-nums text-white"
+                >
+                  {badgeText(link.badge)}
+                </span>
+                <span className="sr-only">, {unreadText(link.badge)}</span>
+              </>
+            )}
           </NavLink>
         </li>
       ))}
@@ -111,7 +129,10 @@ export default function Layout() {
   const mainRef = useRef(null);
   const firstRender = useRef(true);
 
-  const visibleLinks = links.filter((link) => !link.permission || can(link.permission));
+  const { unreadCount } = useNotifications();
+  const visibleLinks = links
+    .filter((link) => !link.permission || can(link.permission))
+    .map((link) => (link.to === '/notifications' ? { ...link, badge: unreadCount } : link));
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
@@ -211,6 +232,21 @@ export default function Layout() {
             <MenuIcon />
           </button>
           <span className="min-w-0 flex-1 truncate text-base font-semibold">SOBRO Logistics</span>
+          <NavLink
+            to="/notifications"
+            aria-label={unreadCount > 0 ? `Notifications, ${unreadText(unreadCount)}` : 'Notifications'}
+            className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded transition-colors hover:bg-slate-800 ${FOCUS_RING}`}
+          >
+            <BellIcon className="h-5 w-5" />
+            {unreadCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-semibold leading-none tabular-nums text-white ring-2 ring-slate-900"
+              >
+                {badgeText(unreadCount)}
+              </span>
+            )}
+          </NavLink>
           <NavLink
             to="/profil"
             aria-label="Mon profil"

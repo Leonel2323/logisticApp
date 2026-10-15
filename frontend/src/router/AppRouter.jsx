@@ -22,6 +22,7 @@ import DriverNew from '../pages/DriverNew';
 import DriverDetail from '../pages/DriverDetail';
 import DriverEdit from '../pages/DriverEdit';
 import Fuel from '../pages/Fuel';
+import Notifications from '../pages/Notifications';
 import FuelNew from '../pages/FuelNew';
 import FuelDetail from '../pages/FuelDetail';
 import FuelEdit from '../pages/FuelEdit';
@@ -62,6 +63,8 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profil" element={<Profile />} />
+          {/* Pour tous : le serveur ne renvoie que les alertes permises à chacun. */}
+          <Route path="/notifications" element={<Notifications />} />
 
           <Route element={<RequirePermission permission="bookings:read" />}>
             <Route path="/bookings" element={<Bookings />} />

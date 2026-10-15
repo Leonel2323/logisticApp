@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import AppRouter from './router/AppRouter';
+import { createQueryClient } from './queryClient';
 
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 
 export default function App() {
   return (
