@@ -35,6 +35,11 @@ describe('protection des routes', () => {
       'GET /drivers/:id/missions',
       'POST /drivers/:id/assign-vehicle',
       'POST /drivers/:id/unassign-vehicle',
+      'GET /fuel/stats',
+      'GET /fuel/stats/vehicle/:vehicleId',
+      'GET /fuel/anomalies',
+      'GET /fuel/stations',
+      'GET /fuel/export',
     ]));
     expect(all.length).toBeGreaterThan(60);
   });
@@ -83,6 +88,7 @@ describe('protection des routes', () => {
     'POST /vehicles/:id/unassign-driver': 'vehicles:assign',
     'POST /drivers/:id/assign-vehicle': 'drivers:assign',
     'POST /drivers/:id/unassign-vehicle': 'drivers:assign',
+    'GET /fuel/anomalies': 'fuel:anomalies',
   };
 
   function expectedPermission(key) {

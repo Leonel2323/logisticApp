@@ -45,6 +45,8 @@ const EXPECTED = {
   'fuel:create': [A, S, O],
   'fuel:update': [A, S],
   'fuel:delete': [A],
+  // Liste des anomalies (détection de fraude) : responsables seulement.
+  'fuel:anomalies': [A, S],
   'sales:read': EVERYONE,
   'sales:create': [A, S],
   'sales:update': [A, S],

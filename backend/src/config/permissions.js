@@ -68,6 +68,9 @@ const PERMISSIONS = Object.freeze({
   'fuel:create': STAFF,
   'fuel:update': MANAGERS,
   'fuel:delete': ADMIN,
+  // Détection de fraude : la liste des anomalies et les verdicts (anomalies, anomalies_count)
+  // ne sont montrés qu'aux responsables, jamais à ceux qui saisissent les tickets.
+  'fuel:anomalies': MANAGERS,
 
   'cash:read': ['admin', 'supervisor', 'viewer'],
   'cash:create': MANAGERS,

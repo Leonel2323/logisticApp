@@ -36,7 +36,9 @@ function createFakeDb() {
       const sql = typeof config === 'string' ? config : config.text;
       const entry = { sql, bindings: typeof config === 'string' ? [] : config.values ?? [] };
       queries.push(entry);
-      const command = sql.trim().split(/[\s;]+/)[0].toUpperCase();
+      // PostgreSQL annonce la commande principale : « WITH … SELECT » répond SELECT.
+      const first = sql.trim().split(/[\s;]+/)[0].toUpperCase();
+      const command = first === 'WITH' ? 'SELECT' : first;
       setImmediate(() => {
         try {
           const rows = reply(entry);

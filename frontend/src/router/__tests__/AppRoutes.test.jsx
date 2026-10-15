@@ -24,6 +24,9 @@ vi.mock('../../pages/DriverNew', () => ({ default: () => <h1>Nouveau chauffeur</
 vi.mock('../../pages/DriverDetail', () => ({ default: () => <h1>Détail chauffeur</h1> }));
 vi.mock('../../pages/DriverEdit', () => ({ default: () => <h1>Modifier chauffeur</h1> }));
 vi.mock('../../pages/Fuel', () => ({ default: () => <h1>Carburant</h1> }));
+vi.mock('../../pages/FuelNew', () => ({ default: () => <h1>Nouveau ravitaillement</h1> }));
+vi.mock('../../pages/FuelDetail', () => ({ default: () => <h1>Détail ravitaillement</h1> }));
+vi.mock('../../pages/FuelEdit', () => ({ default: () => <h1>Modifier ravitaillement</h1> }));
 vi.mock('../../pages/ImportExcel', () => ({ default: () => <h1>Import Excel</h1> }));
 vi.mock('../../pages/Profile', () => ({ default: () => <h1>Mon profil</h1> }));
 vi.mock('../../pages/ChangePassword', () => ({ default: () => <h1>Choisissez votre mot de passe</h1> }));
@@ -80,7 +83,7 @@ describe('aiguillage et gardes', () => {
     expect(pageTitle()).toBe(title);
   });
 
-  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/drivers/new'], ['/drivers/4/edit'], ['/import'], ['/admin/users']])(
+  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/drivers/new'], ['/drivers/4/edit'], ['/fuel/new'], ['/fuel/31/edit'], ['/import'], ['/admin/users']])(
     'le lecteur reçoit « Accès refusé » sur %s',
     (path) => {
       renderAt(path);
@@ -122,6 +125,24 @@ describe('aiguillage et gardes', () => {
     renderAt('/drivers/new');
 
     expect(pageTitle()).toBe('Nouveau chauffeur');
+  });
+
+  it('« /fuel/new » ouvre la saisie d’un plein (operator compris), jamais la fiche « new »', () => {
+    asUser([...VIEWER, 'fuel:create']);
+    renderAt('/fuel/new');
+
+    expect(pageTitle()).toBe('Nouveau ravitaillement');
+  });
+
+  it('la modification d’un ravitaillement exige fuel:update', () => {
+    asUser([...VIEWER, 'fuel:create']);
+    const { unmount } = renderAt('/fuel/31/edit');
+    expect(pageTitle()).toBe('Accès refusé');
+    unmount();
+
+    asUser([...VIEWER, 'fuel:update']);
+    renderAt('/fuel/31/edit');
+    expect(pageTitle()).toBe('Modifier ravitaillement');
   });
 
   it('la modification d’un chauffeur exige drivers:update', () => {

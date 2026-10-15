@@ -4,6 +4,8 @@
  * @property {string} label - Libellé affiché dans l'en-tête de colonne.
  * @property {(row: Object) => import('react').ReactNode} [render] - Rendu personnalisé de la cellule ; reçoit la ligne complète.
  * @property {boolean} [wrap] - Texte long autorisé à passer à la ligne (sinon cellule sur une seule ligne).
+ * @property {'left'|'right'} [align='left'] - 'right' pour les nombres (montants, quantités) : ils se
+ *   comparent d'un coup d'œil, unités et décimales alignées.
  */
 
 // Sous 768 px (md), chaque ligne devient une carte : cellules empilées, chacune
@@ -73,7 +75,7 @@ export default function Table({ columns, data, loading = false, emptyMessage = '
                 key={column.key}
                 role="columnheader"
                 scope="col"
-                className={`whitespace-nowrap text-left font-medium text-slate-600 ${css.th}`}
+                className={`whitespace-nowrap font-medium text-slate-600 ${column.align === 'right' ? 'text-right' : 'text-left'} ${css.th}`}
               >
                 {column.label}
               </th>
@@ -100,7 +102,9 @@ export default function Table({ columns, data, loading = false, emptyMessage = '
                         key={column.key}
                         role="cell"
                         data-label={column.label}
-                        className={`text-slate-700 ${css.td} ${column.wrap ? 'md:min-w-36 md:whitespace-normal' : 'md:whitespace-nowrap'}`}
+                        className={`text-slate-700 ${css.td} ${column.wrap ? 'md:min-w-36 md:whitespace-normal' : 'md:whitespace-nowrap'} ${
+                          column.align === 'right' ? 'text-right md:text-right' : ''
+                        }`}
                       >
                         {column.render ? column.render(row) : row[column.key]}
                       </td>

@@ -67,6 +67,16 @@ describe('findAll', () => {
     expect(data.sql).toMatch(/order by v\.created_at DESC NULLS LAST, v\.id DESC limit \$\d+$/);
   });
 
+  it('ignores deleted fuel transactions in has_fuel_transactions', async () => {
+    db.fake.when(COUNT, [{ count: '0' }]);
+
+    await vehicleModel.findAll();
+
+    expect(db.fake.find(/^select "v"\.\*/)[0].sql).toMatch(
+      /EXISTS \(SELECT 1 FROM fuel_transactions f WHERE f\.vehicle_id = v\.id AND f\.deleted_at IS NULL\) AS has_fuel_transactions/
+    );
+  });
+
   it('keeps the full phone number of the driver, never truncated', async () => {
     const phone = '+2376990011223344';
     db.fake.when(COUNT, [{ count: '1' }]).when(/^select "v"\.\*/, [{ ...ROW, driver_phone: phone }]);
@@ -514,6 +524,10 @@ describe('remove', () => {
       status: 409,
       message: 'Impossible de supprimer ce véhicule : il a 2 transaction(s) de carburant enregistrée(s).',
     });
+    // Une transaction de carburant supprimée (logiquement) ne bloque plus la suppression.
+    expect(db.fake.find(COUNTS)[0].sql).toMatch(
+      /SELECT count\(\*\)::int FROM fuel_transactions WHERE vehicle_id = \$\d+ AND deleted_at IS NULL/
+    );
   });
 
   it('soft-deletes the vehicle, frees its driver and locks the row first', async () => {

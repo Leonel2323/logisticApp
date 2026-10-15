@@ -59,7 +59,8 @@ const MATRIX = {
   // Affectation / retrait du véhicule d'un chauffeur : admin et supervisor (journal d'audit).
   '/drivers': { ...MANAGED, assign: [A, ...SUPERVISORS] },
   '/sales': MANAGED,
-  '/fuel': { read: EVERYONE, create: [A, ...SUPERVISORS, O], update: [A, ...SUPERVISORS], delete: [A] },
+  // Liste des anomalies (détection de fraude) : admin et supervisor.
+  '/fuel': { read: EVERYONE, create: [A, ...SUPERVISORS, O], update: [A, ...SUPERVISORS], delete: [A], anomalies: [A, ...SUPERVISORS] },
   // Ajout seul : aucune route de modification ni de suppression ; correction par contre-écriture.
   '/cash-transactions': { read: [A, ...SUPERVISORS, V], create: [A, ...SUPERVISORS], reverse: [A, ...SUPERVISORS] },
   '/expenses': { read: [A, ...SUPERVISORS, V], create: [A, ...SUPERVISORS], update: [A, ...SUPERVISORS], delete: [A] },
@@ -80,6 +81,7 @@ function expectedProfiles({ method, path }) {
   if (path.endsWith('/reverse')) action = 'reverse';
   if (path.endsWith('/reset-password')) action = 'update';
   if (/\/(un)?assign-(driver|vehicle)$/.test(path)) action = 'assign';
+  if (path === '/fuel/anomalies') action = 'anomalies';
   const profiles = MATRIX[prefix][action];
   if (!profiles) throw new Error(`Action « ${action} » absente de la matrice pour ${prefix}`);
   return profiles;
@@ -101,7 +103,7 @@ const TOKENS = Object.fromEntries(
   Object.entries(ACCOUNTS).map(([profile, { id }]) => [profile, `Bearer ${generateToken({ id, email: 'x@example.com', role: 'admin' })}`])
 );
 
-const ROUTES = guardedRoutes().map((route) => ({ ...route, url: `/api${route.path.replace(/:id/g, '1')}` }));
+const ROUTES = guardedRoutes().map((route) => ({ ...route, url: `/api${route.path.replace(/:\w+/g, '1')}` }));
 const CASES = ROUTES.flatMap((route) => {
   const allowed = expectedProfiles(route);
   return PROFILES.map((profile) => [route.key, profile, allowed.includes(profile), route]);

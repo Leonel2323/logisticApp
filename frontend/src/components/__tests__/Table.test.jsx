@@ -46,3 +46,18 @@ describe('Table', () => {
     expect(screen.getByRole('cell', { name: /Chargement/ })).toBeInTheDocument();
   });
 });
+
+describe('Table — alignement des nombres', () => {
+  it('right-aligns the header and the cells of a numeric column only', () => {
+    const columns = [
+      { key: 'name', label: 'Nom' },
+      { key: 'amount', label: 'Montant', align: 'right' },
+    ];
+    render(<Table columns={columns} data={[{ id: 1, name: 'A', amount: '99 600' }]} />);
+
+    expect(screen.getByRole('columnheader', { name: 'Montant' })).toHaveClass('text-right');
+    expect(screen.getByRole('columnheader', { name: 'Nom' })).toHaveClass('text-left');
+    expect(screen.getByRole('cell', { name: '99 600' })).toHaveClass('md:text-right');
+    expect(screen.getByRole('cell', { name: 'A' })).not.toHaveClass('md:text-right');
+  });
+});

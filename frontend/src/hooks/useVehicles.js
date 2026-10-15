@@ -30,16 +30,25 @@ export function useVehicles(filters = {}, { enabled = true } = {}) {
   });
 }
 
-const FREE_VEHICLES = 50;
+const SEARCH_RESULTS = 50;
 
 /**
  * Véhicules sans chauffeur, recherche côté serveur (plaque, marque, modèle) : données d'un
  * Combobox d'affectation, sans limite au nombre de véhicules.
  */
 export function useFreeVehicles({ enabled = true } = {}) {
+  return useVehicleSearch({ enabled, filters: { has_driver: false } });
+}
+
+/**
+ * Recherche de véhicules côté serveur (plaque, marque, modèle, chauffeur) pour un Combobox :
+ * la flotte n'est pas bornée, la liste déroulante n'en montre que les 50 premiers trouvés.
+ * @param {{ enabled?: boolean, filters?: Object }} [options] - filtres fixes (ex. has_driver).
+ */
+export function useVehicleSearch({ enabled = true, filters = {} } = {}) {
   const [query, setQuery] = useState('');
   const search = useDebouncedValue(query.trim(), 250);
-  const result = useVehicles({ has_driver: false, limit: FREE_VEHICLES, ...(search && { search }) }, { enabled });
+  const result = useVehicles({ ...filters, limit: SEARCH_RESULTS, ...(search && { search }) }, { enabled });
   return {
     vehicles: result.data?.vehicles ?? [],
     total: result.data?.pagination?.total ?? 0,

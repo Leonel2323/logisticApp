@@ -31,6 +31,12 @@ describe('describeAccess', () => {
     ]);
   });
 
+  it('names the fuel anomaly review', () => {
+    expect(describeAccess(['fuel:read', 'fuel:anomalies'])).toEqual([
+      { resource: 'fuel', label: 'Carburant', actions: ['consulter', 'voir les anomalies'] },
+    ]);
+  });
+
   it('ignores unknown permissions and handles an empty list', () => {
     expect(describeAccess(['robots:fly'])).toEqual([]);
     expect(describeAccess(undefined)).toEqual([]);

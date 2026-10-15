@@ -50,6 +50,7 @@ const ACTIONS = [
   ['process', 'marquer traité'],
   ['unprocess', 'annuler un traitement'],
   ['reverse', 'contre-passer'],
+  ['anomalies', 'voir les anomalies'],
 ];
 
 /**

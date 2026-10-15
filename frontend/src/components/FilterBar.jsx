@@ -14,7 +14,10 @@ const DEBOUNCE_MS = 300;
  * @typedef {Object} FilterField
  * @property {string} key - Clé du filtre (correspond à une entrée de `filters`).
  * @property {string} label - Libellé affiché au-dessus du champ.
- * @property {'select'|'text'|'combobox'} type
+ * @property {'select'|'text'|'combobox'|'period'} type
+ * @property {{ key: string, label: string, min?: string, max?: string }} [from] - period : début
+ *   (clé du filtre, libellé lu, bornes AAAA-MM-JJ).
+ * @property {{ key: string, label: string, min?: string, max?: string }} [to] - period : fin.
  * @property {FilterFieldOption[]} [options] - Requis si `type === 'select'` ou `'combobox'`.
  * @property {string} [placeholder]
  * @property {string|null} [selectedLabel] - combobox : libellé de la valeur choisie.
@@ -56,6 +59,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
   function renderField(field) {
     const value = filters[field.key] ?? '';
     if (field.type === 'select') return <SelectFilter key={field.key} field={field} value={value} onChange={onFilterChange} />;
+    if (field.type === 'period') return <PeriodFilter key={field.key} field={field} filters={filters} onChange={onFilterChange} />;
     if (field.type === 'combobox') {
       // Recherche + liste déroulante (client, compagnie…) : on tape ou on choisit.
       return (
@@ -96,7 +100,9 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
     );
   }
 
-  const isActive = (field) => filters[field.key] !== undefined && filters[field.key] !== null && filters[field.key] !== '';
+  const hasValue = (key) => filters[key] !== undefined && filters[key] !== null && filters[key] !== '';
+  // Une période compte pour un seul filtre, qu'une borne ou les deux soient posées.
+  const isActive = (field) => (field.type === 'period' ? hasValue(field.from.key) || hasValue(field.to.key) : hasValue(field.key));
   const primary = fields.filter((field) => field.primary);
   const secondary = fields.filter((field) => !field.primary);
   const active = secondary.filter(isActive).length;
@@ -158,6 +164,46 @@ function SelectFilter({ field, value, onChange }) {
         <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
       </div>
     </div>
+  );
+}
+
+/**
+ * Période : deux jours (« [début] au [fin] ») sous un seul libellé visible, pour tenir sur une
+ * ligne avec les autres filtres. Sélecteurs natifs du navigateur (clavier, lecteur d'écran,
+ * calendrier mobile) ; chaque borne garde son libellé lu (« Du », « Au »). Le navigateur ne
+ * renvoie une valeur que pour une date complète : chaque changement s'applique aussitôt, un
+ * champ vidé retire la borne.
+ */
+function PeriodFilter({ field, filters, onChange }) {
+  const input =
+    'min-h-11 w-full min-w-0 cursor-pointer rounded border border-slate-300 bg-white px-3 py-2 text-base tabular-nums text-slate-900 sm:w-40 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400';
+  const bound = (part) => (
+    <>
+      <label htmlFor={`filter-${part.key}`} className="sr-only">
+        {part.label}
+      </label>
+      <input
+        id={`filter-${part.key}`}
+        type="date"
+        value={filters[part.key] ?? ''}
+        min={part.min || undefined}
+        max={part.max || undefined}
+        onChange={(e) => onChange(part.key, e.target.value)}
+        className={input}
+      />
+    </>
+  );
+  return (
+    <fieldset className="flex w-full min-w-0 flex-col gap-1 sm:w-auto">
+      <legend className="mb-1 text-xs font-medium text-slate-600">{field.label}</legend>
+      <div className="flex items-center gap-2">
+        {bound(field.from)}
+        <span className="shrink-0 text-sm text-slate-500" aria-hidden="true">
+          au
+        </span>
+        {bound(field.to)}
+      </div>
+    </fieldset>
   );
 }
 

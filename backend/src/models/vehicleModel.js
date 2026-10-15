@@ -62,7 +62,8 @@ const counterColumns = () => [
   db.raw('(SELECT count(*)::int FROM container_movements m WHERE m.vehicle_id = v.id AND m.cancelled_at IS NULL) AS missions_count'),
   db.raw('(SELECT max(m.movement_datetime) FROM container_movements m WHERE m.vehicle_id = v.id AND m.cancelled_at IS NULL) AS last_mission_at'),
   db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.vehicle_id = v.id) AS has_movements'),
-  db.raw('EXISTS (SELECT 1 FROM fuel_transactions f WHERE f.vehicle_id = v.id) AS has_fuel_transactions'),
+  // Une transaction de carburant supprimée (logiquement) ne compte plus.
+  db.raw('EXISTS (SELECT 1 FROM fuel_transactions f WHERE f.vehicle_id = v.id AND f.deleted_at IS NULL) AS has_fuel_transactions'),
 ];
 
 const DRIVER_COLUMNS = ['d.first_name as driver_first_name', 'd.last_name as driver_last_name', 'd.phone as driver_phone'];
@@ -436,7 +437,7 @@ async function remove(id, trx = null) {
     const counts = await t
       .select(
         t.raw('(SELECT count(*)::int FROM container_movements WHERE vehicle_id = ?) AS movements', [id]),
-        t.raw('(SELECT count(*)::int FROM fuel_transactions WHERE vehicle_id = ?) AS fuel_transactions', [id])
+        t.raw('(SELECT count(*)::int FROM fuel_transactions WHERE vehicle_id = ? AND deleted_at IS NULL) AS fuel_transactions', [id])
       )
       .first();
     const movements = Number(counts?.movements ?? 0);

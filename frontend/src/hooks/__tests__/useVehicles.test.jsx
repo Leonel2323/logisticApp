@@ -6,10 +6,12 @@ import {
   useAssignDriver,
   useCreateVehicle,
   useDeleteVehicle,
+  useFreeVehicles,
   useUnassignDriver,
   useUpdateVehicle,
   useVehicle,
   useVehicleMissions,
+  useVehicleSearch,
   useVehicleStats,
   useVehicles,
   vehicleKey,
@@ -164,5 +166,28 @@ describe('écritures : cache tenu à jour', () => {
 
     await expect(act(() => result.current.mutateAsync({ id: 7, driverId: '12' }))).rejects.toThrow('Déjà affecté.');
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe('recherche de véhicules (Combobox)', () => {
+  it('useVehicleSearch asks the server, 50 results at most, then searches what is typed', async () => {
+    vehicleService.getVehicles.mockResolvedValue({ vehicles: [{ id: 7 }], pagination: { total: 37 } });
+    const { result } = setup(() => useVehicleSearch());
+
+    await waitFor(() => expect(result.current.vehicles).toEqual([{ id: 7 }]));
+    expect(result.current.total).toBe(37);
+    expect(vehicleService.getVehicles).toHaveBeenLastCalledWith({ limit: 50 });
+
+    act(() => result.current.onSearch('  lt-00 '));
+    expect(result.current.searching).toBe(true);
+    await waitFor(() => expect(vehicleService.getVehicles).toHaveBeenLastCalledWith({ limit: 50, search: 'lt-00' }));
+  });
+
+  it('useFreeVehicles keeps its fixed filter: vehicles without driver', async () => {
+    vehicleService.getVehicles.mockResolvedValue({ vehicles: [], pagination: { total: 0 } });
+    const { result } = setup(() => useFreeVehicles());
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(vehicleService.getVehicles).toHaveBeenLastCalledWith({ has_driver: false, limit: 50 });
   });
 });

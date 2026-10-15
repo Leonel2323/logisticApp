@@ -9,7 +9,8 @@ const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 const app = express();
 
 app.use(helmet());
-app.use(cors());
+// Content-Disposition exposé : le frontend (autre origine) lit le nom des fichiers exportés.
+app.use(cors({ exposedHeaders: ['Content-Disposition'] }));
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

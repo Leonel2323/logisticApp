@@ -83,3 +83,50 @@ describe('FilterBar', () => {
     });
   });
 });
+
+describe('FilterBar — période', () => {
+  const PERIOD = {
+    key: 'period',
+    type: 'period',
+    label: 'Période',
+    from: { key: 'date_from', label: 'Du', max: '2026-10-15' },
+    to: { key: 'date_to', label: 'Au', min: '2026-10-01' },
+  };
+
+  it('groups the two native date pickers under one visible legend', () => {
+    render(<FilterBar fields={[PERIOD]} filters={{ date_from: '2026-10-01' }} onFilterChange={vi.fn()} onReset={vi.fn()} />);
+
+    expect(screen.getByRole('group', { name: 'Période' })).toBeInTheDocument();
+    const from = screen.getByLabelText('Du');
+    expect(from).toHaveAttribute('type', 'date');
+    expect(from).toHaveValue('2026-10-01');
+    expect(from).toHaveAttribute('max', '2026-10-15');
+    expect(screen.getByLabelText('Au')).toHaveAttribute('min', '2026-10-01');
+  });
+
+  it('applies a complete date at once, and an emptied field as « no filter »', async () => {
+    const onFilterChange = vi.fn();
+    const user = userEvent.setup();
+    render(<FilterBar fields={[PERIOD]} filters={{ date_from: '2026-10-01' }} onFilterChange={onFilterChange} onReset={vi.fn()} />);
+
+    await user.clear(screen.getByLabelText('Du'));
+    expect(onFilterChange).toHaveBeenLastCalledWith('date_from', '');
+
+    await user.type(screen.getByLabelText('Au'), '2026-10-31');
+    expect(onFilterChange).toHaveBeenLastCalledWith('date_to', '2026-10-31');
+  });
+
+  it('counts a period as one active filter, whichever bound is set', () => {
+    render(
+      <FilterBar
+        collapsible
+        fields={[{ key: 'search', label: 'Recherche', type: 'text', primary: true }, PERIOD]}
+        filters={{ date_from: '2026-10-01', date_to: '2026-10-31' }}
+        onFilterChange={vi.fn()}
+        onReset={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Filtres (1 actif)' })).toBeInTheDocument();
+  });
+});

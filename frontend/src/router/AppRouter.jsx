@@ -22,6 +22,9 @@ import DriverNew from '../pages/DriverNew';
 import DriverDetail from '../pages/DriverDetail';
 import DriverEdit from '../pages/DriverEdit';
 import Fuel from '../pages/Fuel';
+import FuelNew from '../pages/FuelNew';
+import FuelDetail from '../pages/FuelDetail';
+import FuelEdit from '../pages/FuelEdit';
 import ImportExcel from '../pages/ImportExcel';
 import Profile from '../pages/Profile';
 import ChangePassword from '../pages/ChangePassword';
@@ -115,6 +118,14 @@ export function AppRoutes() {
           </Route>
           <Route element={<RequirePermission permission="fuel:read" />}>
             <Route path="/fuel" element={<Fuel />} />
+            <Route path="/fuel/:id" element={<FuelDetail />} />
+          </Route>
+          {/* Saisie d'un plein : admin, supervisor et operator ; modification : admin, supervisor. */}
+          <Route element={<RequirePermission permission="fuel:create" />}>
+            <Route path="/fuel/new" element={<FuelNew />} />
+          </Route>
+          <Route element={<RequirePermission permission="fuel:update" />}>
+            <Route path="/fuel/:id/edit" element={<FuelEdit />} />
           </Route>
           <Route element={<RequirePermission permission="imports:create" />}>
             <Route path="/import" element={<ImportExcel />} />

@@ -162,6 +162,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Chauffeurs (`drivers:*`) | CRUD | CRU | R | R |
 | Affecter / retirer un véhicule (`drivers:assign`) | ✓ | ✓ | — | — |
 | Carburant (`fuel:*`) | CRUD | CRU | CR | R |
+| Anomalies de carburant (`fuel:anomalies`) | ✓ | ✓ | — | — |
 | Ventes (`sales:*`) | CRUD | CRU | R | R |
 | Caisse (`cash:read`, `cash:create`) | CR | CR | — | R |
 | Contre-écriture de caisse (`cash:reverse`) | ✓ | ✓ | — | — |
@@ -194,7 +195,8 @@ Exceptions : `POST /containers/:id/mark-processed` → `containers:process` ;
 `POST /containers/:id/cancel-processing` → `containers:unprocess` ;
 `PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update` ;
 `POST /vehicles/:id/assign-driver` et `POST /vehicles/:id/unassign-driver` → `vehicles:assign` ;
-`POST /drivers/:id/assign-vehicle` et `POST /drivers/:id/unassign-vehicle` → `drivers:assign`.
+`POST /drivers/:id/assign-vehicle` et `POST /drivers/:id/unassign-vehicle` → `drivers:assign` ;
+`GET /fuel/anomalies` → `fuel:anomalies`.
 
 Cette matrice est vérifiée automatiquement : un test envoie une requête réelle sur chaque route
 pour chaque profil (admin, supervisor avec et sans délégation, operator, viewer, sans token).
@@ -1342,6 +1344,125 @@ Rôles : `admin`, `supervisor` (`drivers:assign`). Corps facultatif : `reason`. 
 L'affectation par le véhicule (`POST /vehicles/:id/assign-driver`) reste disponible ; les deux écrans
 produisent le même résultat en base. Un chauffeur supprimé ou inactif est refusé aux deux endroits.
 
+## Carburant
+
+Ravitaillements de la flotte : saisie, coûts calculés, KPIs de consommation et détection d'anomalies.
+Une transaction supprimée l'est **logiquement** : elle disparaît des listes, des KPIs et des contrôles,
+mais sa ligne reste (une dépense ne s'efface jamais).
+
+**Transaction** (liste, fiche, création, modification) :
+
+```json
+{
+  "id": 31,
+  "vehicle_id": 7,
+  "quantity_liters": 120,
+  "amount": 99600,
+  "mileage": 152300,
+  "station": "Total Bonabéri",
+  "transaction_date": "2026-10-12",
+  "created_at": "2026-10-12T09:00:00.000Z",
+  "updated_at": "2026-10-12T09:00:00.000Z",
+  "created_by": 2,
+  "previous_mileage": 151900,
+  "distance_km": 400,
+  "cost_per_liter": 830,
+  "cost_per_km": 249,
+  "consumption_l_per_100km": 30,
+  "vehicle": { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR", "brand": "Mercedes", "model": "Actros", "is_deleted": false },
+  "recorded_by": "Awa Ndiaye",
+  "anomalies": []
+}
+```
+
+- **Calculs** (méthode « plein à plein », recalculés à chaque lecture) : `cost_per_liter` = montant / litres ;
+  `distance_km` = kilométrage − kilométrage du plein précédent du même véhicule ; `cost_per_km` = montant /
+  distance ; `consumption_l_per_100km` = litres / distance × 100. Premier plein ou distance nulle :
+  `distance_km`, `cost_per_km` et `consumption_l_per_100km` valent `null`.
+- **Anomalies** : `consommation_elevee` (consommation > 2 × la moyenne pondérée des autres pleins du véhicule)
+  et `prix_litre_eleve` (prix du litre > 1,5 × la moyenne de la flotte sur les 90 jours précédents). Pas de
+  verdict sous 3 transactions de référence. Chaque anomalie : `{ code, message, value, reference, ratio }`.
+- **Confidentialité** : `anomalies` (transactions) et `anomalies_count` (KPIs) ne sont renvoyés qu'aux
+  détenteurs de `fuel:anomalies` (admin, supervisor) ; pour les autres, ces champs sont **absents**.
+- La fiche (`GET /fuel/:id`) ajoute `vehicle.mileage` (compteur) et `vehicle.driver` (chauffeur actuel,
+  téléphone complet).
+
+**Filtres** (liste, KPIs, anomalies) : `vehicle_id`, `station` (exacte, sans casse), `date_from`, `date_to`
+(AAAA-MM-JJ, bornes incluses), `search` (station ou plaque, espaces et tirets ignorés). Pagination :
+`page` (1), `limit` (10 par défaut, 100 au maximum). **400** `"La date de début ne peut pas être postérieure à la date de fin."`
+
+### `GET /fuel`
+
+**200** : `{ "transactions": [...], "pagination": {...} }`, plus récentes d'abord.
+
+### `GET /fuel/stats`
+
+KPIs sur les filtres (sans pagination), moyennes **pondérées** (Σ montants / Σ litres…) :
+`{ "count", "total_liters", "total_amount", "total_distance_km", "cost_per_liter_avg", "cost_per_km_avg",
+"consumption_l_per_100km_avg", "anomalies_count" }`. Une moyenne sans donnée vaut `null`.
+
+### `GET /fuel/stats/vehicle/:vehicleId`
+
+KPIs du véhicule, `vehicle`, `last_mileage`, `last_transaction_date` et `monthly` : une ligne par mois
+(`month` AAAA-MM et les mêmes KPIs) sur `months` mois (1 à 24, **12** par défaut), mois sans plein à zéro.
+**404** `"Véhicule introuvable."`
+
+### `GET /fuel/anomalies`
+
+`admin`, `supervisor`. Transactions suspectes de la flotte (filtres et pagination ci-dessus).
+**200** : `{ "transactions": [...], "pagination": {...} }`.
+
+### `GET /fuel/stations`
+
+Stations des transactions actives, les plus utilisées d'abord (200 au plus), regroupées sans tenir compte
+de la casse et nommées par leur orthographe la plus fréquente : `{ "stations": [{ "name": "Total Bonabéri", "count": 12 }] }`.
+Sert au filtre de la liste et aux suggestions du formulaire (une seule orthographe par station).
+
+### `GET /fuel/export`
+
+Export CSV de **toutes** les transactions filtrées (mêmes filtres que la liste, sans pagination), plus
+récentes d'abord ; `suspicious=true` : transactions suspectes seulement (**403** sans `fuel:anomalies`).
+Réponse `text/csv; charset=utf-8` en pièce jointe (`Content-Disposition`, exposé au frontend par CORS),
+nommée d'après la période (`carburant_2026-04-01_2026-04-30.csv`, sinon la date du jour à Douala).
+
+- Format Excel français : BOM UTF-8, séparateur `;`, virgule décimale, dates JJ/MM/AAAA.
+- Colonne `Anomalies` pour admin et supervisor seulement.
+- Une cellule commençant par `=`, `+`, `-` ou `@` est neutralisée (injection de formule).
+- 10 000 lignes au plus : **400** `"Trop de transactions à exporter (12 345) : affinez les filtres (période, véhicule) pour en exporter 10 000 au plus."`
+- Chaque export est tracé au journal d'audit (`fuel.export` : filtres, nombre de lignes).
+
+### `GET /fuel/:id`
+
+**404** `"Transaction de carburant introuvable."`
+
+### `POST /fuel`
+
+`admin`, `supervisor`, `operator`. L'auteur (`created_by`) est l'utilisateur connecté.
+
+| Champ | Règle |
+|---|---|
+| `vehicle_id` | requis ; véhicule existant (**404** `"Le véhicule #7 n'existe pas."`) |
+| `quantity_liters` | requis, > 0, ≤ 1 000, 2 décimales au plus |
+| `amount` | requis, > 0 (FCFA), 2 décimales au plus |
+| `mileage` | requis, entier ≥ 0 |
+| `station` | optionnel, 100 caractères au plus (vide → `null`) |
+| `transaction_date` | requis, AAAA-MM-JJ, pas dans le futur (heure de Douala) |
+
+**201** : la transaction calculée. **409** si le kilométrage ne s'insère pas dans l'historique du véhicule
+(un ticket antérieur doit se placer entre ses voisins) :
+`"Kilométrage incohérent : 152 300 km est inférieur au relevé du 05/10/2026 (152 800 km). Le compteur d'un véhicule ne peut pas reculer."`
+Le compteur de la fiche véhicule avance avec les pleins, sans jamais reculer.
+
+### `PUT /fuel/:id`
+
+`admin`, `supervisor`. Modification partielle, mêmes règles (le kilométrage est revérifié si le véhicule,
+la date ou le kilométrage change). **400** `"Aucune modification à enregistrer."` ; **404**. Le journal
+d'audit garde l'avant et l'après de chaque champ modifié.
+
+### `DELETE /fuel/:id`
+
+`admin`. Suppression logique. **204** ; **404**.
+
 ## Import Excel
 
 ### `POST /imports/excel?mode=preview|commit`
@@ -1631,9 +1752,19 @@ date impossible comme le 30 février) ; **403** pour tout autre rôle qu'`admin`
 | DELETE | `/drivers/:id` | admin | 204 |
 | POST | `/drivers/:id/assign-vehicle` | admin, supervisor | 200 |
 | POST | `/drivers/:id/unassign-vehicle` | admin, supervisor | 200 |
+| GET | `/fuel` | connecté | 200 |
+| GET | `/fuel/stats` | connecté | 200 |
+| GET | `/fuel/stats/vehicle/:vehicleId` | connecté | 200 |
+| GET | `/fuel/anomalies` | admin, supervisor | 200 |
+| GET | `/fuel/stations` | connecté | 200 |
+| GET | `/fuel/export` | connecté (suspectes : admin, supervisor) | 200 |
+| GET | `/fuel/:id` | connecté | 200 |
+| POST | `/fuel` | admin, supervisor, operator | 201 |
+| PUT | `/fuel/:id` | admin, supervisor | 200 |
+| DELETE | `/fuel/:id` | admin | 204 |
 | POST | `/imports/excel` | admin, supervisor délégué | 200 |
 
-Les autres ressources (carburant, mouvements, ventes, dépenses,
+Les autres ressources (mouvements, ventes, dépenses,
 plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici ; leurs
 permissions sont déjà appliquées (voir [Permissions](#permissions)).
 

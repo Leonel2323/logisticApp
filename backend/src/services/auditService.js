@@ -41,13 +41,14 @@ async function log({ userId = null, action, resource, resourceId = null, details
  * `work(trx)` fait l'écriture ; un résultat nul (introuvable) n'est pas journalisé.
  * @param {import('express').Request} req - auteur (req.user) et IP
  * @param {{ action: string, resource: string, resourceId?: string|number,
- *           details?: (result: any) => object }} spec
+ *           details?: (result: any) => object, skip?: (result: any) => boolean }} spec
  * @param {(trx: any) => Promise<any>} work
  */
 async function record(req, spec, work) {
   return db.transaction(async (trx) => {
     const result = await work(trx);
-    if (!result) return result;
+    // skip(result) : l'action n'a rien changé (modification sans effet) → rien à journaliser.
+    if (!result || spec.skip?.(result)) return result;
     await log(
       {
         userId: req.user?.id ?? null,

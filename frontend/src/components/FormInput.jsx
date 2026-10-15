@@ -19,6 +19,9 @@
  * @param {string} [props.autoCapitalize] - Clavier mobile en majuscules (ex. "characters" pour un code).
  * @param {boolean} [props.spellCheck] - false pour un code ou un numéro (pas de correcteur).
  * @param {string} [props.inputClassName] - Classes ajoutées au champ (ex. chasse fixe d'un numéro).
+ * @param {string} [props.min] - Borne basse (ex. jour minimal d'un champ date).
+ * @param {string} [props.max] - Borne haute (ex. aujourd'hui pour une date passée).
+ * @param {string} [props.list] - id d'un <datalist> de suggestions (saisie libre conservée).
  */
 export default function FormInput({
   label,
@@ -37,6 +40,9 @@ export default function FormInput({
   autoCapitalize,
   spellCheck,
   inputClassName = '',
+  min,
+  max,
+  list,
 }) {
   const errorId = `${name}-error`;
   const hintId = `${name}-hint`;
@@ -59,6 +65,9 @@ export default function FormInput({
         autoFocus={autoFocus}
         autoCapitalize={autoCapitalize}
         spellCheck={spellCheck}
+        min={min}
+        max={max}
+        list={list}
         aria-required={required || undefined}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : hint ? hintId : undefined}
