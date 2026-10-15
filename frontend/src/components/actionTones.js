@@ -16,6 +16,11 @@ export const ACTION_TONES = {
     icon: 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:ring-emerald-400',
     card: 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 focus-visible:ring-emerald-400',
   },
+  // Action courante sans couleur propre (ex. réinitialiser un mot de passe).
+  neutral: {
+    icon: 'text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-slate-400',
+    card: 'border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:ring-slate-400',
+  },
   danger: {
     icon: 'text-red-600 hover:bg-red-50 hover:text-red-700 focus-visible:ring-red-400',
     card: 'border-red-200 text-red-700 hover:bg-red-50 focus-visible:ring-red-400',

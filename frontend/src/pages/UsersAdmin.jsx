@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import CardAction from '../components/CardAction';
 import Modal from '../components/Modal';
+import { LockIcon, LogOutIcon, PencilIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../components/icons';
 import Pagination from '../components/Pagination';
 import Table from '../components/Table';
 import { CreateUserDialog, EditUserDialog, ResetPasswordDialog } from '../components/UserDialogs';
@@ -23,6 +25,121 @@ function Badge({ tone = 'slate', children }) {
     red: 'bg-red-50 text-red-800 ring-red-200',
   };
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${tones[tone]}`}>{children}</span>;
+}
+
+/**
+ * Compte sur mobile : identité, rôle et états en badges, actions en pied de carte (cibles 44 px).
+ * Mêmes actions et mêmes noms accessibles que le tableau ; on ne se désactive jamais soi-même.
+ */
+function UserCard({ account, self, canManage, reactivating, onEdit, onReset, onDeactivate, onReactivate }) {
+  const name = account.full_name;
+  return (
+    <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start gap-3 pb-4">
+        <span
+          aria-hidden="true"
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${
+            account.is_active ? 'bg-gradient-to-br from-slate-800 to-slate-950 text-white' : 'bg-slate-200 text-slate-500'
+          }`}
+        >
+          {initials(name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 break-words font-semibold text-slate-900">
+              {name}
+              {self && <span className="font-normal text-slate-500"> (vous)</span>}
+            </p>
+            {account.is_active ? <Badge tone="emerald">Actif</Badge> : <Badge>Désactivé</Badge>}
+          </div>
+          <p className="break-all text-sm text-slate-600">{account.email}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
+              <ShieldIcon className="h-3.5 w-3.5 text-slate-500" />
+              {roleLabel(account.role)}
+            </span>
+            {account.can_import && <Badge tone="emerald">Import délégué</Badge>}
+            {account.must_change_password && <Badge tone="amber">Mot de passe temporaire</Badge>}
+          </div>
+        </div>
+      </div>
+
+      {canManage && (
+        <div className="mt-auto grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+          <CardAction tone="edit" onClick={() => onEdit(account)} label={`Modifier le compte de ${name}`} text="Modifier" icon={<PencilIcon className="h-4 w-4" />} />
+          <CardAction
+            tone="neutral"
+            onClick={() => onReset(account)}
+            label={`Réinitialiser le mot de passe de ${name}`}
+            text="Mot de passe"
+            icon={<LockIcon className="h-4 w-4" />}
+          />
+          {!self &&
+            (account.is_active ? (
+              <CardAction
+                tone="danger"
+                onClick={() => onDeactivate(account)}
+                label={`Désactiver le compte de ${name}`}
+                text="Désactiver"
+                icon={<LogOutIcon className="h-4 w-4" />}
+              />
+            ) : (
+              <CardAction
+                tone="assign"
+                onClick={() => !reactivating && onReactivate(account)}
+                label={`Réactiver le compte de ${name}`}
+                text="Réactiver"
+                icon={<UndoIcon className="h-4 w-4" />}
+              />
+            ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+// Squelette à la forme du contenu : rien ne saute à l'arrivée des comptes.
+function UsersSkeleton() {
+  const rows = Array.from({ length: 5 }, (_, index) => index);
+  const bar = 'rounded bg-slate-200 motion-safe:animate-pulse';
+  return (
+    <div role="status" aria-busy="true" aria-label="Chargement des comptes">
+      <span className="sr-only">Chargement des comptes…</span>
+      <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white xl:block" aria-hidden="true">
+        <div className="h-11 border-b border-slate-200 bg-slate-50" />
+        {rows.map((row) => (
+          <div key={row} className="flex items-center gap-6 border-b border-slate-100 px-4 py-3 last:border-0">
+            <div className="h-9 w-9 rounded-lg bg-slate-200 motion-safe:animate-pulse" />
+            <div className="w-48 space-y-1.5">
+              <div className={`h-4 w-36 ${bar}`} />
+              <div className="h-3 w-44 rounded bg-slate-100 motion-safe:animate-pulse" />
+            </div>
+            <div className={`h-4 w-24 ${bar}`} />
+            <div className="h-5 w-16 rounded-full bg-slate-100 motion-safe:animate-pulse" />
+            <div className="ml-auto h-8 w-48 rounded bg-slate-100 motion-safe:animate-pulse" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:hidden" aria-hidden="true">
+        {rows.map((row) => (
+          <div key={row} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="h-11 w-11 rounded-xl bg-slate-200 motion-safe:animate-pulse" />
+              <div className="flex-1 space-y-2">
+                <div className={`h-4 w-2/3 ${bar}`} />
+                <div className="h-3 w-4/5 rounded bg-slate-100 motion-safe:animate-pulse" />
+                <div className="h-5 w-24 rounded-full bg-slate-100 motion-safe:animate-pulse" />
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <div className="h-11 rounded-lg bg-slate-100 motion-safe:animate-pulse" />
+              <div className="h-11 rounded-lg bg-slate-100 motion-safe:animate-pulse" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Confirmation de désactivation ; le refus du serveur (dernier admin…) s'affiche sur place. */
@@ -88,14 +205,17 @@ export default function UsersAdmin() {
   const [dialog, setDialog] = useState(null); // { type: 'create' | 'edit' | 'reset' | 'deactivate', user? }
   const updateUser = useUpdateUser();
 
+  // Filtres lus dans l'URL, nettoyés : une URL modifiée à la main ne provoque jamais un 400.
   const filters = useMemo(() => {
-    const result = { page: Number(searchParams.get('page')) || 1, limit: LIMIT };
+    const page = Number(searchParams.get('page'));
+    const result = { page: Number.isInteger(page) && page > 0 ? page : 1, limit: LIMIT };
     const role = searchParams.get('role');
     const isActive = searchParams.get('is_active');
-    if (role) result.role = role;
+    if (role && role in ROLE_LABELS) result.role = role;
     if (isActive === 'true' || isActive === 'false') result.is_active = isActive;
     return result;
   }, [searchParams]);
+  const hasFilters = Boolean(filters.role || filters.is_active);
 
   const { data, isLoading, isError, error, refetch } = useUsers(filters);
   const users = data?.users ?? [];
@@ -111,6 +231,8 @@ export default function UsersAdmin() {
   }
 
   async function reactivate(user) {
+    // Double appui : une seule réactivation.
+    if (updateUser.isPending) return;
     try {
       await updateUser.mutateAsync({ id: user.id, data: { is_active: true }, successMessage: `Compte de ${user.full_name} réactivé.` });
     } catch (err) {
@@ -217,27 +339,43 @@ export default function UsersAdmin() {
     });
   }
 
+  const cardActions = {
+    onEdit: (row) => setDialog({ type: 'edit', user: row }),
+    onReset: (row) => setDialog({ type: 'reset', user: row }),
+    onDeactivate: (row) => setDialog({ type: 'deactivate', user: row }),
+    onReactivate: reactivate,
+  };
+
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Comptes utilisateurs</h1>
           <p className="mt-1 text-sm text-slate-500" aria-live="polite">
-            {isLoading ? 'Chargement…' : `${total} compte${total > 1 ? 's' : ''}`}
+            {isLoading ? (
+              <span className="inline-block h-4 w-20 rounded bg-slate-200 align-middle motion-safe:animate-pulse" aria-hidden="true" />
+            ) : (
+              <>
+                <span className="font-medium tabular-nums text-slate-700">{`${total} compte${total > 1 ? 's' : ''}`}</span>
+                <span className="hidden sm:inline"> · accès à l’application, rôles et mots de passe</span>
+              </>
+            )}
           </p>
         </div>
         {canCreate && (
           <button
             type="button"
             onClick={() => setDialog({ type: 'create' })}
-            className="min-h-11 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 sm:w-auto"
           >
+            <UserPlusIcon className="h-4 w-4" />
             Nouveau compte
           </button>
         )}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-white p-4 ring-1 ring-slate-200">
+      {/* Mobile : les deux filtres côte à côte, sur toute la largeur. */}
+      <div className="mt-4 grid grid-cols-2 items-end gap-3 rounded-xl bg-white p-4 ring-1 ring-slate-200 sm:flex sm:flex-wrap">
         <div className="flex flex-col gap-1">
           <label htmlFor="filtre-role" className="text-xs font-medium text-slate-600">
             Rôle
@@ -285,9 +423,44 @@ export default function UsersAdmin() {
               Réessayer
             </button>
           </div>
+        ) : isLoading ? (
+          <UsersSkeleton />
+        ) : users.length === 0 ? (
+          <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">
+              <UsersIcon className="h-6 w-6" />
+            </span>
+            <p className="mt-4 text-sm text-slate-600">{hasFilters ? 'Aucun compte ne correspond à ces filtres.' : 'Aucun compte pour le moment.'}</p>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="mt-4 min-h-11 cursor-pointer rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              >
+                Effacer les filtres
+              </button>
+            )}
+          </div>
         ) : (
           <>
-            <Table columns={columns} data={users} loading={isLoading} emptyMessage="Aucun compte ne correspond à ces filtres." />
+            {/* Grand écran (≥ 1280 px, menu latéral compris) : tableau ; en dessous, cartes compactes
+                (le tableau déborderait de son cadre). */}
+            <div className="hidden xl:block">
+              <Table columns={columns} data={users} emptyMessage="Aucun compte ne correspond à ces filtres." />
+            </div>
+            <ul aria-label="Comptes" className="grid gap-3 sm:grid-cols-2 xl:hidden">
+              {users.map((row) => (
+                <li key={row.id}>
+                  <UserCard
+                    account={row}
+                    self={row.id === currentUser?.id}
+                    canManage={canManage}
+                    reactivating={updateUser.isPending}
+                    {...cardActions}
+                  />
+                </li>
+              ))}
+            </ul>
             <Pagination page={filters.page} limit={LIMIT} total={total} onPageChange={(page) => updateParams({ page })} />
           </>
         )}

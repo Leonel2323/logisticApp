@@ -129,7 +129,7 @@ describe('UsersAdmin — liste', () => {
   it('shows an empty state and the API error with a retry button', async () => {
     const user = userEvent.setup();
     mockList({ users: [] });
-    const { unmount } = renderPage();
+    const { unmount } = renderPage('/admin/users?role=viewer');
     expect(screen.getByText('Aucun compte ne correspond à ces filtres.')).toBeInTheDocument();
     unmount();
 
@@ -338,5 +338,84 @@ describe('UsersAdmin — mot de passe et statut', () => {
     await user.click(within(row('Marie Fotso')).getByRole('button', { name: 'Réactiver le compte de Marie Fotso' }));
 
     expect(mocks.showToast).toHaveBeenCalledWith('Erreur interne du serveur.', 'error');
+  });
+});
+
+describe('UsersAdmin — mobile (cartes)', () => {
+  const cards = () => within(screen.getByRole('list', { name: 'Comptes' })).getAllByRole('listitem');
+  const card = (name) => cards().find((item) => item.textContent.includes(name));
+
+  it('shows one compact card per account: identity, role, status and delegation in words', () => {
+    renderPage();
+
+    expect(cards()).toHaveLength(4);
+    expect(card('Awa Ndjock')).toHaveTextContent('(vous)');
+    expect(card('Awa Ndjock')).toHaveTextContent('compte1@example.com');
+    expect(card('Paul Mbarga')).toHaveTextContent('Superviseur');
+    expect(card('Paul Mbarga')).toHaveTextContent('Import délégué');
+    expect(card('Jean Eto')).toHaveTextContent('Mot de passe temporaire');
+    expect(card('Marie Fotso')).toHaveTextContent('Désactivé');
+  });
+
+  it('offers the actions of each account, never deactivating oneself', () => {
+    renderPage();
+
+    const names = (name) => within(card(name)).getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(names('Awa Ndjock')).toEqual(['Modifier le compte de Awa Ndjock', 'Réinitialiser le mot de passe de Awa Ndjock']);
+    expect(names('Paul Mbarga')).toContain('Désactiver le compte de Paul Mbarga');
+    expect(names('Marie Fotso')).toContain('Réactiver le compte de Marie Fotso');
+  });
+
+  it('opens the same dialogs as the table', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(within(card('Paul Mbarga')).getByRole('button', { name: 'Désactiver le compte de Paul Mbarga' }));
+
+    expect(screen.getByRole('dialog', { name: 'Désactiver le compte ?' })).toBeInTheDocument();
+  });
+
+  it('reactivates from a card, once even on a double tap', async () => {
+    const user = userEvent.setup();
+    mocks.useUpdateUser.mockReturnValue({ mutateAsync: mocks.updateUser, isPending: true });
+    renderPage();
+
+    await user.click(within(card('Marie Fotso')).getByRole('button', { name: 'Réactiver le compte de Marie Fotso' }));
+
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('shows no action to a read-only profile', () => {
+    asUser(['users:read'], 2);
+    renderPage();
+
+    expect(within(card('Paul Mbarga')).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('shows a skeleton while loading, never an empty list', () => {
+    mockList({ users: [], isLoading: true });
+    renderPage();
+
+    expect(screen.getByRole('status', { name: 'Chargement des comptes' })).toBeInTheDocument();
+    expect(screen.queryByText('Aucun compte ne correspond à ces filtres.')).not.toBeInTheDocument();
+  });
+
+  it('offers to clear the filters that hide every account', async () => {
+    const user = userEvent.setup();
+    mockList({ users: [] });
+    renderPage('/admin/users?role=viewer&is_active=false');
+
+    await user.click(screen.getByRole('button', { name: 'Effacer les filtres' }));
+
+    expect(location()).toBe('/admin/users');
+  });
+});
+
+describe('UsersAdmin — URL nettoyée', () => {
+  it('never sends a value that would cause a 400 (hand-edited URL)', () => {
+    renderPage('/admin/users?role=pirate&is_active=peut-etre&page=-3');
+
+    expect(mocks.useUsers).toHaveBeenLastCalledWith({ page: 1, limit: 20 });
+    expect(screen.getByLabelText('Rôle')).toHaveValue('');
   });
 });
