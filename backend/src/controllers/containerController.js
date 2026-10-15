@@ -111,4 +111,13 @@ async function movements(req, res, next) {
   }
 }
 
-module.exports = { list, detail, create, update, remove, markProcessed, cancelProcessing, movements };
+// Indicateurs de la liste (cartes de filtrage de l'écran) : conteneurs par état, restant à traiter.
+async function listStats(req, res, next) {
+  try {
+    return success(res, await containerModel.getListStats());
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { list, listStats, detail, create, update, remove, markProcessed, cancelProcessing, movements };

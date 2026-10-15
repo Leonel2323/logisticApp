@@ -90,7 +90,7 @@ describe('useMarkContainerProcessed — mise à jour immédiate', () => {
     await act(async () => result.current.mutateAsync(VARIABLES));
 
     expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
-      ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['container', '7'],
+      ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['booking-list-stats'], ['container-list-stats'], ['container', '7'],
     ]);
   });
 

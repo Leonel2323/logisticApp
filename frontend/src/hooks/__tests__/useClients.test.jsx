@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useClient, useClientOptions, useClients, useCreateClient, useDeleteClient, useUpdateClient } from '../useClients';
+import { useClient, useClientListStats, useClientOptions, useClients, useCreateClient, useDeleteClient, useUpdateClient } from '../useClients';
 
 const clientService = vi.hoisted(() => ({
   getClients: vi.fn(),
+  getClientListStats: vi.fn(),
   getClientOptions: vi.fn(),
   getClientById: vi.fn(),
   createClient: vi.fn(),
@@ -138,6 +139,7 @@ describe('mutations — invalidation du cache', () => {
     expect(created).toEqual({ id: 9, code: 'CLI0009' });
     expect(clientService.createClient).toHaveBeenCalledWith({ name: 'PULLMAN' });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clients'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client-list-stats'] });
   });
 
   it('create exposes the backend message on failure, without invalidating', async () => {
@@ -158,7 +160,7 @@ describe('mutations — invalidation du cache', () => {
     await act(() => result.current.mutateAsync({ id: '7', data: { city: 'Douala' } }));
 
     expect(clientService.updateClient).toHaveBeenCalledWith('7', { city: 'Douala' });
-    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['clients'], ['client', '7']]);
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['clients'], ['client-list-stats'], ['client', '7']]);
   });
 
   it('delete refreshes the lists and forgets the deleted detail, and not on failure', async () => {
@@ -174,5 +176,28 @@ describe('mutations — invalidation du cache', () => {
     // Le détail n'est pas invalidé (il serait rechargé → 404) mais retiré du cache.
     expect(remove).toHaveBeenCalledWith({ queryKey: ['client', '7'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['clients'] });
+  });
+});
+
+describe('useClientListStats', () => {
+  it('reads the cards counters (by type) under a shared key', async () => {
+    const stats = { total: 2, by_type: { client: 1, fournisseur: 1, salarie: 0 } };
+    clientService.getClientListStats.mockResolvedValue(stats);
+    const { result } = setup(() => useClientListStats());
+
+    await waitFor(() => expect(result.current.data).toEqual(stats));
+    expect(clientService.getClientListStats).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['update', () => useUpdateClient(), { id: '7', data: { type: 'salarie' } }, 'updateClient'],
+    ['delete', () => useDeleteClient(), 7, 'deleteClient'],
+  ])('%s refreshes the cards counters (a type may change)', async (_name, hook, variables, method) => {
+    clientService[method].mockResolvedValue({ id: 7 });
+    const { result, invalidate } = setup(hook);
+
+    await act(() => result.current.mutateAsync(variables));
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client-list-stats'] });
   });
 });

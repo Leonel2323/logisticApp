@@ -223,8 +223,25 @@ async function remove(id, trx = db) {
   return client;
 }
 
+/**
+ * Indicateurs de la liste (cartes de filtrage) : clients par type. Le total reste celui
+ * de la liste, même pour un type inconnu de l'application (hors contrainte).
+ */
+async function getListStats() {
+  const rows = await db(TABLE).groupBy('type').select('type', db.raw('count(*)::int AS count'));
+
+  const byType = Object.fromEntries(CLIENT_TYPES.map((type) => [type, 0]));
+  let total = 0;
+  rows.forEach((row) => {
+    total += Number(row.count);
+    if (row.type in byType) byType[row.type] = Number(row.count);
+  });
+  return { total, by_type: byType };
+}
+
 module.exports = {
   findAll,
+  getListStats,
   findById,
   findByName,
   findPaginated,

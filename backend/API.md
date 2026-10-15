@@ -482,6 +482,29 @@ Liste triée des compagnies maritimes des bookings actifs, sans doublon. Elle se
 { "success": true, "data": ["CMA CGM", "MAERSK", "MSC"], "error": null }
 ```
 
+### `GET /bookings/stats`
+
+Indicateurs de la liste (cartes de filtrage) : bookings actifs par statut calculé, sur le même
+périmètre que `GET /bookings` sans filtre. Chaque statut figure, même à zéro.
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "total": 114,
+    "by_status": { "en_cours": 47, "retard": 44, "cloture": 23 },
+    "remaining_containers": 323,
+    "late_containers": 109
+  },
+  "error": null
+}
+```
+
+`remaining_containers` : conteneurs non traités de tous les bookings actifs ;
+`late_containers` : ceux des bookings en retard.
+
 ### `GET /bookings/:id`
 
 Le booking, son statut, son client (`client_name`, `client_code`) et **tous** ses conteneurs.
@@ -705,6 +728,17 @@ curl "http://localhost:5000/api/clients?type=client&search=PULLMAN&page=1&limit=
 
 **Erreur 400** : `"Le type doit être l'une des valeurs : client, fournisseur, salarie."`
 
+### `GET /clients/stats`
+
+Indicateurs de la liste (cartes de filtrage) : clients par type. `total` est celui de
+`GET /clients` sans filtre ; chaque type figure, même à zéro.
+
+**200**
+
+```json
+{ "success": true, "data": { "total": 52, "by_type": { "client": 18, "fournisseur": 15, "salarie": 19 } }, "error": null }
+```
+
 ### `GET /clients/:id`
 
 Le client et ses compteurs de bookings :
@@ -817,6 +851,17 @@ booking (un conteneur ne reçoit un client propre que s'il diffère de celui du 
 ```
 
 Pour obtenir seulement le total, utiliser `?limit=1` et lire `pagination.total`.
+
+### `GET /containers/stats`
+
+Indicateurs de la liste (cartes de filtrage) : conteneurs par état, sur le même périmètre que
+`GET /containers` sans filtre. `pending` : conteneurs non traités. Chaque état figure, même à zéro.
+
+**200**
+
+```json
+{ "success": true, "data": { "total": 516, "by_state": { "PLEIN": 423, "VIDE": 93 }, "pending": 323 }, "error": null }
+```
 
 ### `GET /containers/:id`
 
@@ -1780,17 +1825,20 @@ Marque comme lues toutes les notifications actuelles du compte. **200** : le nou
 | POST | `/cash-transactions/:id/reverse` | admin, supervisor | 201 |
 | GET | `/bookings` | connecté | 200 |
 | GET | `/bookings/shipping-companies` | connecté | 200 |
+| GET | `/bookings/stats` | connecté | 200 |
 | GET | `/bookings/:id` | connecté | 200 |
 | GET | `/bookings/:id/stats` | connecté | 200 |
 | POST | `/bookings` | admin, supervisor | 201 |
 | PUT | `/bookings/:id` | admin, supervisor | 200 |
 | DELETE | `/bookings/:id` | admin | 204 |
 | GET | `/clients` | connecté | 200 |
+| GET | `/clients/stats` | connecté | 200 |
 | GET | `/clients/:id` | connecté | 200 |
 | POST | `/clients` | admin, supervisor | 201 |
 | PUT | `/clients/:id` | admin, supervisor | 200 |
 | DELETE | `/clients/:id` | admin | 204 |
 | GET | `/containers` | connecté | 200 |
+| GET | `/containers/stats` | connecté | 200 |
 | GET | `/containers/:id` | connecté | 200 |
 | GET | `/containers/:id/movements` | connecté | 200 |
 | POST | `/containers` | admin, supervisor, operator | 201 |

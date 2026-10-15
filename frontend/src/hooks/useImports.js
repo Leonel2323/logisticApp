@@ -5,7 +5,13 @@ import { useToast } from '../context/ToastContext';
 // Données que l'import peut créer ou modifier.
 // 'client' : l'import complète les téléphones des clients existants (fiches ouvertes).
 // 'vehicle-stats' : les tracteurs et remorques créés changent les indicateurs de la flotte.
-const IMPORTED_QUERY_KEYS = ['bookings', 'booking', 'booking-stats', 'containers', 'container', 'clients', 'client', 'vehicles', 'vehicle', 'vehicle-stats'];
+// '*-list-stats' : cartes des listes Bookings, Conteneurs et Clients.
+const IMPORTED_QUERY_KEYS = [
+  'bookings', 'booking', 'booking-stats', 'booking-list-stats',
+  'containers', 'container', 'container-list-stats',
+  'clients', 'client', 'client-list-stats',
+  'vehicles', 'vehicle', 'vehicle-stats',
+];
 
 /** Aperçu : aucune écriture, l'erreur éventuelle est affichée dans la page. */
 export function usePreviewExcelImport() {

@@ -8,18 +8,21 @@ import {
   revertProcessedContainer,
 } from '../utils/bookingStats';
 import { todayInDouala } from '../utils/date';
-import { bookingStatsKey } from './useBookings';
+import { BOOKING_LIST_STATS_KEY, bookingStatsKey } from './useBookings';
 import { retryUnlessNotFound } from './queryRetry';
 
 // Clé du détail : l'id arrive en texte depuis l'URL ("7") et en nombre depuis
 // l'API (7). Normalisé, sinon une mutation ne retrouve pas le détail en cache.
 export const containerKey = (id) => ['container', String(id)];
 
+// Cartes de la liste (conteneurs par état, à traiter).
+export const CONTAINER_LIST_STATS_KEY = ['container-list-stats'];
+
 // Ce qui dépend d'un conteneur : les listes de conteneurs, les stats et les fiches de
-// booking (statut calculé, liste de ses conteneurs), la liste des bookings (statut) et
-// les fiches clients (statut de leurs bookings). Préfixes : chaque clé couvre toutes
-// les pages et tous les ids.
-const CONTAINER_DEPENDENTS = [['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client']];
+// booking (statut calculé, liste de ses conteneurs), la liste des bookings (statut),
+// les fiches clients (statut de leurs bookings) et les cartes des listes Bookings et
+// Conteneurs. Préfixes : chaque clé couvre toutes les pages et tous les ids.
+const CONTAINER_DEPENDENTS = [['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], BOOKING_LIST_STATS_KEY, CONTAINER_LIST_STATS_KEY];
 
 function invalidateDependents(queryClient) {
   CONTAINER_DEPENDENTS.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
@@ -32,6 +35,10 @@ export function useContainers(filters = {}) {
     // Changement de page ou de filtre : la liste affichée reste en place.
     placeholderData: keepPreviousData,
   });
+}
+
+export function useContainerListStats() {
+  return useQuery({ queryKey: CONTAINER_LIST_STATS_KEY, queryFn: containerService.getContainerListStats });
 }
 
 export function useContainer(id) {

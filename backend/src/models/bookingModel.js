@@ -269,6 +269,38 @@ async function getStats(id) {
   return rows;
 }
 
+const LIST_STATUSES = Object.freeze(['en_cours', 'retard', 'cloture']);
+
+/**
+ * Indicateurs de la liste (cartes de filtrage) : bookings actifs par statut calculé, comme
+ * la liste, et conteneurs restant à traiter (dont ceux des bookings en retard).
+ * Une seule requête : statut et reste de chaque booking, puis regroupement.
+ */
+async function getListStats() {
+  const perBooking = activeBookings()
+    .select(
+      db.raw(`${STATUS_SQL} AS status`),
+      db.raw('(SELECT count(*) FROM containers x WHERE x.booking_id = b.id AND NOT x.is_processed) AS remaining')
+    )
+    .as('s');
+  const rows = await db
+    .from(perBooking)
+    .groupBy('s.status')
+    .select('s.status', db.raw('count(*)::int AS count'), db.raw('COALESCE(sum(s.remaining), 0)::int AS remaining'));
+
+  const byStatus = Object.fromEntries(LIST_STATUSES.map((status) => [status, 0]));
+  let total = 0;
+  let remaining = 0;
+  let late = 0;
+  rows.forEach((row) => {
+    total += Number(row.count);
+    remaining += Number(row.remaining);
+    if (row.status in byStatus) byStatus[row.status] = Number(row.count);
+    if (row.status === 'retard') late = Number(row.remaining);
+  });
+  return { total, by_status: byStatus, remaining_containers: remaining, late_containers: late };
+}
+
 const LATE_LIMIT = 500;
 
 /**
@@ -306,5 +338,6 @@ module.exports = {
   update,
   remove,
   getStats,
+  getListStats,
   listShippingCompanies,
 };

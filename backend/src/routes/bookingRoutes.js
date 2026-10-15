@@ -13,6 +13,7 @@ router.use(authenticate);
 // "shipping-companies" serait intercepté comme une valeur de :id et
 // échouerait la validation Joi (qui attend un entier).
 router.get('/shipping-companies', requirePermission('bookings:read'), bookingController.shippingCompanies);
+router.get('/stats', requirePermission('bookings:read'), bookingController.listStats);
 
 router.use('/:id', validate(idParamSchema, 'params'));
 

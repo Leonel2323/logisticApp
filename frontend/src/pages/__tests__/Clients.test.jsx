@@ -7,16 +7,18 @@ import LocationProbe from '../../test/LocationProbe';
 
 // Seuls les hooks de données, l'auth et le toast sont simulés : Table,
 // FilterBar, Pagination, StatusBadge et ConfirmDialog sont rendus pour de vrai.
-const { useClients, useDeleteClient, deleteMutate, refetch, useAuth, showToast } = vi.hoisted(() => ({
+const { useClients, useClientListStats, useDeleteClient, deleteMutate, refetch, refetchStats, useAuth, showToast } = vi.hoisted(() => ({
   useAuth: vi.fn(),
   useClients: vi.fn(),
+  useClientListStats: vi.fn(),
+  refetchStats: vi.fn(),
   useDeleteClient: vi.fn(),
   deleteMutate: vi.fn(),
   refetch: vi.fn(),
   showToast: vi.fn(),
 }));
 
-vi.mock('../../hooks/useClients', () => ({ useClients, useDeleteClient }));
+vi.mock('../../hooks/useClients', () => ({ useClients, useClientListStats, useDeleteClient }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
@@ -79,6 +81,12 @@ function renderPage(path = '/clients') {
   );
 }
 
+const STATS = { total: 52, by_type: { client: 18, fournisseur: 15, salarie: 19 } };
+
+function mockStats(state = {}) {
+  useClientListStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: refetchStats, ...state });
+}
+
 // La page rend le tableau (grand écran) et les cartes (mobile) ; jsdom
 // n'applique pas le CSS, on cible donc le tableau.
 const table = () => screen.getByRole('table');
@@ -88,6 +96,7 @@ const lastFilters = () => useClients.mock.calls.at(-1)[0];
 beforeEach(() => {
   vi.clearAllMocks();
   mockList();
+  mockStats();
   useDeleteClient.mockReturnValue({ mutate: deleteMutate, isPending: false });
   asUser();
 });
@@ -203,13 +212,73 @@ describe('Clients — état vide', () => {
   });
 });
 
+describe('Clients — cartes de type', () => {
+  const card = (name) => screen.getByRole('button', { name: new RegExp(`^${name} :`) });
+
+  it('shows every type with its count and its share', () => {
+    renderPage();
+
+    const cards = within(screen.getByRole('region', { name: 'Indicateurs des clients' }));
+    expect(cards.getByRole('button', { name: 'Total : 52 (Tous types confondus)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "Clients : 18 (35 % de l'ensemble)" })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "Fournisseurs : 15 (29 % de l'ensemble)" })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "Salariés : 19 (37 % de l'ensemble)" })).toBeInTheDocument();
+  });
+
+  it('marks « Total » as the active card without a type filter', () => {
+    renderPage();
+
+    expect(card('Total')).toHaveAttribute('aria-pressed', 'true');
+    expect(card('Salariés')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('filters by type from a card, back to the first page, keeping the search', async () => {
+    renderPage('/clients?search=PULL&page=3');
+
+    await userEvent.click(card('Salariés'));
+
+    expect(location()).toBe('/clients?search=PULL&type=salarie');
+    expect(lastFilters()).toEqual({ type: 'salarie', search: 'PULL', page: 1, limit: 10 });
+  });
+
+  it('removes the type when its card is pressed again, or with « Total »', async () => {
+    renderPage('/clients?type=client');
+
+    await userEvent.click(card('Clients'));
+    expect(location()).toBe('/clients');
+
+    await userEvent.click(card('Fournisseurs'));
+    expect(location()).toBe('/clients?type=fournisseur');
+    await userEvent.click(card('Total'));
+    expect(location()).toBe('/clients');
+  });
+
+  it('shows skeletons, never a false zero, while loading', () => {
+    mockStats({ data: undefined, isLoading: true });
+    renderPage();
+
+    expect(card('Fournisseurs')).toHaveAccessibleName('Fournisseurs : chargement…');
+  });
+
+  it('keeps the cards usable as filters when the counters fail, with a retry', async () => {
+    mockStats({ data: undefined, isError: true });
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Indicateurs indisponibles pour le moment.');
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(refetchStats).toHaveBeenCalled();
+    await userEvent.click(card('Salariés'));
+    expect(location()).toBe('/clients?type=salarie');
+  });
+});
+
 describe('Clients — filtres dans l’URL', () => {
   it('reads the filters and the page from the URL', () => {
     mockList({ total: 200, page: 2, limit: 50 });
     renderPage('/clients?type=fournisseur&search=PULL&page=2&limit=50');
 
     expect(lastFilters()).toEqual({ type: 'fournisseur', search: 'PULL', page: 2, limit: 50 });
-    expect(screen.getByLabelText('Type')).toHaveValue('fournisseur');
+    expect(screen.getByRole('button', { name: /^Fournisseurs :/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Recherche')).toHaveValue('PULL');
   });
 
@@ -225,12 +294,11 @@ describe('Clients — filtres dans l’URL', () => {
     expect(lastFilters()).toEqual({ page: 1, limit: 10 });
   });
 
-  it('filters by type and goes back to the first page', async () => {
-    renderPage('/clients?page=3');
+  it('leaves the type to the cards: no « Type » list in the filter bar', () => {
+    renderPage();
 
-    await userEvent.selectOptions(screen.getByLabelText('Type'), 'salarie');
-
-    expect(location()).toBe('/clients?type=salarie');
+    expect(screen.queryByLabelText('Type')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Recherche')).toBeInTheDocument();
   });
 
   it('searches 300 ms after the last keystroke', () => {

@@ -9,6 +9,9 @@ const router = express.Router();
 
 router.use(authenticate);
 
+// Avant le contrôle de /:id : sinon « stats » serait lu comme un identifiant (400).
+router.get('/stats', requirePermission('containers:read'), containerController.listStats);
+
 router.use('/:id', validate(idParamSchema, 'params'));
 
 router.get('/', requirePermission('containers:read'), validate(list, 'query'), containerController.list);

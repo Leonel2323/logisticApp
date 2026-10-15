@@ -8,6 +8,10 @@ const { idParamSchema } = require('../validations/commonValidation');
 const router = express.Router();
 
 router.use(authenticate);
+
+// Avant le contrôle de /:id : sinon « stats » serait lu comme un identifiant (400).
+router.get('/stats', requirePermission('clients:read'), clientController.listStats);
+
 router.use('/:id', validate(idParamSchema, 'params'));
 
 // Rôles par permission (config/permissions.js) : lecture pour tous,

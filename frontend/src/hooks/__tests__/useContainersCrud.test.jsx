@@ -5,6 +5,7 @@ import {
   containerKey,
   useContainer,
   useContainerMovements,
+  useContainerListStats,
   useContainers,
   useCreateContainer,
   useDeleteContainer,
@@ -14,6 +15,7 @@ import {
 const { containerService, showToast } = vi.hoisted(() => ({
   containerService: {
     getContainers: vi.fn(),
+    getContainerListStats: vi.fn(),
     getContainerById: vi.fn(),
     getContainerMovements: vi.fn(),
     createContainer: vi.fn(),
@@ -77,7 +79,8 @@ describe('requêtes', () => {
 
 // Ce qui dépend d'un conteneur : listes, stats et fiches de booking (statut calculé),
 // liste des bookings, fiches clients (statut de leurs bookings).
-const DEPENDENTS = [['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client']];
+// Le statut des bookings et les cartes Plein / Vide dépendent des conteneurs.
+const DEPENDENTS = [['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['booking-list-stats'], ['container-list-stats']];
 
 describe('containerKey', () => {
   it('normalizes the id: "7" from the URL and 7 from the API share the cache', () => {
@@ -139,5 +142,16 @@ describe('mutations — cache, sans message (la page choisit le sien)', () => {
     await act(() => remove.current.mutateAsync(5).catch(() => {}));
 
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('useContainerListStats', () => {
+  it('reads the cards counters (by state) under a shared key', async () => {
+    const stats = { total: 5, by_state: { PLEIN: 3, VIDE: 2 }, pending: 1 };
+    containerService.getContainerListStats.mockResolvedValue(stats);
+    const { result } = setup(() => useContainerListStats());
+
+    await waitFor(() => expect(result.current.data).toEqual(stats));
+    expect(containerService.getContainerListStats).toHaveBeenCalledTimes(1);
   });
 });

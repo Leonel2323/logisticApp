@@ -7,10 +7,23 @@ import LocationProbe from '../../test/LocationProbe';
 
 // Hooks de données, auth et toast simulés ; Table, FilterBar, Combobox,
 // Pagination, StatusBadge et ConfirmDialog sont rendus pour de vrai.
-const { useBookings, useDeleteBooking, useShippingCompanies, useClientSearch, clientSearch, deleteMutate, refetch, useAuth, showToast } =
-  vi.hoisted(() => ({
+const {
+  useBookings,
+  useBookingListStats,
+  useDeleteBooking,
+  useShippingCompanies,
+  useClientSearch,
+  clientSearch,
+  deleteMutate,
+  refetch,
+  refetchStats,
+  useAuth,
+  showToast,
+} = vi.hoisted(() => ({
     useAuth: vi.fn(),
     useBookings: vi.fn(),
+    useBookingListStats: vi.fn(),
+    refetchStats: vi.fn(),
     useDeleteBooking: vi.fn(),
     useShippingCompanies: vi.fn(),
     useClientSearch: vi.fn(),
@@ -20,7 +33,7 @@ const { useBookings, useDeleteBooking, useShippingCompanies, useClientSearch, cl
     showToast: vi.fn(),
   }));
 
-vi.mock('../../hooks/useBookings', () => ({ useBookings, useDeleteBooking, useShippingCompanies }));
+vi.mock('../../hooks/useBookings', () => ({ useBookings, useBookingListStats, useDeleteBooking, useShippingCompanies }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
@@ -69,6 +82,12 @@ function mockList({ bookings = BOOKINGS, total = bookings.length, page = 1, limi
   });
 }
 
+const STATS = { total: 114, by_status: { en_cours: 47, retard: 44, cloture: 23 }, remaining_containers: 323, late_containers: 109 };
+
+function mockStats(state = {}) {
+  useBookingListStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: refetchStats, ...state });
+}
+
 function LocationDisplay() {
   const location = useLocation();
   return <p data-testid="location">{location.pathname + location.search}</p>;
@@ -100,6 +119,7 @@ const lastFilters = () => useBookings.mock.calls.at(-1)[0];
 beforeEach(() => {
   vi.clearAllMocks();
   mockList();
+  mockStats();
   useDeleteBooking.mockReturnValue({ mutate: deleteMutate, isPending: false });
   useShippingCompanies.mockReturnValue({ data: ['CMA CGM', 'MAERSK', 'MSC'] });
   useClientSearch.mockImplementation((selectedId) => ({
@@ -195,6 +215,81 @@ describe('Bookings — état vide', () => {
   });
 });
 
+describe('Bookings — cartes de statut', () => {
+  const card = (name) => screen.getByRole('button', { name: new RegExp(`^${name} :`) });
+
+  it('shows every status with its count, its share and the containers left', () => {
+    renderPage();
+
+    const cards = within(screen.getByRole('region', { name: 'Indicateurs des bookings' }));
+    expect(cards.getByRole('button', { name: 'Total bookings : 114 (323 conteneurs à traiter)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: 'En cours : 47 (41 % des bookings)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: 'En retard : 44 (109 conteneurs en attente)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: 'Clôturés : 23 (20 % des bookings)' })).toBeInTheDocument();
+  });
+
+  it('says when no booking is late', () => {
+    mockStats({ data: { ...STATS, by_status: { ...STATS.by_status, retard: 0 }, late_containers: 0 } });
+    renderPage();
+
+    expect(card('En retard')).toHaveAccessibleName('En retard : 0 (Aucun retard)');
+  });
+
+  it('marks « Total » as the active card without a status filter', () => {
+    renderPage();
+
+    expect(card('Total bookings')).toHaveAttribute('aria-pressed', 'true');
+    expect(card('En retard')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('marks the card of the status read from the URL', () => {
+    renderPage('/bookings?status=cloture');
+
+    expect(card('Clôturés')).toHaveAttribute('aria-pressed', 'true');
+    expect(card('Total bookings')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('filters by status from a card, back to the first page, keeping the other filters', async () => {
+    renderPage('/bookings?search=BK&page=2');
+
+    await userEvent.click(card('En retard'));
+
+    expect(location()).toBe('/bookings?search=BK&status=retard');
+    expect(lastFilters()).toEqual({ status: 'retard', search: 'BK', page: 1, limit: 10 });
+  });
+
+  it('removes the status when its card is pressed again, or with « Total »', async () => {
+    renderPage('/bookings?status=retard&search=BK');
+
+    await userEvent.click(card('En retard'));
+    expect(location()).toBe('/bookings?search=BK');
+
+    await userEvent.click(card('En cours'));
+    await userEvent.click(card('Total bookings'));
+    expect(location()).toBe('/bookings?search=BK');
+  });
+
+  it('shows skeletons, never a false zero, while loading', () => {
+    mockStats({ data: undefined, isLoading: true });
+    renderPage();
+
+    expect(card('En retard')).toHaveAccessibleName('En retard : chargement…');
+    expect(card('En retard')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('keeps the cards usable as filters when the counters fail, with a retry', async () => {
+    mockStats({ data: undefined, isError: true });
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Indicateurs indisponibles pour le moment.');
+    expect(card('En retard')).toHaveAccessibleName('En retard : —');
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(refetchStats).toHaveBeenCalled();
+    await userEvent.click(card('En retard'));
+    expect(location()).toBe('/bookings?status=retard');
+  });
+});
+
 describe('Bookings — filtres dans l’URL', () => {
   it('reads every filter, the page and the size from the URL (10 per page by default)', () => {
     mockList({ total: 200, page: 2, limit: 20 });
@@ -217,12 +312,11 @@ describe('Bookings — filtres dans l’URL', () => {
     expect(lastFilters()).toEqual({ page: 1, limit: 10 });
   });
 
-  it('filters by status and goes back to the first page', async () => {
-    renderPage('/bookings?page=2');
+  it('leaves the status to the cards: no « Statut » list in the filter bar', () => {
+    renderPage();
 
-    await userEvent.selectOptions(screen.getByLabelText('Statut'), 'retard');
-
-    expect(location()).toBe('/bookings?status=retard');
+    expect(screen.queryByLabelText('Statut')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Recherche')).toBeInTheDocument();
   });
 
   it('searches a shipping company in the combobox, then filters on it', async () => {
@@ -267,7 +361,8 @@ describe('Bookings — filtres dans l’URL', () => {
   it('resets every filter', async () => {
     renderPage('/bookings?status=retard&client_id=5');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
+    // Barre repliable : un bouton sur mobile (toujours accessible), un sur grand écran.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Réinitialiser' })[0]);
 
     expect(location()).toBe('/bookings');
   });

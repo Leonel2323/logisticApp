@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useBooking, useBookings, useBookingStats, useCreateBooking, useDeleteBooking, useShippingCompanies, useUpdateBooking } from '../useBookings';
+import { useBooking, useBookingListStats, useBookings, useBookingStats, useCreateBooking, useDeleteBooking, useShippingCompanies, useUpdateBooking } from '../useBookings';
 
 const bookingService = vi.hoisted(() => ({
   getBookings: vi.fn(),
   getBookingById: vi.fn(),
   getBookingStats: vi.fn(),
+  getBookingListStats: vi.fn(),
   getShippingCompanies: vi.fn(),
   createBooking: vi.fn(),
   updateBooking: vi.fn(),
@@ -134,6 +135,7 @@ describe('mutations — invalidation du cache', () => {
     await act(() => result.current.mutateAsync({ booking_number: 'BK1' }));
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bookings'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['booking-list-stats'] });
     // Le compteur de bookings de la fiche client (et le blocage de sa suppression) change.
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client'] });
   });
@@ -145,7 +147,7 @@ describe('mutations — invalidation du cache', () => {
     await act(() => result.current.mutateAsync({ id: '7', data: { end_date: '2026-01-01' } }));
 
     expect(bookingService.updateBooking).toHaveBeenCalledWith('7', { end_date: '2026-01-01' });
-    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['bookings'], ['booking', '7'], ['booking-stats', '7'], ['client']]);
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['bookings'], ['booking-list-stats'], ['booking', '7'], ['booking-stats', '7'], ['client']]);
   });
 
   it('delete refreshes the lists, and not on failure', async () => {
@@ -158,6 +160,18 @@ describe('mutations — invalidation du cache', () => {
     bookingService.deleteBooking.mockResolvedValueOnce(null);
     await act(() => result.current.mutateAsync(7));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bookings'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['booking-list-stats'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client'] });
+  });
+});
+
+describe('useBookingListStats', () => {
+  it('reads the cards counters (by status) under a shared key', async () => {
+    const stats = { total: 3, by_status: { en_cours: 1, retard: 1, cloture: 1 }, remaining_containers: 4, late_containers: 2 };
+    bookingService.getBookingListStats.mockResolvedValue(stats);
+    const { result } = setup(() => useBookingListStats());
+
+    await waitFor(() => expect(result.current.data).toEqual(stats));
+    expect(bookingService.getBookingListStats).toHaveBeenCalledTimes(1);
   });
 });

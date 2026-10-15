@@ -62,4 +62,13 @@ async function remove(req, res, next) {
   }
 }
 
-module.exports = { list, detail, create, update, remove };
+// Indicateurs de la liste (cartes de filtrage de l'écran) : clients par type.
+async function listStats(req, res, next) {
+  try {
+    return success(res, await clientModel.getListStats());
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { list, listStats, detail, create, update, remove };

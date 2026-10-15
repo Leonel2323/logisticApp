@@ -8,6 +8,8 @@ import { retryUnlessNotFound } from './queryRetry';
 // Clé du détail : l'id arrive en texte depuis l'URL ("7") et en nombre depuis
 // l'API (7). Normalisé, sinon une mutation ne retrouve pas le détail en cache.
 export const clientKey = (id) => ['client', String(id)];
+// Cartes de la liste (clients par type).
+export const CLIENT_LIST_STATS_KEY = ['client-list-stats'];
 
 /** Page filtrée : { clients, pagination }. La page affichée reste visible pendant le chargement de la suivante. */
 export function useClients(filters = {}) {
@@ -16,6 +18,10 @@ export function useClients(filters = {}) {
     queryFn: () => clientService.getClients(filters),
     placeholderData: keepPreviousData,
   });
+}
+
+export function useClientListStats() {
+  return useQuery({ queryKey: CLIENT_LIST_STATS_KEY, queryFn: clientService.getClientListStats });
 }
 
 /** Tableau des clients pour les listes déroulantes. */
@@ -43,6 +49,7 @@ export function useCreateClient() {
     mutationFn: (data) => clientService.createClient(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: CLIENT_LIST_STATS_KEY });
     },
   });
 }
@@ -54,6 +61,7 @@ export function useUpdateClient() {
     mutationFn: ({ id, data }) => clientService.updateClient(id, data),
     onSuccess: (_result, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: CLIENT_LIST_STATS_KEY });
       queryClient.invalidateQueries({ queryKey: clientKey(id) });
     },
   });
@@ -68,6 +76,7 @@ export function useDeleteClient() {
       // Retiré plutôt qu'invalidé : le recharger donnerait un 404.
       queryClient.removeQueries({ queryKey: clientKey(id) });
       queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: CLIENT_LIST_STATS_KEY });
     },
   });
 }

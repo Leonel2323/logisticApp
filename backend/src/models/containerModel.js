@@ -2,6 +2,7 @@ const db = require('../config/db');
 const bookingModel = require('./bookingModel');
 const containerMovementModel = require('./containerMovementModel');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
+const { CONTAINER_STATES } = require('../constants/containers');
 
 const TABLE = 'containers';
 
@@ -294,8 +295,29 @@ async function getMovements(id) {
   return containerMovementModel.findByContainerId(id);
 }
 
+/**
+ * Indicateurs de la liste (cartes de filtrage) : conteneurs par état (Plein / Vide) et ceux
+ * qui restent à traiter. Même périmètre que la liste, en une requête.
+ */
+async function getListStats() {
+  const rows = await db(TABLE)
+    .groupBy('state')
+    .select('state', db.raw('count(*)::int AS count'), db.raw('count(*) FILTER (WHERE NOT is_processed)::int AS pending'));
+
+  const byState = Object.fromEntries(CONTAINER_STATES.map((state) => [state, 0]));
+  let total = 0;
+  let pending = 0;
+  rows.forEach((row) => {
+    total += Number(row.count);
+    pending += Number(row.pending);
+    if (row.state in byState) byState[row.state] = Number(row.count);
+  });
+  return { total, by_state: byState, pending };
+}
+
 module.exports = {
   findAll,
+  getListStats,
   findById,
   findByContainerNumber,
   findByContainerNumbers,

@@ -52,6 +52,18 @@ describe('StatCard — variante indicateur', () => {
     expect(screen.getByRole('button', { name: 'Permis expirés : 2' })).toHaveClass('ring-red-600');
   });
 
+  // Teintes des types de client (mêmes que leurs badges) et de l'état « Vide ».
+  it.each([
+    ['sky', 'bg-sky-50', 'text-sky-600', 'ring-sky-600'],
+    ['violet', 'bg-violet-50', 'text-violet-600', 'ring-violet-600'],
+    ['teal', 'bg-teal-50', 'text-teal-600', 'ring-teal-600'],
+  ])('has a %s tone, ringed in the same hue when active', (tone, background, text, ring) => {
+    render(<StatCard variant="kpi" label="Clients" value={3} icon={<svg data-testid="icon" />} tone={tone} onClick={() => {}} active />);
+
+    expect(screen.getByTestId('icon').parentElement).toHaveClass(background, text);
+    expect(screen.getByRole('button', { name: 'Clients : 3' })).toHaveClass(ring);
+  });
+
   it('falls back to the neutral tone for an unknown one', () => {
     render(<StatCard variant="kpi" label="X" value={1} icon={<svg data-testid="icon" />} tone="pink" />);
 

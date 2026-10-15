@@ -6,9 +6,11 @@ import Containers from '../Containers';
 
 // Seuls les hooks de données, l'auth et le toast sont simulés : Table, FilterBar,
 // Pagination, StatusBadge et ConfirmDialog sont rendus pour de vrai.
-const { useContainers, useDeleteContainer, deleteMutate, refetch, useAuth, showToast, useClientSearch, useBookingSearch } =
+const { useContainers, useContainerListStats, useDeleteContainer, deleteMutate, refetch, refetchStats, useAuth, showToast, useClientSearch, useBookingSearch } =
   vi.hoisted(() => ({
     useContainers: vi.fn(),
+    useContainerListStats: vi.fn(),
+    refetchStats: vi.fn(),
     useDeleteContainer: vi.fn(),
     deleteMutate: vi.fn(),
     refetch: vi.fn(),
@@ -18,7 +20,7 @@ const { useContainers, useDeleteContainer, deleteMutate, refetch, useAuth, showT
     useBookingSearch: vi.fn(),
   }));
 
-vi.mock('../../hooks/useContainers', () => ({ useContainers, useDeleteContainer }));
+vi.mock('../../hooks/useContainers', () => ({ useContainers, useContainerListStats, useDeleteContainer }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../hooks/useBookingSearch', () => ({ useBookingSearch }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
@@ -111,6 +113,12 @@ function renderPage(path = '/containers') {
   );
 }
 
+const STATS = { total: 516, by_state: { PLEIN: 423, VIDE: 93 }, pending: 323 };
+
+function mockStats(state = {}) {
+  useContainerListStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: refetchStats, ...state });
+}
+
 // La page rend le tableau (grand écran) et les cartes (mobile) ; jsdom
 // n'applique pas le CSS : on cible l'un ou l'autre explicitement.
 const table = () => screen.getByRole('table');
@@ -122,6 +130,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   asUser();
   mockList();
+  mockStats();
   useDeleteContainer.mockReturnValue({ mutate: deleteMutate, isPending: false });
   useClientSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: null });
   useBookingSearch.mockReturnValue({ options: [], loading: false, onSearch: vi.fn(), selectedLabel: null });
@@ -257,6 +266,81 @@ describe('Containers — constats de la relecture', () => {
   });
 });
 
+describe('Containers — cartes Plein / Vide', () => {
+  const card = (name) => screen.getByRole('button', { name: new RegExp(`^${name} :`) });
+
+  it('shows the total, the full and the empty containers with their share', () => {
+    renderPage();
+
+    const region = within(screen.getByRole('region', { name: 'Indicateurs des conteneurs' }));
+    expect(region.getByRole('button', { name: 'Total conteneurs : 516 (323 à traiter)' })).toBeInTheDocument();
+    expect(region.getByRole('button', { name: 'Pleins : 423 (82 % des conteneurs)' })).toBeInTheDocument();
+    expect(region.getByRole('button', { name: 'Vides : 93 (18 % des conteneurs)' })).toBeInTheDocument();
+  });
+
+  it('says when nothing is left to process', () => {
+    mockStats({ data: { ...STATS, pending: 0 } });
+    renderPage();
+
+    expect(card('Total conteneurs')).toHaveAccessibleName('Total conteneurs : 516 (Tous traités)');
+  });
+
+  it('leaves the state to the cards: no « État » list in the filter bar', () => {
+    renderPage();
+
+    expect(screen.queryByLabelText('État')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Type')).toBeInTheDocument();
+  });
+
+  it('marks the card of the state read from the URL, « Total » otherwise', () => {
+    renderPage('/containers?state=VIDE');
+
+    expect(card('Vides')).toHaveAttribute('aria-pressed', 'true');
+    expect(card('Total conteneurs')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('filters by state from a card, back to the first page, keeping the processing status', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?status=en_attente&page=2');
+
+    await user.click(card('Pleins'));
+
+    expect(location()).toBe('/containers?status=en_attente&state=PLEIN');
+    expect(lastQuery()).toEqual({ is_processed: false, state: 'PLEIN', page: 1, limit: 10 });
+  });
+
+  it('removes the state when its card is pressed again, or with « Total »', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?state=PLEIN');
+
+    await user.click(card('Pleins'));
+    expect(location()).toBe('/containers');
+
+    await user.click(card('Vides'));
+    await user.click(card('Total conteneurs'));
+    expect(location()).toBe('/containers');
+  });
+
+  it('shows skeletons, never a false zero, while loading', () => {
+    mockStats({ data: undefined, isLoading: true });
+    renderPage();
+
+    expect(card('Vides')).toHaveAccessibleName('Vides : chargement…');
+  });
+
+  it('keeps the cards usable as filters when the counters fail, with a retry', async () => {
+    const user = userEvent.setup();
+    mockStats({ data: undefined, isError: true });
+    renderPage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Indicateurs indisponibles pour le moment.');
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(refetchStats).toHaveBeenCalled();
+    await user.click(card('Vides'));
+    expect(location()).toBe('/containers?state=VIDE');
+  });
+});
+
 describe('Containers — filtres dans l’URL', () => {
   it('reads every filter and the page from the URL; the status becomes is_processed', () => {
     mockList({ total: 35, limit: 20 });
@@ -337,7 +421,7 @@ describe('Containers — filtres dans l’URL', () => {
   });
 
   it('folds the secondary filters behind a toggle on mobile, counting the active ones', () => {
-    renderPage('/containers?type=40HC&state=PLEIN&search=MSCU');
+    renderPage('/containers?type=40HC&category=reefer&state=PLEIN&search=MSCU');
 
     expect(screen.getByRole('button', { name: 'Filtres (2 actifs)' })).toHaveAttribute('aria-expanded', 'false');
   });

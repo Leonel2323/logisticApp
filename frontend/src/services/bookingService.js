@@ -28,3 +28,8 @@ export function getBookingStats(id) {
 export function getShippingCompanies() {
   return unwrapResponse(api.get('/bookings/shipping-companies'));
 }
+
+/** Indicateurs de la liste : { total, by_status, remaining_containers, late_containers }. */
+export function getBookingListStats() {
+  return unwrapResponse(api.get('/bookings/stats'));
+}

@@ -33,3 +33,8 @@ export function cancelContainerProcessing(id, reason) {
 export function getContainerMovements(id) {
   return unwrapResponse(api.get(`/containers/${id}/movements`));
 }
+
+/** Indicateurs de la liste : { total, by_state: { PLEIN, VIDE }, pending }. */
+export function getContainerListStats() {
+  return unwrapResponse(api.get('/containers/stats'));
+}

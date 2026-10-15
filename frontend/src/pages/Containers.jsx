@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useContainers, useDeleteContainer } from '../hooks/useContainers';
+import { useContainerListStats, useContainers, useDeleteContainer } from '../hooks/useContainers';
 import { useBookingSearch } from '../hooks/useBookingSearch';
 import { useClientSearch } from '../hooks/useClientSearch';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
@@ -10,6 +10,7 @@ import { useToast } from '../context/ToastContext';
 import Table from '../components/Table';
 import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
+import StatCard from '../components/StatCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
@@ -21,7 +22,18 @@ import {
   ContainerTypeTag,
   ProcessingBadge,
 } from '../components/ContainerBadges';
-import { ClockIcon, ContainerIcon, DocumentIcon, EyeIcon, PackageIcon, PencilIcon, PlusIcon, TrashIcon, UserIcon } from '../components/icons';
+import {
+  ClockIcon,
+  ContainerIcon,
+  DocumentIcon,
+  EyeIcon,
+  PackageIcon,
+  PackageOpenIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+  UserIcon,
+} from '../components/icons';
 import {
   CONTAINER_CATEGORY_OPTIONS,
   CONTAINER_CATEGORY_VALUES,
@@ -73,6 +85,8 @@ function countLabel(total) {
   return `${total} conteneur${total > 1 ? 's' : ''}`;
 }
 
+const share = (count, total) => (total > 0 ? `${Math.round((count / total) * 100)} % des conteneurs` : undefined);
+
 export default function Containers() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -93,6 +107,7 @@ export default function Containers() {
 
   const { data, isLoading, isFetching, isError, error, refetch } = useContainers(toQuery(filters));
   const deleteContainer = useDeleteContainer();
+  const stats = useContainerListStats();
   const bookingSearch = useBookingSearch(filters.booking_id ?? '');
   const clientSearch = useClientSearch(filters.client_id ?? '');
 
@@ -100,6 +115,7 @@ export default function Containers() {
   const pagination = data?.pagination ?? { page: filters.page, limit: filters.limit, total: 0 };
   usePageClamp({ data, isFetching, total: pagination.total, limit: pagination.limit, page: filters.page, updateParams });
 
+  // L'état (Plein / Vide) se choisit par les cartes (pas de liste déroulante en double).
   const filterFields = [
     { key: 'search', label: 'Recherche', type: 'text', placeholder: 'N° conteneur, booking…', primary: true, grow: true },
     {
@@ -124,9 +140,14 @@ export default function Containers() {
       placeholder: 'Tous les clients',
     },
     { key: 'type', label: 'Type', type: 'select', options: CONTAINER_TYPE_OPTIONS, placeholder: 'Tous les types' },
-    { key: 'state', label: 'État', type: 'select', options: CONTAINER_STATE_OPTIONS, placeholder: 'Tous les états' },
     { key: 'category', label: 'Catégorie', type: 'select', options: CONTAINER_CATEGORY_OPTIONS, placeholder: 'Toutes les catégories' },
   ];
+
+  // Indicateurs : tous les conteneurs (pas la page filtrée) ; un clic filtre la liste par état.
+  const kpi = stats.data;
+  const kpiLoading = stats.isLoading;
+  const kpiValue = (value) => (stats.isError ? '—' : (value ?? 0));
+  const toggleState = (state) => handleFilterChange('state', filters.state === state ? '' : state);
 
   const actions = (container) => ({
     canEdit: canEditContainer(can, user, container),
@@ -253,7 +274,58 @@ export default function Containers() {
         )}
       </header>
 
-      <div role="group" aria-label="Filtrer par statut" className="mt-6 grid grid-cols-3 gap-1 rounded-lg bg-slate-200/70 p-1 sm:inline-grid sm:w-auto">
+      <section aria-label="Indicateurs des conteneurs" className="mt-6">
+        {/* Téléphone : le total sur toute la largeur, Pleins et Vides côte à côte. */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
+          <StatCard
+            variant="kpi"
+            label="Total conteneurs"
+            value={kpiValue(kpi?.total)}
+            hint={kpi ? (kpi.pending > 0 ? `${kpi.pending} à traiter` : 'Tous traités') : undefined}
+            icon={<ContainerIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="slate"
+            loading={kpiLoading}
+            active={!filters.state}
+            onClick={() => handleFilterChange('state', '')}
+          />
+          <StatCard
+            variant="kpi"
+            label="Pleins"
+            value={kpiValue(kpi?.by_state.PLEIN)}
+            hint={kpi ? share(kpi.by_state.PLEIN, kpi.total) : undefined}
+            icon={<PackageIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="blue"
+            loading={kpiLoading}
+            active={filters.state === 'PLEIN'}
+            onClick={() => toggleState('PLEIN')}
+          />
+          <StatCard
+            variant="kpi"
+            label="Vides"
+            value={kpiValue(kpi?.by_state.VIDE)}
+            hint={kpi ? share(kpi.by_state.VIDE, kpi.total) : undefined}
+            icon={<PackageOpenIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="teal"
+            loading={kpiLoading}
+            active={filters.state === 'VIDE'}
+            onClick={() => toggleState('VIDE')}
+          />
+        </div>
+        {stats.isError && (
+          <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700">
+            Indicateurs indisponibles pour le moment.
+            <button
+              type="button"
+              onClick={() => stats.refetch()}
+              className={`min-h-11 cursor-pointer rounded font-medium underline underline-offset-2 hover:text-red-800 sm:min-h-6 ${FOCUS_RING}`}
+            >
+              Réessayer
+            </button>
+          </p>
+        )}
+      </section>
+
+      <div role="group" aria-label="Filtrer par statut" className="mt-4 grid grid-cols-3 gap-1 rounded-lg bg-slate-200/70 p-1 sm:inline-grid sm:w-auto">
         {STATUS_TABS.map((tab) => {
           const active = (filters.status ?? '') === tab.value;
           return (

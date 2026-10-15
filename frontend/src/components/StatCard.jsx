@@ -7,6 +7,9 @@ const TONES = {
   blue: { chip: 'bg-blue-50 text-blue-600', ring: 'ring-blue-600' },
   amber: { chip: 'bg-amber-50 text-amber-600', ring: 'ring-amber-600' },
   red: { chip: 'bg-red-50 text-red-600', ring: 'ring-red-600' },
+  sky: { chip: 'bg-sky-50 text-sky-600', ring: 'ring-sky-600' },
+  violet: { chip: 'bg-violet-50 text-violet-600', ring: 'ring-violet-600' },
+  teal: { chip: 'bg-teal-50 text-teal-600', ring: 'ring-teal-600' },
 };
 
 /**
@@ -26,7 +29,7 @@ const TONES = {
  * @param {number|string} props.value
  * @param {string} [props.hint] - Information secondaire sous la valeur.
  * @param {import('react').ReactNode} [props.icon] - variante kpi : icône décorative.
- * @param {'slate'|'emerald'|'blue'|'amber'|'red'} [props.tone='slate']
+ * @param {'slate'|'emerald'|'blue'|'amber'|'red'|'sky'|'violet'|'teal'} [props.tone='slate']
  * @param {() => void} [props.onClick] - variante kpi : filtre rapide.
  * @param {boolean} [props.active=false]
  * @param {boolean} [props.loading=false]

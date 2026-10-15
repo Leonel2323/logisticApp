@@ -20,10 +20,12 @@ jest.mock('../models/bookingModel', () => ({
   update: jest.fn(),
   remove: jest.fn(),
   getStats: jest.fn(),
+  getListStats: jest.fn(),
   listShippingCompanies: jest.fn(),
 }));
 jest.mock('../models/clientModel', () => ({
   findPaginated: jest.fn(),
+  getListStats: jest.fn(),
   findDetail: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
@@ -31,6 +33,7 @@ jest.mock('../models/clientModel', () => ({
 }));
 jest.mock('../models/containerModel', () => ({
   findAll: jest.fn(),
+  getListStats: jest.fn(),
   findById: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
@@ -876,6 +879,40 @@ describe('Permissions sur les autres ressources', () => {
     const res = await request(app).post('/api/cash-transactions').send({});
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe('Indicateurs des listes (GET /stats)', () => {
+  const cases = [
+    ['bookings', () => bookingModel.getListStats, { total: 3, by_status: { en_cours: 1, retard: 1, cloture: 1 }, remaining_containers: 4, late_containers: 2 }],
+    ['containers', () => containerModel.getListStats, { total: 5, by_state: { PLEIN: 3, VIDE: 2 }, pending: 1 }],
+    ['clients', () => clientModel.getListStats, { total: 2, by_type: { client: 1, fournisseur: 1, salarie: 0 } }],
+  ];
+
+  it.each(cases)('/api/%s/stats : lisible par le lecteur, sans être pris pour un identifiant', async (resource, model, stats) => {
+    model().mockResolvedValue(stats);
+
+    const res = await request(app).get(`/api/${resource}/stats`).set('Authorization', asViewer);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: stats, error: null });
+    expect(model()).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(cases)('/api/%s/stats : 401 sans authentification', async (resource, model) => {
+    const res = await request(app).get(`/api/${resource}/stats`);
+
+    expect(res.status).toBe(401);
+    expect(model()).not.toHaveBeenCalled();
+  });
+
+  it.each(cases)('/api/%s/stats : erreur base → 500 sans détail technique', async (resource, model) => {
+    model().mockRejectedValue(new Error('connexion perdue'));
+
+    const res = await request(app).get(`/api/${resource}/stats`).set('Authorization', asViewer);
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).not.toMatch(/connexion perdue/);
   });
 });
 

@@ -10,6 +10,8 @@ const CLIENT_DETAILS = ['client'];
 // l'API (7). Normalisé, sinon une mutation ne retrouve pas le détail en cache.
 export const bookingKey = (id) => ['booking', String(id)];
 export const bookingStatsKey = (id) => ['booking-stats', String(id)];
+// Cartes de la liste (bookings par statut) : changent avec les bookings et leurs conteneurs.
+export const BOOKING_LIST_STATS_KEY = ['booking-list-stats'];
 
 export function useBookings(filters = {}) {
   return useQuery({
@@ -18,6 +20,10 @@ export function useBookings(filters = {}) {
     // Changement de page ou de filtre : la liste affichée reste en place (et le focus avec).
     placeholderData: keepPreviousData,
   });
+}
+
+export function useBookingListStats() {
+  return useQuery({ queryKey: BOOKING_LIST_STATS_KEY, queryFn: bookingService.getBookingListStats });
 }
 
 export function useBooking(id) {
@@ -46,6 +52,7 @@ export function useCreateBooking() {
     mutationFn: (data) => bookingService.createBooking(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: BOOKING_LIST_STATS_KEY });
       queryClient.invalidateQueries({ queryKey: CLIENT_DETAILS });
     },
   });
@@ -58,6 +65,7 @@ export function useUpdateBooking() {
     mutationFn: ({ id, data }) => bookingService.updateBooking(id, data),
     onSuccess: (_result, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: BOOKING_LIST_STATS_KEY });
       queryClient.invalidateQueries({ queryKey: bookingKey(id) });
       queryClient.invalidateQueries({ queryKey: bookingStatsKey(id) });
       queryClient.invalidateQueries({ queryKey: CLIENT_DETAILS });
@@ -83,6 +91,7 @@ export function useDeleteBooking() {
       queryClient.removeQueries({ queryKey: bookingKey(id) });
       queryClient.removeQueries({ queryKey: bookingStatsKey(id) });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: BOOKING_LIST_STATS_KEY });
       queryClient.invalidateQueries({ queryKey: CLIENT_DETAILS });
     },
   });

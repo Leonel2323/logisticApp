@@ -57,7 +57,7 @@ describe('useCancelContainerProcessing', () => {
     expect(queryClient.getQueryData(LIST_KEY).containers[0].is_processed).toBe(false);
     expect(showToast).toHaveBeenCalledWith('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
     expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
-      ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['container', '7'],
+      ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['booking-list-stats'], ['container-list-stats'], ['container', '7'],
     ]);
   });
 

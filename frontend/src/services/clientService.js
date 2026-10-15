@@ -41,3 +41,8 @@ export function updateClient(id, data) {
 export function deleteClient(id) {
   return unwrapResponse(api.delete(`/clients/${id}`));
 }
+
+/** Indicateurs de la liste : { total, by_type: { client, fournisseur, salarie } }. */
+export function getClientListStats() {
+  return unwrapResponse(api.get('/clients/stats'));
+}

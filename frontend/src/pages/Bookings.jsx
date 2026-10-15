@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useBookings, useDeleteBooking, useShippingCompanies } from '../hooks/useBookings';
+import { useBookingListStats, useBookings, useDeleteBooking, useShippingCompanies } from '../hooks/useBookings';
 import { useClientSearch } from '../hooks/useClientSearch';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
@@ -9,21 +9,18 @@ import { useToast } from '../context/ToastContext';
 import Table from '../components/Table';
 import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
+import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
-import { EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons';
+import { AlertIcon, CheckCircleIcon, ClockIcon, DocumentIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { formatDate } from '../utils/date';
 import { PAGE_SIZES, readId, readPagination, readText } from '../utils/listParams';
 
-const STATUS_OPTIONS = [
-  { value: 'en_cours', label: 'En cours' },
-  { value: 'retard', label: 'En retard' },
-  { value: 'cloture', label: 'Clôturé' },
-];
-const STATUS_VALUES = STATUS_OPTIONS.map((option) => option.value);
+// Statuts calculés par l'API, filtrés par les cartes d'indicateurs.
+const STATUS_VALUES = ['en_cours', 'retard', 'cloture'];
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
@@ -48,6 +45,9 @@ function countLabel(total) {
   return `${total} booking${total > 1 ? 's' : ''}`;
 }
 
+const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
+const share = (count, total) => (total > 0 ? `${Math.round((count / total) * 100)} % des bookings` : undefined);
+
 export default function Bookings() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -70,6 +70,7 @@ export default function Bookings() {
 
   const { data, isLoading, isFetching, isError, error, refetch } = useBookings(filters);
   const deleteBooking = useDeleteBooking();
+  const stats = useBookingListStats();
   const { data: companies = [] } = useShippingCompanies();
   const clientSearch = useClientSearch(filters.client_id ?? '');
 
@@ -77,8 +78,9 @@ export default function Bookings() {
   const pagination = data?.pagination ?? { page: filters.page, limit: filters.limit, total: 0 };
   usePageClamp({ data, isFetching, total: pagination.total, limit: pagination.limit, page: filters.page, updateParams });
 
+  // Le statut se choisit par les cartes (pas de liste déroulante en double).
   const filterFields = [
-    { key: 'status', label: 'Statut', type: 'select', options: STATUS_OPTIONS, placeholder: 'Tous les statuts' },
+    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'N°, compagnie, client…', primary: true, grow: true },
     {
       key: 'shipping_company',
       label: 'Compagnie maritime',
@@ -98,8 +100,13 @@ export default function Bookings() {
       selectedLabel: clientSearch.selectedLabel ?? (filters.client_id ? `Client #${filters.client_id}` : null),
       placeholder: 'Tous les clients',
     },
-    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'N°, compagnie, client…' },
   ];
+
+  // Indicateurs : tous les bookings actifs (pas la page filtrée) ; un clic filtre la liste par statut.
+  const kpi = stats.data;
+  const kpiLoading = stats.isLoading;
+  const kpiValue = (value) => (stats.isError ? '—' : (value ?? 0));
+  const toggleStatus = (status) => handleFilterChange('status', filters.status === status ? '' : status);
 
   function openDeleteDialog(booking) {
     setDeleteError(null);
@@ -185,8 +192,69 @@ export default function Bookings() {
         )}
       </header>
 
-      <div className="mt-6">
-        <FilterBar fields={filterFields} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
+      <section aria-label="Indicateurs des bookings" className="mt-6">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            variant="kpi"
+            label="Total bookings"
+            value={kpiValue(kpi?.total)}
+            hint={kpi ? `${plural(kpi.remaining_containers, 'conteneur')} à traiter` : undefined}
+            icon={<DocumentIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="slate"
+            loading={kpiLoading}
+            active={!filters.status}
+            onClick={() => handleFilterChange('status', '')}
+          />
+          <StatCard
+            variant="kpi"
+            label="En cours"
+            value={kpiValue(kpi?.by_status.en_cours)}
+            hint={kpi ? share(kpi.by_status.en_cours, kpi.total) : undefined}
+            icon={<ClockIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="blue"
+            loading={kpiLoading}
+            active={filters.status === 'en_cours'}
+            onClick={() => toggleStatus('en_cours')}
+          />
+          <StatCard
+            variant="kpi"
+            label="En retard"
+            value={kpiValue(kpi?.by_status.retard)}
+            hint={kpi ? (kpi.late_containers > 0 ? `${plural(kpi.late_containers, 'conteneur')} en attente` : 'Aucun retard') : undefined}
+            icon={<AlertIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="red"
+            loading={kpiLoading}
+            active={filters.status === 'retard'}
+            onClick={() => toggleStatus('retard')}
+          />
+          <StatCard
+            variant="kpi"
+            label="Clôturés"
+            value={kpiValue(kpi?.by_status.cloture)}
+            hint={kpi ? share(kpi.by_status.cloture, kpi.total) : undefined}
+            icon={<CheckCircleIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="emerald"
+            loading={kpiLoading}
+            active={filters.status === 'cloture'}
+            onClick={() => toggleStatus('cloture')}
+          />
+        </div>
+        {stats.isError && (
+          <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700">
+            Indicateurs indisponibles pour le moment.
+            <button
+              type="button"
+              onClick={() => stats.refetch()}
+              className={`min-h-11 cursor-pointer rounded font-medium underline underline-offset-2 hover:text-red-800 sm:min-h-6 ${FOCUS_RING}`}
+            >
+              Réessayer
+            </button>
+          </p>
+        )}
+      </section>
+
+      <div className="mt-4">
+        <FilterBar collapsible fields={filterFields} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
       </div>
 
       <section aria-label="Liste des bookings" className="mt-4">

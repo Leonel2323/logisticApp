@@ -74,6 +74,15 @@ async function stats(req, res, next) {
   }
 }
 
+// Indicateurs de la liste (cartes de filtrage de l'écran) : bookings par statut, conteneurs restants.
+async function listStats(req, res, next) {
+  try {
+    return success(res, await bookingModel.getListStats());
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function shippingCompanies(req, res, next) {
   try {
     const companies = await bookingModel.listShippingCompanies();
@@ -83,4 +92,4 @@ async function shippingCompanies(req, res, next) {
   }
 }
 
-module.exports = { list, detail, create, update, remove, stats, shippingCompanies };
+module.exports = { list, detail, create, update, remove, stats, listStats, shippingCompanies };

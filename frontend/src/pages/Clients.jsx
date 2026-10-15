@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useClients, useDeleteClient } from '../hooks/useClients';
+import { useClientListStats, useClients, useDeleteClient } from '../hooks/useClients';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Table from '../components/Table';
 import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
+import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
@@ -14,16 +15,33 @@ import EmptyState from '../components/EmptyState';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
 import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
-import { EyeIcon, MapPinIcon, PencilIcon, PhoneIcon, PlusIcon, TrashIcon } from '../components/icons';
-import { CLIENT_TYPE_COLORS, CLIENT_TYPE_LABELS, CLIENT_TYPE_OPTIONS, CLIENT_TYPE_VALUES } from '../utils/clientTypes';
+import {
+  BuildingIcon,
+  EyeIcon,
+  IdCardIcon,
+  MapPinIcon,
+  PackageIcon,
+  PencilIcon,
+  PhoneIcon,
+  PlusIcon,
+  TrashIcon,
+  UsersIcon,
+} from '../components/icons';
+import { CLIENT_TYPE_COLORS, CLIENT_TYPE_LABELS, CLIENT_TYPE_VALUES } from '../utils/clientTypes';
 import { formatPhone, phoneHref } from '../utils/phone';
 import { initials } from '../utils/initials';
 
+// Le type se choisit par les cartes (pas de liste déroulante en double).
+const FILTER_FIELDS = [{ key: 'search', label: 'Recherche', type: 'text', placeholder: 'Nom ou code…', grow: true }];
 
-const FILTER_FIELDS = [
-  { key: 'type', label: 'Type', type: 'select', options: CLIENT_TYPE_OPTIONS, placeholder: 'Tous les types' },
-  { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Nom ou code…' },
+// Cartes par type : mêmes teintes que les badges de type (CLIENT_TYPE_COLORS).
+const TYPE_CARDS = [
+  { type: 'client', label: 'Clients', tone: 'sky', Icon: BuildingIcon },
+  { type: 'fournisseur', label: 'Fournisseurs', tone: 'amber', Icon: PackageIcon },
+  { type: 'salarie', label: 'Salariés', tone: 'violet', Icon: IdCardIcon },
 ];
+
+const share = (count, total) => (total > 0 ? `${Math.round((count / total) * 100)} % de l'ensemble` : undefined);
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
@@ -66,10 +84,17 @@ export default function Clients() {
 
   const { data, isLoading, isFetching, isError, error, refetch } = useClients(filters);
   const deleteClient = useDeleteClient();
+  const stats = useClientListStats();
 
   const clients = data?.clients ?? [];
   const pagination = data?.pagination ?? { page: filters.page, limit: filters.limit, total: 0 };
   usePageClamp({ data, isFetching, total: pagination.total, limit: pagination.limit, page: filters.page, updateParams });
+
+  // Indicateurs : tous les clients (pas la page filtrée) ; un clic filtre la liste par type.
+  const kpi = stats.data;
+  const kpiLoading = stats.isLoading;
+  const kpiValue = (value) => (stats.isError ? '—' : (value ?? 0));
+  const toggleType = (type) => handleFilterChange('type', filters.type === type ? '' : type);
 
   function openDeleteDialog(client) {
     setDeleteError(null);
@@ -185,7 +210,49 @@ export default function Clients() {
         )}
       </header>
 
-      <div className="mt-6">
+      <section aria-label="Indicateurs des clients" className="mt-6">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            variant="kpi"
+            label="Total"
+            value={kpiValue(kpi?.total)}
+            hint={kpi ? 'Tous types confondus' : undefined}
+            icon={<UsersIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="slate"
+            loading={kpiLoading}
+            active={!filters.type}
+            onClick={() => handleFilterChange('type', '')}
+          />
+          {TYPE_CARDS.map(({ type, label, tone, Icon }) => (
+            <StatCard
+              key={type}
+              variant="kpi"
+              label={label}
+              value={kpiValue(kpi?.by_type[type])}
+              hint={kpi ? share(kpi.by_type[type], kpi.total) : undefined}
+              icon={<Icon className="h-4 w-4 sm:h-5 sm:w-5" />}
+              tone={tone}
+              loading={kpiLoading}
+              active={filters.type === type}
+              onClick={() => toggleType(type)}
+            />
+          ))}
+        </div>
+        {stats.isError && (
+          <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700">
+            Indicateurs indisponibles pour le moment.
+            <button
+              type="button"
+              onClick={() => stats.refetch()}
+              className={`min-h-11 cursor-pointer rounded font-medium underline underline-offset-2 hover:text-red-800 sm:min-h-6 ${FOCUS_RING}`}
+            >
+              Réessayer
+            </button>
+          </p>
+        )}
+      </section>
+
+      <div className="mt-4">
         <FilterBar fields={FILTER_FIELDS} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
       </div>
 
