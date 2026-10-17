@@ -194,8 +194,9 @@ function expiryHint(value) {
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le chauffeur (mutateAsync).
  * @param {(driver: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave - Annuler ou abandonner la saisie.
+ * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
  */
-export default function DriverForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_DRIVER, save, onSaved, onLeave }) {
+export default function DriverForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_DRIVER, save, onSaved, onLeave, draft }) {
   const labels = LABELS[mode];
   const form = useEntityForm({
     defaultValues,
@@ -206,6 +207,7 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
     save,
     onSaved,
     onLeave,
+    draft,
   });
   const {
     register,
@@ -251,6 +253,7 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
       submitLabel={labels.submit}
       savingLabel={labels.saving}
       leaveMessage="Les informations saisies pour ce chauffeur seront perdues."
+      subject="ce chauffeur"
     >
       <FormSection
         id="identite"

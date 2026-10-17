@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -7,8 +8,9 @@ import BookingEdit from '../BookingEdit';
 
 // Hooks de données et toast simulés ; BookingForm, Combobox, ClientSelect,
 // FormInput, ConfirmDialog… rendus pour de vrai.
-const { useBooking, useCreateBooking, useUpdateBooking, useShippingCompanies, useClientSearch, createMutateAsync, updateMutateAsync, refetch, showToast } =
+const { useBooking, useCreateBooking, useUpdateBooking, useShippingCompanies, useClientSearch, createMutateAsync, updateMutateAsync, refetch, showToast, readDocument } =
   vi.hoisted(() => ({
+    readDocument: vi.fn(),
     useBooking: vi.fn(),
     useCreateBooking: vi.fn(),
     useUpdateBooking: vi.fn(),
@@ -20,7 +22,27 @@ const { useBooking, useCreateBooking, useUpdateBooking, useShippingCompanies, us
     showToast: vi.fn(),
   }));
 
-vi.mock('../../hooks/useBookings', () => ({ useBooking, useCreateBooking, useUpdateBooking, useShippingCompanies }));
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
+// Lecture d'un document : vraie mutation simulée (état d'attente et d'erreur compris).
+function useReadBookingDocument() {
+  const [state, setState] = useState({ isPending: false, isError: false, error: null });
+  return {
+    ...state,
+    mutateAsync: async (file) => {
+      setState({ isPending: true, isError: false, error: null });
+      const result = await readDocument(file);
+      // Une Error renvoyée par le double simule un refus du serveur.
+      if (result instanceof Error) {
+        setState({ isPending: false, isError: true, error: result });
+        throw result;
+      }
+      setState({ isPending: false, isError: false, error: null });
+      return result;
+    },
+  };
+}
+
+vi.mock('../../hooks/useBookings', () => ({ useBooking, useCreateBooking, useUpdateBooking, useShippingCompanies, useReadBookingDocument }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
@@ -32,6 +54,8 @@ const BOOKING = {
   client_name: 'CLIENT ALPHA',
   start_date: '2026-04-01',
   end_date: '2026-04-15',
+  planned_quantity: 12,
+  attached_count: 3,
   status: 'en_cours',
 };
 
@@ -55,10 +79,10 @@ function renderAt(entry) {
 
 const field = (name) => screen.getByLabelText(name);
 
-// Création : le premier champ (compagnie) a le focus dès l'ouverture.
+// Création : le premier champ (numéro de booking) a le focus dès l'ouverture.
 async function renderNew(entry = '/bookings/new') {
   renderAt(entry);
-  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Compagnie maritime' })).toHaveFocus());
+  await waitFor(() => expect(field(/^N° de booking/)).toHaveFocus());
 }
 const companyField = () => screen.getByRole('combobox', { name: 'Compagnie maritime' });
 const clientField = () => screen.getByRole('combobox', { name: 'Client' });
@@ -66,6 +90,16 @@ const clientField = () => screen.getByRole('combobox', { name: 'Client' });
 async function chooseClient(user, label = 'CLIENT ALPHA') {
   await user.click(clientField());
   await user.click(screen.getByRole('option', { name: new RegExp(label) }));
+}
+
+// Tous les champs obligatoires d'une création (client déjà choisi par ?client_id=5).
+async function fillNew(user, { number = 'zu1400003', company = 'MSC', planned = '12' } = {}) {
+  await user.type(field(/^N° de booking/), number);
+  await user.type(companyField(), company);
+  await user.keyboard('{Enter}');
+  await user.type(field(/^Date de début/), '2026-10-01');
+  await user.type(field(/^Date de fin/), '2026-10-31');
+  await user.type(field(/^Conteneurs prévus/), planned);
 }
 
 beforeEach(() => {
@@ -88,35 +122,37 @@ beforeEach(() => {
 });
 
 describe('BookingNew', () => {
-  it('has the title, the automatic number and computed-status notices, the company focused', async () => {
+  it('has the title, the number typed by the user (focused) and the computed-status notice', async () => {
     await renderNew();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Nouveau booking' })).toBeInTheDocument();
-    expect(screen.getByText(/numéro de booking est attribué automatiquement \(BK0001, BK0002…\)/)).toBeInTheDocument();
+    expect(screen.getByText(/il n’est jamais attribué automatiquement/)).toBeInTheDocument();
     expect(screen.getByText(/calculé automatiquement à partir des conteneurs/)).toBeInTheDocument();
-    // Le numéro n'est pas saisi.
-    expect(screen.queryByLabelText(/^N° de booking/)).not.toBeInTheDocument();
+    expect(field(/^N° de booking/)).toHaveValue('');
   });
 
-  it('creates the booking without number (attributed by the server), confirms with it and opens it', async () => {
-    createMutateAsync.mockImplementation(async (data) => ({ id: 99, booking_number: 'BK0001', ...data }));
+  it('creates the booking with the typed number (upper-cased), the end date and the planned containers, then opens it', async () => {
     const user = userEvent.setup();
     await renderNew();
 
+    await user.type(field(/^N° de booking/), ' zu1400003 ');
     await user.type(companyField(), 'mae');
     await user.keyboard('{Enter}');
     await chooseClient(user);
     await user.type(field(/^Date de début/), '2026-10-01');
     await user.type(field(/^Date de fin/), '2026-10-31');
+    await user.type(field(/^Conteneurs prévus/), '12');
     await user.click(screen.getByRole('button', { name: 'Créer le booking' }));
 
     expect(createMutateAsync).toHaveBeenCalledWith({
+      booking_number: 'ZU1400003',
       shipping_company: 'MAERSK',
       client_id: 5,
       start_date: '2026-10-01',
       end_date: '2026-10-31',
+      planned_quantity: 12,
     });
-    expect(showToast).toHaveBeenCalledWith('Booking « BK0001 » créé.');
+    expect(showToast).toHaveBeenCalledWith('Booking « ZU1400003 » créé.');
     expect(await screen.findByTestId('location')).toHaveTextContent('/bookings/99');
   });
 
@@ -136,16 +172,21 @@ describe('BookingNew', () => {
     expect(clientField()).toHaveValue('CLIENT BETA');
   });
 
-  it('omits an empty end date', async () => {
+  it('requires the end date and the planned containers to validate, and suggests a draft instead', async () => {
     const user = userEvent.setup();
     await renderNew('/bookings/new?client_id=5');
 
+    await user.type(field(/^N° de booking/), 'ZU1400003');
     await user.type(companyField(), 'MSC');
     await user.keyboard('{Enter}');
     await user.type(field(/^Date de début/), '2026-10-01');
     await user.click(screen.getByRole('button', { name: 'Créer le booking' }));
 
-    expect(createMutateAsync).toHaveBeenCalledWith({ shipping_company: 'MSC', client_id: 5, start_date: '2026-10-01' });
+    const summary = screen.getByRole('alert', { name: '2 champs sont à corriger' });
+    expect(within(summary).getByRole('link', { name: 'Date de fin' })).toBeInTheDocument();
+    expect(within(summary).getByRole('link', { name: 'Conteneurs prévus' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enregistrer le brouillon' })).toBeInTheDocument();
+    expect(createMutateAsync).not.toHaveBeenCalled();
   });
 
   it('lists every missing required field in a focused summary', async () => {
@@ -154,11 +195,32 @@ describe('BookingNew', () => {
 
     await user.click(screen.getByRole('button', { name: 'Créer le booking' }));
 
-    const summary = screen.getByRole('alert', { name: '3 champs sont à corriger' });
+    const summary = screen.getByRole('alert', { name: '6 champs sont à corriger' });
     await waitFor(() => expect(summary).toHaveFocus());
-    expect(within(summary).getByRole('link', { name: 'Compagnie maritime' })).toBeInTheDocument();
-    expect(within(summary).getByRole('link', { name: 'Client' })).toBeInTheDocument();
+    ['N° de booking', 'Compagnie maritime', 'Client', 'Date de début', 'Date de fin', 'Conteneurs prévus'].forEach((name) =>
+      expect(within(summary).getByRole('link', { name })).toBeInTheDocument()
+    );
     expect(createMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('checks the number format as soon as it is left', async () => {
+    const user = userEvent.setup();
+    await renderNew();
+
+    await user.type(field(/^N° de booking/), 'BK 0001');
+    await user.tab();
+
+    expect(screen.getByText('Le numéro de booking ne peut contenir que des lettres, des chiffres, « - » et « / ».')).toBeInTheDocument();
+  });
+
+  it('bounds the planned containers (whole number from 1 to 9999)', async () => {
+    const user = userEvent.setup();
+    await renderNew();
+
+    await user.type(field(/^Conteneurs prévus/), '0');
+    await user.tab();
+
+    expect(screen.getByText('Le nombre de conteneurs prévus doit être compris entre 1 et 9999.')).toBeInTheDocument();
   });
 
   it('refuses an end date before the start date', async () => {
@@ -193,26 +255,123 @@ describe('BookingNew', () => {
     const user = userEvent.setup();
     await renderNew('/bookings/new?client_id=5');
 
-    await user.type(companyField(), 'MSC');
-    await user.keyboard('{Enter}');
-    await user.type(field(/^Date de début/), '2026-10-01');
+    await fillNew(user);
     await user.click(screen.getByRole('button', { name: 'Créer le booking' }));
 
     expect(await screen.findByText("Le client #5 n'existe pas.", { selector: '#client_id-error' })).toBeInTheDocument();
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('shows at the top an API error about a field absent from the form (rare number collision)', async () => {
-    createMutateAsync.mockRejectedValue(Object.assign(new Error('Le numéro de booking "BK0007" est déjà utilisé.'), { status: 409 }));
+  it('shows a number already used (409) under the number field', async () => {
+    createMutateAsync.mockRejectedValue(Object.assign(new Error('Le numéro de booking "ZU1400003" est déjà utilisé.'), { status: 409 }));
     const user = userEvent.setup();
     await renderNew('/bookings/new?client_id=5');
 
-    await user.type(companyField(), 'MSC');
-    await user.keyboard('{Enter}');
-    await user.type(field(/^Date de début/), '2026-10-01');
+    await fillNew(user);
     await user.click(screen.getByRole('button', { name: 'Créer le booking' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Le numéro de booking "BK0007" est déjà utilisé.');
+    expect(await screen.findByText('Le numéro de booking "ZU1400003" est déjà utilisé.', { selector: '#booking_number-error' })).toBeInTheDocument();
+    await waitFor(() => expect(field(/^N° de booking/)).toHaveFocus());
+  });
+});
+
+describe('BookingNew — import d’un document (Excel ou PDF généré)', () => {
+  const XLSX = new File(['xlsx'], 'GESTION DES BOOKING.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const READ = {
+    source: 'excel',
+    file: 'GESTION DES BOOKING.xlsx',
+    fields: { booking_number: 'ZU1400003', shipping_company: 'MAERSK', client_id: 5, start_date: '2026-10-01', planned_quantity: 12 },
+    client: { id: 5, name: 'CLIENT ALPHA', code: 'CLI0005', sure: true },
+    missing: [{ field: 'end_date', label: 'Date de fin' }],
+    warnings: ['Le fichier contient 2 bookings : seul « ZU1400003 » est repris. Pour tous les enregistrer, utilisez la page Import Excel.'],
+    existing_booking: null,
+    containers_listed: 2,
+  };
+
+  beforeEach(() => readDocument.mockResolvedValue(READ));
+
+  it('fills the empty fields, marks them « to check », and lists what is still missing', async () => {
+    const user = userEvent.setup();
+    await renderNew();
+
+    await user.upload(document.querySelector('input[type="file"]'), XLSX);
+
+    expect(readDocument).toHaveBeenCalledWith(XLSX);
+    expect(await screen.findByText(/Lu dans « GESTION DES BOOKING\.xlsx » : 5 champs pré-remplis, à vérifier\./)).toBeInTheDocument();
+    expect(field(/^N° de booking/)).toHaveValue('ZU1400003');
+    expect(companyField()).toHaveValue('MAERSK');
+    expect(clientField()).toHaveValue('CLIENT ALPHA');
+    expect(field(/^Date de début/)).toHaveValue('2026-10-01');
+    expect(field(/^Conteneurs prévus/)).toHaveValue(12);
+    expect(screen.getAllByText('Repris du document : vérifiez cette valeur.')).toHaveLength(5);
+    expect(screen.getByText(READ.warnings[0])).toBeInTheDocument();
+
+    // À compléter : un lien vers le champ.
+    await user.click(screen.getByRole('button', { name: 'Date de fin' }));
+    expect(field(/^Date de fin/)).toHaveFocus();
+    expect(createMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('never overwrites what the user already typed, and says what the document indicates', async () => {
+    const user = userEvent.setup();
+    await renderNew();
+    await user.type(field(/^N° de booking/), 'MSKU999');
+
+    await user.upload(document.querySelector('input[type="file"]'), XLSX);
+
+    await screen.findByText(/Votre saisie est conservée/);
+    expect(field(/^N° de booking/)).toHaveValue('MSKU999');
+    expect(screen.getByText('N° de booking — le document indique « ZU1400003 ».')).toBeInTheDocument();
+  });
+
+  it('removes « to check » once the user changes the value', async () => {
+    const user = userEvent.setup();
+    await renderNew();
+    await user.upload(document.querySelector('input[type="file"]'), XLSX);
+    await screen.findByText(/5 champs pré-remplis/);
+
+    await user.clear(field(/^Conteneurs prévus/));
+    await user.type(field(/^Conteneurs prévus/), '14');
+
+    expect(screen.getAllByText('Repris du document : vérifiez cette valeur.')).toHaveLength(4);
+  });
+
+  it('creates the booking with the imported values once completed', async () => {
+    const user = userEvent.setup();
+    await renderNew();
+    await user.upload(document.querySelector('input[type="file"]'), XLSX);
+    await screen.findByText(/5 champs pré-remplis/);
+
+    await user.type(field(/^Date de fin/), '2026-10-31');
+    await user.click(screen.getByRole('button', { name: 'Créer le booking' }));
+
+    expect(createMutateAsync).toHaveBeenCalledWith({
+      booking_number: 'ZU1400003',
+      shipping_company: 'MAERSK',
+      client_id: 5,
+      start_date: '2026-10-01',
+      end_date: '2026-10-31',
+      planned_quantity: 12,
+    });
+  });
+
+  it('shows why a document cannot be read (scanned PDF), keeping the form intact', async () => {
+    // Refus du serveur, levé par le double du hook (une Error renvoyée par readDocument).
+    readDocument.mockResolvedValue(new Error('Ce PDF ne contient pas de texte lisible (document scanné ou photo) : saisissez les informations à la main.'));
+    const user = userEvent.setup();
+    await renderNew();
+    await user.type(field(/^N° de booking/), 'MSKU999');
+
+    await user.upload(document.querySelector('input[type="file"]'), new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ce PDF ne contient pas de texte lisible (document scanné ou photo)');
+    expect(field(/^N° de booking/)).toHaveValue('MSKU999');
+  });
+
+  it('is offered on creation only', () => {
+    renderAt('/bookings/7/edit');
+
+    expect(screen.queryByRole('button', { name: 'Choisir un document' })).not.toBeInTheDocument();
   });
 });
 
@@ -222,9 +381,14 @@ describe('BookingEdit', () => {
 
     expect(useBooking).toHaveBeenCalledWith('7');
     expect(screen.getByRole('heading', { level: 1, name: 'Modifier BK9900001' })).toBeInTheDocument();
-    // Le numéro est affiché, pas modifiable.
-    expect(screen.getByText(/le numéro n’est pas modifiable/)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^N° de booking/)).not.toBeInTheDocument();
+    // Numéro corrigeable (erreur de saisie), quantité prévue reprise.
+    expect(field(/^N° de booking/)).toHaveValue('BK9900001');
+    expect(screen.getByText('Ne le modifiez que pour corriger une erreur de saisie.')).toBeInTheDocument();
+    expect(field(/^Conteneurs prévus/)).toHaveValue(12);
+    expect(screen.getByText('3 conteneurs déjà rattachés.')).toBeInTheDocument();
+    // Pas de brouillon en modification : l'aide de la date de fin n'en propose pas.
+    expect(screen.getByText('Obligatoire : une date de fin ne peut pas être effacée.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enregistrer le brouillon' })).not.toBeInTheDocument();
     expect(companyField()).toHaveValue('MAERSK');
     expect(clientField()).toHaveValue('CLIENT ALPHA');
     expect(field(/^Date de début/)).toHaveValue('2026-04-01');
@@ -244,14 +408,39 @@ describe('BookingEdit', () => {
     expect(await screen.findByTestId('location')).toHaveTextContent('/bookings/7');
   });
 
-  it('erases the end date with null', async () => {
+  it('never erases the end date (required to validate a booking)', async () => {
     const user = userEvent.setup();
     renderAt('/bookings/7/edit');
 
     await user.clear(field(/^Date de fin/));
     await user.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
 
-    expect(updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { end_date: null } });
+    expect(screen.getByText('La date de fin est requise.', { selector: '#end_date-error' })).toBeInTheDocument();
+    expect(updateMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('changes only the planned containers, and warns below the attached ones without detaching any', async () => {
+    const user = userEvent.setup();
+    renderAt('/bookings/7/edit');
+
+    await user.clear(field(/^Conteneurs prévus/));
+    await user.type(field(/^Conteneurs prévus/), '2');
+    expect(screen.getByRole('status')).toHaveTextContent('Moins que les 3 conteneurs déjà rattachés : l’écart sera signalé sur la fiche, aucun conteneur ne sera détaché.');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    expect(updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { planned_quantity: 2 } });
+  });
+
+  it('asks the planned containers of an older booking before saving any change', async () => {
+    useBooking.mockReturnValue({ data: { ...BOOKING, planned_quantity: null }, isLoading: false, isError: false, error: null, isFetchedAfterMount: true, refetch });
+    const user = userEvent.setup();
+    renderAt('/bookings/7/edit');
+
+    expect(field(/^Conteneurs prévus/)).toHaveValue(null);
+    await user.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    expect(screen.getByText('Le nombre de conteneurs prévus est requis.', { selector: '#planned_quantity-error' })).toBeInTheDocument();
+    expect(updateMutateAsync).not.toHaveBeenCalled();
   });
 
   it('changes the client', async () => {

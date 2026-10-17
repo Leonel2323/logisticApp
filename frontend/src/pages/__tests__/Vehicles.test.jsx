@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useVehicles', () => ({
   useVehicles: h.useVehicles,
   useVehicleStats: h.useVehicleStats,

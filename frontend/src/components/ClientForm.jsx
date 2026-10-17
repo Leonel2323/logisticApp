@@ -95,8 +95,9 @@ function phoneHint(value, fallback) {
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le client (mutateAsync).
  * @param {(client: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave - Annuler ou abandonner la saisie.
+ * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
  */
-export default function ClientForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_CLIENT, save, onSaved, onLeave }) {
+export default function ClientForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_CLIENT, save, onSaved, onLeave, draft }) {
   const labels = LABELS[mode];
   const [showSecondPhone, setShowSecondPhone] = useState(Boolean(defaultValues.phone_2));
 
@@ -117,6 +118,7 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
     save,
     onSaved,
     onLeave,
+    draft,
   });
   const {
     register,
@@ -144,6 +146,7 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
       submitLabel={labels.submit}
       savingLabel={labels.saving}
       leaveMessage="Les informations saisies pour ce client seront perdues."
+      subject="ce client"
     >
           <FormSection
             id="identite"

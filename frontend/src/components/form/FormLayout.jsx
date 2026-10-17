@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
 import ConfirmDialog from '../ConfirmDialog';
-import { AlertIcon } from '../icons';
+import LeaveDialog from './LeaveDialog';
+import { DraftsBanner } from '../DraftsNotice';
+import { AlertIcon, BookmarkIcon, CheckIcon, InfoIcon } from '../icons';
+import { formatDateTime } from '../../utils/date';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
@@ -18,9 +21,10 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
  * @param {string} props.submitLabel
  * @param {string} props.savingLabel
  * @param {string} props.leaveMessage - « Les informations saisies … seront perdues. »
+ * @param {string} [props.subject='cette fiche'] - Création avec brouillon : « ce booking »…
  */
-export default function FormLayout({ form, title, description, breadcrumb, legend, submitLabel, savingLabel, leaveMessage, children }) {
-  const { isSaving, submitError, errorEntries, fieldLabels, summaryRef, submitErrorRef, methods, handleCancel, onSubmit, focusField } = form;
+export default function FormLayout({ form, title, description, breadcrumb, legend, submitLabel, savingLabel, leaveMessage, subject = 'cette fiche', children }) {
+  const { isSaving, submitError, errorEntries, fieldLabels, summaryRef, submitErrorRef, methods, handleCancel, onSubmit, focusField, draft } = form;
   const submitCount = methods.formState.submitCount;
 
   return (
@@ -52,6 +56,12 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-500">{description}</p>
+          {draft?.id && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+              <BookmarkIcon className="h-3.5 w-3.5" />
+              Brouillon{draft.savedAt ? ` · enregistré le ${formatDateTime(draft.savedAt)}` : ''}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -61,6 +71,15 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
           Annuler
         </button>
       </header>
+
+      {draft?.missing && !draft.id && (
+        <p role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          <InfoIcon className="mt-0.5 h-4 w-4 text-slate-500" />
+          Ce brouillon n’existe plus (déjà utilisé ou supprimé) : le formulaire ci-dessous est vierge.
+        </p>
+      )}
+      {/* Nouvelle saisie : rappel discret des brouillons en attente, replié par défaut. */}
+      {draft && !draft.id && <DraftsBanner resource={draft.resource} />}
 
       <form noValidate onSubmit={onSubmit} className="mt-6">
         {submitCount > 0 && errorEntries.length > 0 && (
@@ -116,10 +135,25 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
           <legend className="sr-only">{legend}</legend>
           {children}
 
-          <div className="flex flex-col-reverse gap-3 rounded-b-xl border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
-            <p className="text-xs text-slate-500 sm:mr-auto">
-              <span className="text-red-600">*</span> Champ obligatoire
-            </p>
+          <div className="flex flex-col-reverse gap-3 rounded-b-xl border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-6">
+            <div className="space-y-1 sm:mr-auto">
+              <p className="text-xs text-slate-500">
+                <span className="text-red-600">*</span> Champ obligatoire
+              </p>
+              {draft && (
+                // Annoncé seulement après la réponse du serveur : jamais « enregistré » à tort.
+                <p className="min-h-4 text-xs" aria-live="polite">
+                  {draft.error && !form.confirmLeave ? (
+                    <span role="alert" className="text-red-700">{draft.error}</span>
+                  ) : draft.savedAt && !methods.formState.isDirty ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-700">
+                      <CheckIcon className="h-3.5 w-3.5" />
+                      Brouillon enregistré le {formatDateTime(draft.savedAt)}
+                    </span>
+                  ) : null}
+                </p>
+              )}
+            </div>
             <button
               type="button"
               onClick={handleCancel}
@@ -127,6 +161,21 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
             >
               Annuler
             </button>
+            {draft && (
+              <button
+                type="button"
+                onClick={draft.save}
+                disabled={draft.isSaving}
+                className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+              >
+                {draft.isSaving && !form.confirmLeave ? (
+                  <span className="h-4 w-4 rounded-full border-2 border-slate-300 border-t-slate-700 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <BookmarkIcon className="h-4 w-4" />
+                )}
+                {draft.isSaving && !form.confirmLeave ? 'Enregistrement…' : 'Enregistrer le brouillon'}
+              </button>
+            )}
             <button
               type="submit"
               className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 disabled:cursor-not-allowed disabled:opacity-70 ${FOCUS_RING}`}
@@ -140,15 +189,28 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
         </fieldset>
       </form>
 
-      <ConfirmDialog
-        open={form.confirmLeave}
-        title="Abandonner la saisie ?"
-        message={leaveMessage}
-        confirmLabel="Abandonner"
-        cancelLabel="Continuer la saisie"
-        onConfirm={form.onLeave}
-        onCancel={form.closeConfirmLeave}
-      />
+      {draft ? (
+        <LeaveDialog
+          open={form.confirmLeave}
+          subject={subject}
+          resumed={Boolean(draft.id)}
+          saving={draft.isSaving}
+          error={draft.error}
+          onContinue={form.closeConfirmLeave}
+          onKeepForLater={draft.saveAndLeave}
+          onAbandon={form.onLeave}
+        />
+      ) : (
+        <ConfirmDialog
+          open={form.confirmLeave}
+          title="Abandonner la saisie ?"
+          message={leaveMessage}
+          confirmLabel="Abandonner"
+          cancelLabel="Continuer la saisie"
+          onConfirm={form.onLeave}
+          onCancel={form.closeConfirmLeave}
+        />
+      )}
     </div>
   );
 }

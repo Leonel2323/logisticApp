@@ -1,28 +1,58 @@
 const db = require('../config/db');
-const { BOOKING_NUMBER_SEQUENCE, formatBookingNumber } = require('../utils/bookingNumber');
 const { CONTAINER_TYPES } = require('../constants/containers');
 
 const TABLE = 'bookings';
 
-// Statut calculé à partir des conteneurs et des dates (jamais saisi) :
-// - cloture  : au moins un conteneur et tous traités (solde 0)
-// - retard   : conteneurs restants et date de fin dépassée (heure de Douala)
-// - en_cours : sinon (dont booking vide)
-// `b` désigne la ligne de bookings ; la sous-requête est scalaire.
+// Jour courant à Douala (les dates de fin sont des jours locaux).
+const TODAY_SQL = "(now() AT TIME ZONE 'Africa/Douala')::date";
+
+// Quantités d'un booking `b` (sous-requêtes scalaires sur ses conteneurs) :
+// - rattachés : conteneurs enregistrés sur le booking ;
+// - enlevés   : conteneurs traités ;
+// - prévus    : planned_quantity (QTE_BK) ; à défaut (bookings anciens ou importés), les
+//   rattachés — comportement d'avant la quantité prévue, inchangé pour ces bookings ;
+// - restants  : max(prévus, rattachés) − enlevés. Plus de rattachés que de prévus est une
+//   incohérence signalée à l'écran, jamais corrigée en détachant des conteneurs.
+const ATTACHED_SQL = '(SELECT count(*) FROM containers x WHERE x.booking_id = b.id)';
+// Restants, agrégés sur les conteneurs `x` du booking (une seule lecture par expression).
+const REMAINING_AGG = 'GREATEST(COALESCE(b.planned_quantity, 0), COUNT(x.id)) - COUNT(x.id) FILTER (WHERE x.is_processed)';
+const REMAINING_SQL = `(SELECT ${REMAINING_AGG} FROM containers x WHERE x.booking_id = b.id)`;
+
+// Statut calculé (jamais saisi) :
+// - cloture  : au moins un conteneur, tous traités, et autant que prévu (restants = 0)
+// - retard   : des conteneurs restent à enlever et la date de fin est dépassée (Douala)
+// - en_cours : sinon (dont booking vide sans quantité prévue)
 const STATUS_SQL = `(
   SELECT CASE
-           WHEN COUNT(x.id) > 0 AND COUNT(x.id) FILTER (WHERE NOT x.is_processed) = 0 THEN 'cloture'
-           WHEN COUNT(x.id) FILTER (WHERE NOT x.is_processed) > 0
-                AND b.end_date < (now() AT TIME ZONE 'Africa/Douala')::date THEN 'retard'
+           WHEN COUNT(x.id) > 0 AND ${REMAINING_AGG} = 0 THEN 'cloture'
+           WHEN ${REMAINING_AGG} > 0 AND b.end_date < ${TODAY_SQL} THEN 'retard'
            ELSE 'en_cours'
          END
     FROM containers x
    WHERE x.booking_id = b.id
 )`;
 
+// Jours écoulés depuis la date de fin (0 si elle n'est pas dépassée ou absente).
+const DAYS_PAST_END_SQL = `GREATEST(COALESCE(${TODAY_SQL} - b.end_date, 0), 0)::int`;
+
+// Colonnes calculées renvoyées avec un booking (liste et fiche).
+function computedColumns(trx = db) {
+  return [
+    trx.raw(`${STATUS_SQL} AS status`),
+    trx.raw(`${ATTACHED_SQL}::int AS attached_count`),
+    trx.raw(`${DAYS_PAST_END_SQL} AS days_past_end`),
+  ];
+}
+
 function conflictError(message) {
   const err = new Error(message);
   err.status = 409;
+  return err;
+}
+
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
   return err;
 }
 
@@ -75,7 +105,7 @@ async function findAll(filters = {}) {
 
   const countQuery = applyFilters(listedBookings(), filters).count({ count: '*' }).first();
   const dataQuery = applyFilters(listedBookings(), filters)
-    .select('b.*', db.raw(`${STATUS_SQL} AS status`), 'c.name as client_name', 'c.code as client_code')
+    .select('b.*', ...computedColumns(), 'c.name as client_name', 'c.code as client_code')
     .orderBy('b.created_at', 'desc')
     // Départage : sans clé unique, LIMIT/OFFSET peut répéter ou sauter une ligne
     // entre deux pages (nombreux bookings importés à la même seconde).
@@ -102,7 +132,7 @@ async function findOne(id, trx = db) {
   return activeBookings(trx)
     .leftJoin('clients as c', 'c.id', 'b.client_id')
     .where('b.id', id)
-    .select('b.*', db.raw(`${STATUS_SQL} AS status`), 'c.name as client_name', 'c.code as client_code')
+    .select('b.*', ...computedColumns(), 'c.name as client_name', 'c.code as client_code')
     .first();
 }
 
@@ -127,47 +157,20 @@ async function findByBookingNumbers(numbers) {
   return db(TABLE).whereIn('booking_number', numbers).select('*');
 }
 
+// Numéro saisi par l'utilisateur ou repris du fichier importé : jamais attribué ni incrémenté
+// par l'application. Unicité vérifiée, bookings supprimés compris (le numéro reste réservé).
 // trx : transaction de l'appelant (journal d'audit) ; par défaut, la connexion.
-// Garde-fou : la séquence avance d'un cran par numéro déjà pris ; une suite de
-// mille numéros occupés trahirait une incohérence plutôt qu'un hasard.
-const MAX_NUMBER_ATTEMPTS = 1000;
-
-// Prochain numéro BKnnnn libre, tiré de la séquence dédiée (atomique : pas de
-// doublon entre créations simultanées). Un numéro déjà pris — par un booking
-// importé ou supprimé — est sauté.
-async function generateBookingNumber(trx = db) {
-  for (let attempt = 0; attempt < MAX_NUMBER_ATTEMPTS; attempt += 1) {
-    // eslint-disable-next-line no-await-in-loop
-    const { rows } = await trx.raw('SELECT nextval(?::regclass) AS value', [BOOKING_NUMBER_SEQUENCE]);
-    const number = formatBookingNumber(Number(rows[0].value));
-    // eslint-disable-next-line no-await-in-loop
-    if (!(await findByBookingNumber(number, null, trx))) return number;
-  }
-  throw new Error('Aucun numéro de booking libre trouvé dans la séquence.');
-}
-
-// Sans numéro (création dans l'application) : numéro BKnnnn attribué.
-// Avec numéro (import Excel) : numéro conservé, unicité vérifiée.
 async function create(data, trx = db) {
-  if (data.booking_number) {
-    const existing = await findByBookingNumber(data.booking_number, null, trx);
-    if (existing) {
-      throw conflictError(`Le numéro de booking "${data.booking_number}" est déjà utilisé.`);
-    }
+  if (!data.booking_number) throw badRequest('Le numéro de booking est requis.');
+  const existing = await findByBookingNumber(data.booking_number, null, trx);
+  if (existing) {
+    throw conflictError(`Le numéro de booking "${data.booking_number}" est déjà utilisé.`);
   }
-  // Client vérifié avant de tirer un numéro : un refus ne consomme pas la séquence.
   await assertClientExists(data.client_id, trx);
-  const bookingNumber = data.booking_number || (await generateBookingNumber(trx));
 
-  const [booking] = await trx(TABLE).insert({ ...data, booking_number: bookingNumber }).returning('*');
+  const [booking] = await trx(TABLE).insert(data).returning('*');
   // Un booking qui vient d'être créé n'a aucun conteneur.
-  return { ...booking, status: 'en_cours' };
-}
-
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
+  return { ...booking, status: 'en_cours', attached_count: 0 };
 }
 
 // "2026-05-01" ou Date (Joi) → "2026-05-01", comparable en texte.
@@ -191,6 +194,22 @@ async function assertDatesConsistent(id, data, trx) {
     throw badRequest('La date de fin doit être postérieure ou égale à la date de début.');
   }
   return true;
+}
+
+// Champs dont l'ancienne valeur est gardée au journal (notification à l'auteur du booking).
+const SNAPSHOT_FIELDS = Object.freeze(['booking_number', 'shipping_company', 'client_id', 'start_date', 'end_date', 'planned_quantity']);
+
+/**
+ * Valeurs enregistrées des champs donnés (dates en AAAA-MM-JJ), avant une modification.
+ * null si le booking est introuvable ou supprimé.
+ */
+async function findSnapshot(id, fields, trx = db) {
+  const wanted = SNAPSHOT_FIELDS.filter((field) => fields.includes(field));
+  const columns = wanted.map((field) =>
+    field.endsWith('_date') ? trx.raw(`to_char(${field}, 'YYYY-MM-DD') AS ${field}`) : field
+  );
+  const row = await trx(TABLE).where({ id }).whereNull('deleted_at').select('id', 'created_by', ...columns).first();
+  return row ?? null;
 }
 
 async function update(id, data, trx = db) {
@@ -251,7 +270,10 @@ async function getStats(id) {
             ${STATUS_SQL} AS status,
             to_char(b.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(b.end_date, 'YYYY-MM-DD') AS end_date,
-            b.end_date < (now() AT TIME ZONE 'Africa/Douala')::date AS is_past_end_date,
+            b.end_date < ${TODAY_SQL} AS is_past_end_date,
+            ${DAYS_PAST_END_SQL} AS days_past_end,
+            b.planned_quantity,
+            b.created_by,
             c.id AS client_id,
             c.name AS client_name,
             t.type,
@@ -280,7 +302,7 @@ async function getListStats() {
   const perBooking = activeBookings()
     .select(
       db.raw(`${STATUS_SQL} AS status`),
-      db.raw('(SELECT count(*) FROM containers x WHERE x.booking_id = b.id AND NOT x.is_processed) AS remaining')
+      db.raw(`${REMAINING_SQL} AS remaining`)
     )
     .as('s');
   const rows = await db
@@ -316,7 +338,7 @@ async function findLate() {
       'b.booking_number',
       'b.end_date',
       'c.name as client_name',
-      db.raw('(SELECT count(*)::int FROM containers x WHERE x.booking_id = b.id AND NOT x.is_processed) AS remaining')
+      db.raw(`${REMAINING_SQL}::int AS remaining`)
     )
     .orderBy([
       { column: 'b.end_date', order: 'asc' },
@@ -333,7 +355,7 @@ module.exports = {
   findById,
   findByBookingNumber,
   findByBookingNumbers,
-  generateBookingNumber,
+  findSnapshot,
   create,
   update,
   remove,

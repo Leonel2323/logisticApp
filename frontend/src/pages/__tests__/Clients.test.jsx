@@ -18,6 +18,7 @@ const { useClients, useClientListStats, useDeleteClient, deleteMutate, refetch, 
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useClients', () => ({ useClients, useClientListStats, useDeleteClient }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));

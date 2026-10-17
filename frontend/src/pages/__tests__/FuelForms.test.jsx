@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useFuel', () => ({
   useFuelTransaction: h.useFuelTransaction,
   useCreateFuelTransaction: h.useCreateFuelTransaction,
@@ -304,7 +305,7 @@ describe('FuelNew', () => {
     await user.type(field('Quantité'), '50');
     await user.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
 
-    expect(screen.getByRole('dialog', { name: 'Abandonner la saisie ?' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Quitter la saisie ?' })).toBeInTheDocument();
   });
 });
 

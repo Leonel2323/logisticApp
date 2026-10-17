@@ -2,6 +2,7 @@ const express = require('express');
 const bookingController = require('../controllers/bookingController');
 const { authenticate, requirePermission } = require('../middlewares/authMiddleware');
 const validate = require('../middlewares/validate');
+const { uploadBookingDocument } = require('../middlewares/uploadExcel');
 const { create, update, list } = require('../validations/bookingValidation');
 const { idParamSchema } = require('../validations/commonValidation');
 
@@ -14,6 +15,8 @@ router.use(authenticate);
 // échouerait la validation Joi (qui attend un entier).
 router.get('/shipping-companies', requirePermission('bookings:read'), bookingController.shippingCompanies);
 router.get('/stats', requirePermission('bookings:read'), bookingController.listStats);
+// Document à lire pour pré-remplir une création (aucune écriture) : réservé à qui peut créer.
+router.post('/import-document', requirePermission('bookings:create'), uploadBookingDocument, bookingController.readDocument);
 
 router.use('/:id', validate(idParamSchema, 'params'));
 

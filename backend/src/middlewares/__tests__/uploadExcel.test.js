@@ -1,5 +1,5 @@
 const express = require('express');
-const { uploadExcel, MAX_FILE_SIZE } = require('../uploadExcel');
+const { uploadExcel, uploadBookingDocument, MAX_FILE_SIZE } = require('../uploadExcel');
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 // Un .xlsx est une archive zip : il commence par la signature "PK\x03\x04".
@@ -10,9 +10,9 @@ let url;
 
 beforeAll(async () => {
   const app = express();
-  app.post('/upload', uploadExcel, (req, res) =>
-    res.json({ success: true, data: { name: req.file.originalname, size: req.file.size }, error: null })
-  );
+  const echo = (req, res) => res.json({ success: true, data: { name: req.file.originalname, size: req.file.size }, error: null });
+  app.post('/upload', uploadExcel, echo);
+  app.post('/document', uploadBookingDocument, echo);
   await new Promise((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
@@ -23,10 +23,10 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function send({ field = 'file', name = 'booking.xlsx', type = XLSX_MIME, content = ZIP_BYTES } = {}) {
+async function send({ field = 'file', name = 'booking.xlsx', type = XLSX_MIME, content = ZIP_BYTES, path = '/upload' } = {}) {
   const form = new FormData();
   if (field) form.append(field, new Blob([content], { type }), name);
-  const response = await fetch(url, { method: 'POST', body: form });
+  const response = await fetch(url.replace('/upload', path), { method: 'POST', body: form });
   return { status: response.status, body: await response.json() };
 }
 
@@ -79,5 +79,43 @@ describe('uploadExcel', () => {
 
     expect(status).toBe(400);
     expect(body.error).toBe('Envoyez un seul fichier .xlsx dans le champ « file ».');
+  });
+});
+
+describe('uploadBookingDocument (document à lire pour pré-remplir un booking)', () => {
+  const PDF_BYTES = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n');
+  const document = (options) => send({ path: '/document', ...options });
+
+  it('accepts a generated PDF and a .xlsx workbook', async () => {
+    const pdf = await document({ name: 'confirmation.pdf', type: 'application/pdf', content: PDF_BYTES });
+    const xlsx = await document();
+
+    expect(pdf.status).toBe(200);
+    expect(pdf.body.data.name).toBe('confirmation.pdf');
+    expect(xlsx.status).toBe(200);
+  });
+
+  it('refuses a content that does not match its extension (renamed file)', async () => {
+    const renamedPdf = await document({ name: 'booking.xlsx', content: PDF_BYTES });
+    const renamedZip = await document({ name: 'booking.pdf', type: 'application/pdf', content: ZIP_BYTES });
+
+    [renamedPdf, renamedZip].forEach(({ status, body }) => {
+      expect(status).toBe(400);
+      expect(body.error).toBe('Le contenu du fichier ne correspond pas à un classeur .xlsx ou à un PDF valide.');
+    });
+  });
+
+  it('refuses any other type, in French', async () => {
+    const { status, body } = await document({ name: 'scan.png', type: 'image/png', content: Buffer.from('PNG') });
+
+    expect(status).toBe(400);
+    expect(body.error).toBe('Seuls les classeurs Excel (.xlsx) et les PDF sont acceptés.');
+  });
+
+  it('says when no document was sent', async () => {
+    const { status, body } = await document({ field: null });
+
+    expect(status).toBe(400);
+    expect(body.error).toBe('Aucun document reçu : joignez un fichier .xlsx ou .pdf dans le champ « file ».');
   });
 });

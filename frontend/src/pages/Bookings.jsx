@@ -11,11 +11,13 @@ import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
 import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
+import BookingDelay from '../components/BookingDelay';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import { AlertIcon, CheckCircleIcon, ClockIcon, DocumentIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons';
+import { DraftsButton } from '../components/DraftsNotice';
 import { formatDate } from '../utils/date';
 import { PAGE_SIZES, readId, readPagination, readText } from '../utils/listParams';
 
@@ -140,7 +142,16 @@ export default function Bookings() {
     { key: 'shipping_company', label: 'Compagnie', wrap: true },
     { key: 'client', label: 'Client', wrap: true, render: (booking) => <ClientCell booking={booking} /> },
     { key: 'period', label: 'Période', render: (booking) => <Period booking={booking} /> },
-    { key: 'status', label: 'Statut', render: (booking) => <StatusBadge status={booking.status} /> },
+    {
+      key: 'status',
+      label: 'Statut',
+      render: (booking) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={booking.status} />
+          <BookingDelay status={booking.status} daysPastEnd={booking.days_past_end} />
+        </div>
+      ),
+    },
     {
       key: 'actions',
       label: 'Actions',
@@ -181,14 +192,17 @@ export default function Bookings() {
           </p>
         </div>
         {canCreate && (
-          <button
-            type="button"
-            onClick={() => navigate('/bookings/new', { state: { returnTo: here } })}
-            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-          >
-            <PlusIcon className="h-4 w-4" />
-            Nouveau booking
-          </button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <DraftsButton resource="bookings" />
+            <button
+              type="button"
+              onClick={() => navigate('/bookings/new', { state: { returnTo: here } })}
+              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+            >
+              <PlusIcon className="h-4 w-4" />
+              Nouveau booking
+            </button>
+          </div>
         )}
       </header>
 
@@ -390,7 +404,10 @@ function BookingCard({ booking, linkState, formState, canUpdate, canDelete, onDe
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
         <BookingNumberLink booking={booking} state={linkState} className="inline-flex min-h-11 items-center sm:min-h-0" />
-        <StatusBadge status={booking.status} />
+        <div className="flex flex-col items-end gap-1">
+          <StatusBadge status={booking.status} />
+          <BookingDelay status={booking.status} daysPastEnd={booking.days_past_end} />
+        </div>
       </div>
       <dl className="mt-3 flex-1 space-y-2 text-sm">
         <div className="flex justify-between gap-3">

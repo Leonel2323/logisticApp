@@ -416,9 +416,19 @@ Un booking (réservation portuaire) regroupe des conteneurs. Son **statut est ca
 
 | Statut | Règle |
 |---|---|
-| `cloture` | au moins un conteneur, et tous traités |
-| `retard` | des conteneurs restent à traiter et `end_date` est dépassée (date du jour à Douala) |
-| `en_cours` | tous les autres cas, dont un booking sans conteneur |
+| `cloture` | au moins un conteneur, tous traités, et autant que prévu (restants = 0) |
+| `retard` | des conteneurs restent à enlever et `end_date` est dépassée (date du jour à Douala) |
+| `en_cours` | tous les autres cas, dont un booking vide sans quantité prévue |
+
+**Quantités.** `planned_quantity` est le nombre de conteneurs **prévus** (QTE_BK), saisi à la
+création. Les **rattachés** sont les conteneurs enregistrés sur le booking, les **enlevés** ceux qui
+sont traités. Restants = max(prévus, rattachés) − enlevés. Un booking ancien ou importé sans
+`planned_quantity` garde l'ancienne règle (prévus = rattachés). Plus de rattachés que de prévus est
+signalé (`alerts.is_over_planned`), jamais corrigé en détachant des conteneurs.
+
+Chaque booking renvoyé par la liste et la fiche porte aussi `planned_quantity`, `created_by` (auteur,
+`null` pour un import), `attached_count` (rattachés) et `days_past_end` (jours écoulés depuis
+`end_date` à Douala, 0 si elle n'est pas dépassée ou absente).
 
 Une suppression est **logique** : `deleted_at` est renseigné et le booking disparaît des listes et
 des stats. Son numéro reste réservé.
@@ -555,9 +565,10 @@ Le booking, son statut, son client (`client_name`, `client_code`) et **tous** se
 
 Quantités par type de conteneur. Les quatre types (40HC, 40FT, 20FT, 10FT, dans cet ordre) sont toujours présents, même à 0 :
 
-- **QTE_BK** : conteneurs prévus ;
-- **QTE_ENL** : conteneurs enlevés (traités) ;
-- **SOLDE** : QTE_BK − QTE_ENL.
+- par type, `qte_bk` : conteneurs **rattachés** de ce type ; `qte_enl` : enlevés (traités) ;
+  `solde` : à enlever ;
+- au total, `qte_bk` est la quantité **prévue** (`planned_quantity`, à défaut les rattachés),
+  `attached` les rattachés, et `solde` = max(prévus, rattachés) − enlevés.
 
 **200**
 
@@ -572,7 +583,11 @@ Quantités par type de conteneur. Les quatre types (40HC, 40FT, 20FT, 10FT, dans
       "client": { "id": 90, "name": "CLIENT ALPHA" },
       "start_date": "2026-10-01",
       "end_date": "2026-10-15",
-      "status": "en_cours"
+      "status": "en_cours",
+      "planned_quantity": 8,
+      "created_by": 3,
+      "days_past_end": 0,
+      "days_late": 0
     },
     "details": [
       { "type": "40HC", "qte_bk": 0, "qte_enl": 0, "solde": 0, "pct": 0 },
@@ -580,8 +595,8 @@ Quantités par type de conteneur. Les quatre types (40HC, 40FT, 20FT, 10FT, dans
       { "type": "20FT", "qte_bk": 3, "qte_enl": 3, "solde": 0, "pct": 100 },
       { "type": "10FT", "qte_bk": 0, "qte_enl": 0, "solde": 0, "pct": 0 }
     ],
-    "total": { "qte_bk": 7, "qte_enl": 6, "solde": 1, "pct": 86 },
-    "alerts": { "is_late": false, "is_almost_done": true, "is_empty": false }
+    "total": { "qte_bk": 8, "attached": 7, "qte_enl": 6, "solde": 2, "pct": 75 },
+    "alerts": { "is_late": false, "is_almost_done": false, "is_empty": false, "is_over_planned": false }
   },
   "error": null
 }
@@ -589,11 +604,14 @@ Quantités par type de conteneur. Les quatre types (40HC, 40FT, 20FT, 10FT, dans
 
 | Champ | Règle |
 |---|---|
-| `pct` | `round(qte_enl / qte_bk × 100)`, 0 si `qte_bk` vaut 0 |
+| `pct` | enlevés / max(prévus, rattachés) × 100, arrondi ; 0 sans conteneur prévu ni rattaché |
 | `client` | `null` si le booking n'a pas de client |
+| `booking.days_past_end` | jours écoulés depuis `end_date` (Douala), 0 si elle n'est pas dépassée |
+| `booking.days_late` | `days_past_end` si le booking est en retard, sinon 0 (un booking clôturé n'est jamais en retard) |
 | `alerts.is_late` | `total.solde > 0` et `end_date` dépassée |
 | `alerts.is_almost_done` | `total.solde > 0` et `total.pct >= 80` |
-| `alerts.is_empty` | aucun conteneur (`total.qte_bk = 0`) |
+| `alerts.is_empty` | aucun conteneur rattaché |
+| `alerts.is_over_planned` | plus de conteneurs rattachés que prévus |
 
 **Erreurs** : **404** `"Réservation introuvable."` ; **400** pour un identifiant invalide.
 
@@ -603,43 +621,49 @@ Rôles : `admin` ou `supervisor`.
 
 | Champ | Type | Règle |
 |---|---|---|
-| `booking_number` | | **interdit** : attribué automatiquement (`BK0001`, `BK0002`…) |
+| `booking_number` | string | **requis**, saisi par l'utilisateur (jamais attribué ni incrémenté) : 2 à 50 caractères, lettres, chiffres, `-` et `/`, mis en majuscules ; unique, bookings supprimés compris |
 | `shipping_company` | string | requis, 2 à 100 caractères |
 | `client_id` | entier | requis, le client doit exister |
 | `start_date` | date ISO | requise |
-| `end_date` | date ISO ou `null` | postérieure ou égale à `start_date` |
-| `status` | | **interdit**, car calculé |
+| `end_date` | date ISO | **requise**, postérieure ou égale à `start_date` |
+| `planned_quantity` | entier | **requis**, conteneurs prévus, de 1 à 9999 |
+| `status`, `created_by` | | **interdits** : le statut est calculé, l'auteur est le compte connecté |
+
+Une saisie incomplète se garde en brouillon ([`POST /drafts`](#brouillons-de-création)) : la
+création, elle, exige tous ces champs.
 
 ```bash
 curl -X POST http://localhost:5000/api/bookings \
   -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"shipping_company":"MSC","client_id":90,"start_date":"2026-10-10","end_date":"2026-10-31"}'
+  -d '{"booking_number":"ZU1400003","shipping_company":"MSC","client_id":90,"start_date":"2026-10-10","end_date":"2026-10-31","planned_quantity":12}'
 ```
 
-**201** : le booking créé, avec son numéro attribué (`"booking_number": "BK0001"`) et `"status": "en_cours"`
-(il n'a encore aucun conteneur). Les champs sont ceux de [`GET /bookings`](#get-bookings).
+**201** : le booking créé, avec `"status": "en_cours"` (il n'a encore aucun conteneur) et son auteur
+(`created_by`). Les champs sont ceux de [`GET /bookings`](#get-bookings).
 
-**Numérotation.** Les numéros `BKnnnn` sont tirés d'une séquence PostgreSQL dédiée
-(`booking_number_seq`), propre à l'application : 4 chiffres au minimum (`BK0001`… `BK9999`, puis
-`BK10000`). Deux créations simultanées n'obtiennent jamais le même numéro ; un numéro déjà pris
-(par un booking importé ou supprimé) est sauté. Un numéro tiré par une création qui échoue n'est pas
-réutilisé : la suite peut avoir des trous. Les bookings **importés** (Excel) gardent le numéro du
-fichier (`ZU1400003`, `BK1400092`…) et ne font pas avancer la séquence.
+Les bookings **importés** (Excel) gardent le numéro du fichier ; leur date de fin et leur quantité
+prévue restent facultatives.
 
 **Erreurs**
+- **400** `"Le numéro de booking est requis."`, `"La date de fin est requise."`, `"Le nombre de conteneurs prévus est requis."`
+- **400** `"Le numéro de booking ne peut contenir que des lettres, des chiffres, « - » et « / »."`
 - **400** `"Le statut est calculé automatiquement à partir des conteneurs et des dates."`
-- **400** `"Le numéro de booking est attribué automatiquement."` (numéro envoyé)
-- **400** : validation, par exemple `"La compagnie maritime est requise. Le client est requis."`
 - **403** `"Accès refusé : permissions insuffisantes."`
 - **404** `"Le client #90 n'existe pas."`
-- **409** `"Cette valeur existe déjà."` : très rare, un import a pris le même numéro au même instant ; réessayer.
+- **409** `"Le numéro de booking "ZU1400003" est déjà utilisé."`
 
 ### `PUT /bookings/:id`
 
 Rôles : `admin` ou `supervisor`. Mêmes champs que la création, tous facultatifs ; au moins un champ
 (`"Aucune modification fournie."` sinon). Les textes sont débarrassés de leurs espaces de bord
 (« MSC » et « MSC  » ne font pas deux compagnies). Une date envoyée seule est comparée à l'autre date
-enregistrée : la fin ne peut jamais précéder le début. `"end_date": null` efface la date de fin.
+enregistrée : la fin ne peut jamais précéder le début. La date de fin ne peut pas être effacée
+(`"La date de fin est requise."`). Le numéro reste corrigeable (erreur de saisie), unicité vérifiée.
+
+Le journal d'audit garde l'**ancienne valeur** de chaque champ modifié et l'auteur du booking : quand
+un autre compte modifie le booking, son auteur reçoit une notification `booking_modifie`
+(champ, ancienne → nouvelle valeur, auteur, date ; plusieurs modifications du même booking
+regroupées).
 
 **200** : le booking modifié, avec son statut recalculé et son client (`client_name`, `client_code`).
 Une nouvelle `end_date` peut le faire passer en `retard`.
@@ -657,6 +681,77 @@ Rôle : `admin`. C'est une suppression logique.
 - **409** `"Impossible de supprimer cette réservation : 7 conteneur(s) non traité(s)."`
 - **404** `"Réservation introuvable."`, aussi si le booking est déjà supprimé.
 - **403**
+
+## Brouillons de création
+
+« Continuer plus tard » : la saisie d'un formulaire de création, gardée en base pour son auteur et
+retrouvée après une déconnexion ou sur un autre appareil. Aucune règle métier n'y est vérifiée ; la
+fiche n'existe qu'une fois créée par sa propre route, et l'écran supprime alors le brouillon.
+
+Toutes les routes exigent un utilisateur connecté. Chacun ne voit et ne modifie **que ses
+brouillons** (un brouillon d'un autre compte répond 404), et seulement pour les formulaires qu'il a le
+droit d'utiliser :
+
+| `resource` | Permission exigée |
+|---|---|
+| `bookings` | `bookings:create` |
+| `containers` | `containers:create` |
+| `clients` | `clients:create` |
+| `vehicles` | `vehicles:create` |
+| `drivers` | `drivers:create` |
+| `fuel` | `fuel:create` |
+
+### `GET /drafts`
+
+Query : `resource` (facultatif, une des valeurs ci-dessus). Sans `resource`, les brouillons de tous
+les formulaires autorisés. Les plus récents d'abord, **sans** leur saisie.
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": 12, "resource": "bookings", "label": "ZU1400003 · MAERSK", "created_at": "2026-10-16T09:40:00.000Z", "updated_at": "2026-10-16T09:42:00.000Z" }
+  ],
+  "error": null
+}
+```
+
+**Erreurs** : **400** `"Formulaire inconnu."` ; **403** formulaire non autorisé.
+
+### `GET /drafts/:id`
+
+Le brouillon avec sa saisie (`data`). **404** `"Brouillon introuvable."` (inexistant ou d'un autre
+compte) ; **403** si le compte ne peut plus utiliser ce formulaire.
+
+### `POST /drafts`
+
+| Champ | Type | Règle |
+|---|---|---|
+| `resource` | string | requis, une des valeurs ci-dessus |
+| `label` | string | titre, 120 caractères au plus ; vide → `"Brouillon sans titre"` |
+| `data` | objet | requis : au plus 60 champs (`snake_case`), valeurs texte (2000 caractères au plus), nombre, booléen ou `null` ; 64 Ko au plus |
+
+```bash
+curl -X POST http://localhost:5000/api/drafts \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"resource":"bookings","label":"ZU1400003 · MAERSK","data":{"booking_number":"ZU1400003","end_date":""}}'
+```
+
+**201** : le brouillon, saisie comprise.
+
+**Erreurs** : **400** (`"Le contenu du brouillon est invalide."`, `"Un brouillon compte au plus 60 champs."`…) ;
+**403** ; **409** `"Vous avez déjà 20 brouillons pour ce formulaire : terminez-en ou supprimez-en un avant d'en garder un autre."`
+
+### `PUT /drafts/:id`
+
+`label` et/ou `data` (même règles), au moins un des deux. **200** : le brouillon mis à jour.
+**404** pour le brouillon d'un autre compte.
+
+### `DELETE /drafts/:id`
+
+**204**. Possible même sans le droit de création (ménage de ses propres données). **404** sinon.
 
 ## Clients
 

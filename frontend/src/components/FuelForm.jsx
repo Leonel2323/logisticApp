@@ -162,6 +162,7 @@ const vehicleHint = (vehicle) => (vehicle ? [VEHICLE_TYPE_LABELS[vehicle.type], 
  * @param {(payload: Object) => Promise<Object>} props.save
  * @param {(transaction: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave
+ * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
  */
 export default function FuelForm({
   mode,
@@ -174,6 +175,7 @@ export default function FuelForm({
   save,
   onSaved,
   onLeave,
+  draft,
 }) {
   const labels = LABELS[mode];
   const form = useEntityForm({
@@ -185,6 +187,7 @@ export default function FuelForm({
     save,
     onSaved,
     onLeave,
+    draft,
   });
   const {
     register,
@@ -247,6 +250,7 @@ export default function FuelForm({
       submitLabel={labels.submit}
       savingLabel={labels.saving}
       leaveMessage="Les informations saisies pour ce ravitaillement seront perdues."
+      subject="ce ravitaillement"
     >
       <FormSection
         id="vehicule"

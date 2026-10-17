@@ -20,6 +20,7 @@ const { useContainers, useContainerListStats, useDeleteContainer, deleteMutate, 
     useBookingSearch: vi.fn(),
   }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useContainers', () => ({ useContainers, useContainerListStats, useDeleteContainer }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../hooks/useBookingSearch', () => ({ useBookingSearch }));

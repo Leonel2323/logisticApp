@@ -1,7 +1,7 @@
 jest.mock('../../models/driverModel', () => ({ getExpiredPermits: jest.fn(), getExpiringPermits: jest.fn() }));
 jest.mock('../../models/bookingModel', () => ({ findLate: jest.fn() }));
 jest.mock('../../models/fuelModel', () => ({ detectAnomalies: jest.fn() }));
-jest.mock('../../models/auditLogModel', () => ({ findAccountEvents: jest.fn() }));
+jest.mock('../../models/auditLogModel', () => ({ findAccountEvents: jest.fn(), findBookingChanges: jest.fn() }));
 jest.mock('../../models/notificationReadModel', () => ({ findReadAt: jest.fn(), markRead: jest.fn(), prune: jest.fn() }));
 
 const driverModel = require('../../models/driverModel');
@@ -45,6 +45,7 @@ beforeEach(() => {
   bookingModel.findLate.mockResolvedValue([]);
   fuelModel.detectAnomalies.mockResolvedValue({ data: [], pagination: { total: 0 } });
   auditLogModel.findAccountEvents.mockResolvedValue([]);
+  auditLogModel.findBookingChanges.mockResolvedValue([]);
   readModel.findReadAt.mockResolvedValue(new Map());
   readModel.markRead.mockResolvedValue();
   readModel.prune.mockResolvedValue();
@@ -443,5 +444,73 @@ describe('groupes : une lecture n’est jamais perdue', () => {
     const [group] = (await listFor(VIEWER)).notifications;
 
     expect(group).toMatchObject({ read: true, read_at: '2026-10-14T08:00:00.000Z' });
+  });
+});
+
+describe('bookings modifiés par un autre compte', () => {
+  const change = (id, bookingId, before, changes, extra = {}) => ({
+    id,
+    booking_id: bookingId,
+    booking_number: `BK${String(bookingId).padStart(4, '0')}`,
+    details: { before, changes },
+    created_at: '2026-10-14T09:30:00.000Z',
+    actor_name: 'Paul Superviseur',
+    ...extra,
+  });
+
+  it('tells the author what changed, the old and new values, who and when', async () => {
+    auditLogModel.findBookingChanges.mockResolvedValue([
+      change(91, 7, { planned_quantity: 10, end_date: '2026-10-20' }, { planned_quantity: 8, end_date: '2026-10-25' }),
+    ]);
+
+    const { notifications } = await listFor(OPERATOR);
+
+    expect(auditLogModel.findBookingChanges).toHaveBeenCalledWith(4, '2026-09-15');
+    expect(byType(notifications, 'booking_modifie')).toEqual([
+      expect.objectContaining({
+        id: 'booking_modifie:7:91',
+        category: 'bookings',
+        severity: 'info',
+        title: 'Booking BK0007 modifié par Paul Superviseur',
+        message: 'Conteneurs prévus : 10 → 8 · Date de fin : 20/10/2026 → 25/10/2026. Le 14/10/2026 à 10:30.',
+        link: { to: '/bookings/7', label: 'Voir le booking' },
+        date: '2026-10-14T09:30:00.000Z',
+      }),
+    ]);
+  });
+
+  it('merges several changes of the same booking into one notification (first → last value)', async () => {
+    auditLogModel.findBookingChanges.mockResolvedValue([
+      change(91, 7, { planned_quantity: 10 }, { planned_quantity: 8 }, { created_at: '2026-10-13T08:00:00.000Z' }),
+      change(95, 7, { planned_quantity: 8 }, { planned_quantity: 6 }, { actor_name: 'Alice Admin' }),
+    ]);
+
+    const [item] = byType((await listFor(OPERATOR)).notifications, 'booking_modifie');
+
+    expect(item.id).toBe('booking_modifie:7:95');
+    expect(item.title).toBe('Booking BK0007 modifié par Paul Superviseur et Alice Admin');
+    expect(item.message).toBe('Conteneurs prévus : 10 → 6. Dernière modification le 14/10/2026 à 10:30.');
+  });
+
+  it('says nothing when the values came back to where they were', async () => {
+    auditLogModel.findBookingChanges.mockResolvedValue([
+      change(91, 7, { planned_quantity: 10 }, { planned_quantity: 8 }),
+      change(92, 7, { planned_quantity: 8 }, { planned_quantity: 10 }),
+    ]);
+
+    expect(byType((await listFor(OPERATOR)).notifications, 'booking_modifie')).toEqual([]);
+  });
+
+  it('names a client change without exposing identifiers, and an empty value in words', async () => {
+    auditLogModel.findBookingChanges.mockResolvedValue([change(91, 7, { client_id: 5, end_date: null }, { client_id: 9, end_date: '2026-10-25' })]);
+
+    const [item] = byType((await listFor(OPERATOR)).notifications, 'booking_modifie');
+
+    expect(item.message).toBe('Date de fin : non renseignée → 25/10/2026 · Client : changé. Le 14/10/2026 à 10:30.');
+  });
+
+  it('is not asked for an account that cannot read the bookings', async () => {
+    await listFor({ id: 4, role: 'inconnu', is_active: true });
+    expect(auditLogModel.findBookingChanges).not.toHaveBeenCalled();
   });
 });

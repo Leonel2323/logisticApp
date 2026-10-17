@@ -16,6 +16,7 @@ jest.mock('../models/userModel', () => ({ findByEmail: jest.fn(), findById: jest
 jest.mock('../models/bookingModel', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
+  findSnapshot: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
@@ -23,6 +24,7 @@ jest.mock('../models/bookingModel', () => ({
   getListStats: jest.fn(),
   listShippingCompanies: jest.fn(),
 }));
+jest.mock('../services/bookingDocumentService', () => ({ extractBookingDocument: jest.fn() }));
 jest.mock('../models/clientModel', () => ({
   findPaginated: jest.fn(),
   getListStats: jest.fn(),
@@ -52,6 +54,7 @@ const userModel = require('../models/userModel');
 const bookingModel = require('../models/bookingModel');
 const containerModel = require('../models/containerModel');
 const clientModel = require('../models/clientModel');
+const { extractBookingDocument } = require('../services/bookingDocumentService');
 const { clearUserCache } = require('../services/currentUserService');
 
 const asAdmin = `Bearer ${generateToken({ id: 1, email: 'admin@example.com', role: 'admin' })}`;
@@ -284,8 +287,8 @@ describe('Bookings', () => {
     expect(res.status).toBe(404);
   });
 
-  // Sans numéro : l'application l'attribue (BK0001, BK0002…).
-  const NEW_BOOKING = { shipping_company: 'MAERSK', client_id: 5, start_date: '2026-10-01' };
+  // Numéro saisi par l'utilisateur ; date de fin et conteneurs prévus requis.
+  const NEW_BOOKING = { booking_number: 'ZU1400003', shipping_company: 'MAERSK', client_id: 5, start_date: '2026-10-01', end_date: '2026-10-31', planned_quantity: 12 };
 
   it('création : 403 pour un opérateur', async () => {
     const res = await request(app).post('/api/bookings').set('Authorization', asOperator).send(NEW_BOOKING);
@@ -295,21 +298,32 @@ describe('Bookings', () => {
     expect(bookingModel.create).not.toHaveBeenCalled();
   });
 
-  it('création : 201 pour un administrateur, avec le numéro attribué', async () => {
-    bookingModel.create.mockResolvedValue({ id: 10, booking_number: 'BK0001', ...NEW_BOOKING, status: 'en_cours' });
+  it('création : 201 pour un administrateur, avec le numéro saisi et son auteur', async () => {
+    bookingModel.create.mockResolvedValue({ id: 10, ...NEW_BOOKING, status: 'en_cours' });
 
     const res = await request(app).post('/api/bookings').set('Authorization', asAdmin).send(NEW_BOOKING);
 
     expect(res.status).toBe(201);
-    expect(bookingModel.create).toHaveBeenCalledWith(expect.not.objectContaining({ booking_number: expect.anything() }), 'trx');
-    expect(res.body.data).toMatchObject({ id: 10, booking_number: 'BK0001', status: 'en_cours' });
+    expect(bookingModel.create).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'ZU1400003', created_by: expect.any(Number) }), 'trx');
+    expect(res.body.data).toMatchObject({ id: 10, booking_number: 'ZU1400003', status: 'en_cours' });
   });
 
-  it('création : un numéro envoyé est refusé, il est attribué automatiquement (400)', async () => {
-    const res = await request(app).post('/api/bookings').set('Authorization', asAdmin).send({ ...NEW_BOOKING, booking_number: 'BK0042' });
+  it('création : sans numéro, refusée (400) — jamais attribué automatiquement', async () => {
+    const { booking_number: _omitted, ...withoutNumber } = NEW_BOOKING;
+    const res = await request(app).post('/api/bookings').set('Authorization', asAdmin).send(withoutNumber);
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('Le numéro de booking est attribué automatiquement.');
+    expect(res.body.error).toBe('Le numéro de booking est requis.');
+    expect(bookingModel.create).not.toHaveBeenCalled();
+  });
+
+  it('création : sans date de fin ni conteneurs prévus, refusée (400)', async () => {
+    const { end_date: _end, planned_quantity: _planned, ...incomplete } = NEW_BOOKING;
+    const res = await request(app).post('/api/bookings').set('Authorization', asAdmin).send(incomplete);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('La date de fin est requise.');
+    expect(res.body.error).toContain('Le nombre de conteneurs prévus est requis.');
     expect(bookingModel.create).not.toHaveBeenCalled();
   });
 
@@ -334,6 +348,42 @@ describe('Bookings', () => {
     expect(unknownClient.status).toBe(404);
     expect(collision.status).toBe(409);
     expect(collision.body.error).toBe('Cette valeur existe déjà.');
+  });
+
+  describe('lecture d\'un document (pré-remplissage, aucune écriture)', () => {
+    const XLSX = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(40)]);
+
+    it('lit le document pour qui peut créer un booking, sans être pris pour un :id', async () => {
+      extractBookingDocument.mockResolvedValue({ source: 'excel', fields: { booking_number: 'ZU1400003' }, missing: [], warnings: [] });
+
+      const res = await request(app).post('/api/bookings/import-document').set('Authorization', asAdmin).attach('file', XLSX, 'booking.xlsx');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.fields).toEqual({ booking_number: 'ZU1400003' });
+      expect(extractBookingDocument).toHaveBeenCalledWith(expect.objectContaining({ originalname: 'booking.xlsx' }));
+      expect(bookingModel.create).not.toHaveBeenCalled();
+    });
+
+    it('403 pour un opérateur (il ne crée pas de booking)', async () => {
+      const res = await request(app).post('/api/bookings/import-document').set('Authorization', asOperator).attach('file', XLSX, 'booking.xlsx');
+
+      expect(res.status).toBe(403);
+      expect(extractBookingDocument).not.toHaveBeenCalled();
+    });
+
+    it('relaie en français un PDF sans texte (scanné)', async () => {
+      extractBookingDocument.mockRejectedValue(
+        Object.assign(new Error('Ce PDF ne contient pas de texte lisible (document scanné ou photo) : saisissez les informations à la main.'), { status: 400 })
+      );
+
+      const res = await request(app)
+        .post('/api/bookings/import-document')
+        .set('Authorization', asSupervisor)
+        .attach('file', Buffer.from('%PDF-1.4 scan'), { filename: 'scan.pdf', contentType: 'application/pdf' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/document scanné/);
+    });
   });
 
   it('modification : 404 si le booking n\'existe pas', async () => {

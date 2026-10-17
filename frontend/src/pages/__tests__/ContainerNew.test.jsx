@@ -14,6 +14,7 @@ const { useBookings, useBooking, useClients, useClient, useCreateContainer, crea
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useBookings', () => ({ useBookings, useBooking }));
 vi.mock('../../hooks/useClients', () => ({ useClients, useClient }));
 vi.mock('../../hooks/useContainers', () => ({ useCreateContainer }));
@@ -21,7 +22,6 @@ vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }
 
 const BOOKING_103 = { id: 103, booking_number: 'ZU1400003', shipping_company: 'YANG MING', client_id: 62, client_name: 'WOURI LOGISTICS 11' };
 const BOOKING_104 = { id: 104, booking_number: 'ZU1400004', shipping_company: 'MAERSK', client_id: 62, client_name: 'WOURI LOGISTICS 11' };
-const BOOKING_103_LABEL = 'ZU1400003 — YANG MING — WOURI LOGISTICS 11';
 
 const notFound = Object.assign(new Error('Réservation introuvable.'), { status: 404 });
 
@@ -56,13 +56,15 @@ function renderPage(search = '', state) {
 }
 
 const bookingField = () => screen.getByRole('combobox', { name: 'Booking' });
+// Booking imposé par ?booking_id (création depuis sa fiche) : affiché, non modifiable.
+const lockedBooking = () => screen.getByRole('group', { name: 'Booking' });
 const numberField = () => screen.getByLabelText(/numéro de conteneur/i);
 const submit = () => screen.getByRole('button', { name: 'Créer le conteneur' });
 const location = () => screen.getByTestId('location').textContent;
 
-// Champs obligatoires remplis, booking présélectionné par ?booking_id=103.
+// Champs obligatoires remplis, booking imposé par ?booking_id=103.
 async function fillRequired(user) {
-  await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
+  await waitFor(() => expect(lockedBooking()).toHaveTextContent('ZU1400003'));
   await user.type(numberField(), 'MSCU1234567');
   await user.selectOptions(screen.getByLabelText(/^type/i), '40HC');
   await user.selectOptions(screen.getByLabelText(/^état/i), 'PLEIN');
@@ -110,10 +112,36 @@ describe('ContainerNew — mise en page', () => {
 });
 
 describe('ContainerNew — paramètre ?booking_id', () => {
-  it('preselects the booking with ?booking_id=103', async () => {
+  it('locks the booking given by ?booking_id=103 (from its page), shown with its company and client', async () => {
     renderPage('?booking_id=103');
 
-    await waitFor(() => expect(bookingField()).toHaveValue(BOOKING_103_LABEL));
+    await waitFor(() => expect(lockedBooking()).toHaveTextContent('ZU1400003'));
+    expect(lockedBooking()).toHaveTextContent('YANG MING · WOURI LOGISTICS 11');
+    // Non modifiable ici : aucune liste de choix du booking.
+    expect(screen.queryByRole('combobox', { name: 'Booking' })).not.toBeInTheDocument();
+    expect(screen.getByText('Fixé depuis la fiche de ce booking : le conteneur y sera rattaché.')).toBeInTheDocument();
+  });
+
+  it('created from the booking page, opens the container whose « Retour » leads back to that booking', async () => {
+    const user = userEvent.setup();
+    const bookingPage = { to: '/bookings/103?page=2', state: { from: '/bookings?status=retard' } };
+    renderPage('?booking_id=103', { returnTo: bookingPage });
+    await fillRequired(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(location()).toBe('/containers/9'));
+    expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ from: bookingPage.to, fromState: bookingPage.state });
+  });
+
+  it('cancelled from the booking page, goes back to that booking as it was', async () => {
+    const user = userEvent.setup();
+    renderPage('?booking_id=103', { returnTo: { to: '/bookings/103', state: { from: '/bookings?status=retard' } } });
+    await waitFor(() => expect(lockedBooking()).toBeInTheDocument());
+
+    await user.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
+
+    expect(location()).toBe('/bookings/103');
+    expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ from: '/bookings?status=retard' });
   });
 
   it('shows « Booking introuvable » and leaves the field empty with ?booking_id=9999', () => {
@@ -282,7 +310,7 @@ describe('ContainerNew — abandon', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
 
-    const dialog = screen.getByRole('dialog', { name: 'Abandonner la saisie ?' });
+    const dialog = screen.getByRole('dialog', { name: 'Quitter la saisie ?' });
     await user.click(within(dialog).getByRole('button', { name: 'Abandonner' }));
     expect(location()).toBe('/containers');
   });

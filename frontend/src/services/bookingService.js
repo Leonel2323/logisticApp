@@ -33,3 +33,10 @@ export function getShippingCompanies() {
 export function getBookingListStats() {
   return unwrapResponse(api.get('/bookings/stats'));
 }
+
+/** Lit un document (Excel ou PDF généré) pour pré-remplir une création ; rien n'est enregistré. */
+export function readBookingDocument(file) {
+  const form = new FormData();
+  form.append('file', file);
+  return unwrapResponse(api.post('/bookings/import-document', form));
+}

@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useDrivers', () => ({
   useDriversPage: h.useDriversPage,
   useDriverStats: h.useDriverStats,

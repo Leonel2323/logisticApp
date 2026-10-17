@@ -148,8 +148,9 @@ function mileageHint(value) {
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le véhicule (mutateAsync).
  * @param {(vehicle: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave - Annuler ou abandonner la saisie.
+ * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
  */
-export default function VehicleForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_VEHICLE, save, onSaved, onLeave }) {
+export default function VehicleForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_VEHICLE, save, onSaved, onLeave, draft }) {
   const labels = LABELS[mode];
   const form = useEntityForm({
     defaultValues,
@@ -160,6 +161,7 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
     save,
     onSaved,
     onLeave,
+    draft,
   });
   const {
     register,
@@ -181,6 +183,7 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
       submitLabel={labels.submit}
       savingLabel={labels.saving}
       leaveMessage="Les informations saisies pour ce véhicule seront perdues."
+      subject="ce véhicule"
     >
       <FormSection
         id="identification"

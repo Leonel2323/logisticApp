@@ -7,7 +7,21 @@ const { authenticate } = require('../src/middlewares/authMiddleware');
 const PUBLIC = ['GET /health', 'POST /auth/login'];
 // Routes ouvertes à tout utilisateur connecté, sans permission particulière.
 // Notifications : chaque source y est filtrée par sa propre permission (notificationService).
-const AUTHENTICATED_ONLY = ['GET /auth/me', 'PATCH /auth/me', 'POST /auth/logout', 'POST /auth/change-password', 'GET /notifications', 'POST /notifications/read', 'POST /notifications/read-all'];
+// Brouillons : ceux du compte seulement, pour les formulaires qu'il peut utiliser (draftService).
+const AUTHENTICATED_ONLY = [
+  'GET /auth/me',
+  'PATCH /auth/me',
+  'POST /auth/logout',
+  'POST /auth/change-password',
+  'GET /notifications',
+  'POST /notifications/read',
+  'POST /notifications/read-all',
+  'GET /drafts',
+  'GET /drafts/:id',
+  'POST /drafts',
+  'PUT /drafts/:id',
+  'DELETE /drafts/:id',
+];
 
 function mountPath(layer) {
   // Express 4 : /^\/clients\/?(?=\/|$)/i → "/clients"

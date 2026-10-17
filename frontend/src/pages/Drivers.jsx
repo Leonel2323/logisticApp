@@ -15,6 +15,7 @@ import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import AssignVehicleDialog from '../components/AssignVehicleDialog';
 import { CategoryTag, DriverAvatar, DriverLink, DriverStatusBadge, PermitBadge } from '../components/DriverBadges';
+import { DraftsButton } from '../components/DraftsNotice';
 import {
   AlertIcon,
   CalendarIcon,
@@ -272,14 +273,17 @@ export default function Drivers() {
           </p>
         </div>
         {canCreate && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-          >
-            <PlusIcon className="h-4 w-4" />
-            Nouveau chauffeur
-          </button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <DraftsButton resource="drivers" />
+            <button
+              type="button"
+              onClick={openCreate}
+              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+            >
+              <PlusIcon className="h-4 w-4" />
+              Nouveau chauffeur
+            </button>
+          </div>
         )}
       </header>
 

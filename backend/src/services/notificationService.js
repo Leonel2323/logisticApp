@@ -254,6 +254,72 @@ function accountEvents(events) {
   return result;
 }
 
+// Champs d'un booking signalés à son auteur quand un autre compte les modifie (ordre du message).
+const BOOKING_FIELDS = [
+  ['planned_quantity', 'Conteneurs prévus'],
+  ['end_date', 'Date de fin'],
+  ['start_date', 'Date de début'],
+  ['client_id', 'Client'],
+  ['shipping_company', 'Compagnie maritime'],
+  ['booking_number', 'Numéro'],
+];
+
+function bookingValue(field, value) {
+  if (value === null || value === undefined || value === '') return field.endsWith('_date') ? 'non renseignée' : 'non renseigné';
+  return field.endsWith('_date') ? frDate(value) : String(value);
+}
+
+function joinNames(names) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} et ${names.at(-1)}`;
+}
+
+/**
+ * Modifications de ses bookings par d'autres comptes : une notification par booking, qui va de
+ * la première valeur d'avant à la dernière valeur (une valeur revenue à son point de départ
+ * n'est pas signalée). Une nouvelle modification donne un nouvel identifiant (à nouveau non lue).
+ * `entries` : du plus ancien au plus récent.
+ */
+function bookingChanges(entries) {
+  const byBooking = new Map();
+  entries.forEach((entry) => {
+    const current = byBooking.get(entry.booking_id) ?? { entry, before: {}, after: {}, actors: [], count: 0 };
+    const before = entry.details?.before ?? {};
+    const changes = entry.details?.changes ?? {};
+    BOOKING_FIELDS.forEach(([field]) => {
+      if (!(field in changes)) return;
+      if (!(field in current.before)) current.before[field] = before[field] ?? null;
+      current.after[field] = changes[field] ?? null;
+    });
+    const actor = entry.actor_name ?? 'un compte supprimé';
+    if (!current.actors.includes(actor)) current.actors.push(actor);
+    byBooking.set(entry.booking_id, { ...current, entry, count: current.count + 1 });
+  });
+
+  const result = [];
+  byBooking.forEach(({ entry, before, after, actors, count }, bookingId) => {
+    const parts = BOOKING_FIELDS.filter(([field]) => field in after && String(before[field] ?? '') !== String(after[field] ?? '')).map(
+      ([field, label]) => (field === 'client_id' ? `${label} : changé` : `${label} : ${bookingValue(field, before[field])} → ${bookingValue(field, after[field])}`)
+    );
+    if (parts.length === 0) return;
+    const when = frDateTime(entry.created_at);
+    result.push(
+      notification({
+        id: `booking_modifie:${bookingId}:${entry.id}`,
+        type: 'booking_modifie',
+        category: 'bookings',
+        severity: 'info',
+        title: `Booking ${entry.booking_number} modifié par ${joinNames(actors)}`,
+        message: `${parts.join(' · ')}. ${count > 1 ? `Dernière modification le ${when}` : `Le ${when}`}.`,
+        link: { to: `/bookings/${bookingId}`, label: 'Voir le booking' },
+        date: entry.created_at,
+      })
+    );
+  });
+  // Les plus récentes d'abord.
+  return result.reverse();
+}
+
 // ---------------------------------------------------------------------------
 // Assemblage
 // ---------------------------------------------------------------------------
@@ -273,7 +339,10 @@ async function computeFor(user) {
     sources.push(() => driverModel.getExpiredPermits().then(expiredPermits));
     sources.push(() => driverModel.getExpiringPermits(EXPIRY_WARNING_DAYS).then(expiringPermits));
   }
-  if (can('bookings:read')) sources.push(() => bookingModel.findLate().then((rows) => lateBookings(rows, today)));
+  if (can('bookings:read')) {
+    sources.push(() => bookingModel.findLate().then((rows) => lateBookings(rows, today)));
+    sources.push(() => auditLogModel.findBookingChanges(user.id, since).then(bookingChanges));
+  }
   if (can('fuel:anomalies')) {
     sources.push(() => fuelModel.detectAnomalies(null, { date_from: since, page: 1, limit: FUEL_LIMIT }).then((page) => suspiciousRefuels(page, since)));
   }

@@ -1,6 +1,8 @@
 const Joi = require('joi');
+const { PLANNED_QUANTITY_MAX, BOOKING_NUMBER_PATTERN } = require('../constants/bookings');
 
-// Champs d'un booking ; booking_number n'est accepté que pour l'import Excel.
+// Champs d'un booking, tels que l'import Excel les accepte (fichiers anciens : sans date de
+// fin ni nombre de conteneurs prévus). L'application est plus stricte (create, update).
 const fields = {
   // trim : « MSC » et « MSC  » ne doivent pas devenir deux compagnies.
   booking_number: Joi.string().trim().min(2).max(50).required().messages({
@@ -36,6 +38,16 @@ const fields = {
       'date.format': 'La date de fin doit être une date valide.',
       'date.min': 'La date de fin doit être postérieure ou égale à la date de début.',
     }),
+  // Nombre de conteneurs prévus par la réservation (QTE_BK) ; absent des anciens fichiers.
+  planned_quantity: Joi.number().integer().min(1).max(PLANNED_QUANTITY_MAX).messages({
+    'number.base': 'Le nombre de conteneurs prévus doit être un nombre entier.',
+    'number.integer': 'Le nombre de conteneurs prévus doit être un nombre entier.',
+    'number.min': `Le nombre de conteneurs prévus doit être compris entre 1 et ${PLANNED_QUANTITY_MAX}.`,
+    'number.max': `Le nombre de conteneurs prévus doit être compris entre 1 et ${PLANNED_QUANTITY_MAX}.`,
+    'any.required': 'Le nombre de conteneurs prévus est requis.',
+  }),
+  // Auteur : le compte connecté, posé par le serveur.
+  created_by: Joi.any().forbidden().messages({ 'any.unknown': "L'auteur du booking est enregistré automatiquement." }),
   // Calculé par bookingModel (conteneurs + dates) : jamais saisi.
   status: Joi.any().forbidden().messages({
     'any.unknown': 'Le statut est calculé automatiquement à partir des conteneurs et des dates.',
@@ -45,20 +57,38 @@ const fields = {
 // Import Excel : le booking garde le numéro du fichier.
 const importCreate = Joi.object(fields);
 
-// API (application) : le numéro est attribué par bookingModel (BK0001, BK0002…).
-const create = Joi.object({
-  ...fields,
-  booking_number: Joi.any().forbidden().messages({
-    'any.unknown': 'Le numéro de booking est attribué automatiquement.',
-  }),
+// Application : numéro saisi par l'utilisateur (jamais attribué automatiquement), tel
+// qu'imprimé par la compagnie, en majuscules.
+const bookingNumber = fields.booking_number
+  .uppercase()
+  .pattern(BOOKING_NUMBER_PATTERN)
+  .messages({ 'string.pattern.base': 'Le numéro de booking ne peut contenir que des lettres, des chiffres, « - » et « / ».' });
+
+// Validation définitive : date de fin et nombre de conteneurs prévus obligatoires (un
+// brouillon peut s'en passer, cf. draftValidation). Les bookings anciens sans date de fin
+// restent modifiables, mais on ne retire jamais une date de fin.
+const endDate = fields.end_date.invalid(null).messages({
+  'any.invalid': 'La date de fin est requise.',
+  'any.required': 'La date de fin est requise.',
 });
 
-// Modification : le numéro reste corrigeable par l'API (ex. coquille d'un numéro
-// importé), unicité vérifiée par bookingModel ; l'interface ne le propose pas.
-const update = importCreate.fork(
-  ['booking_number', 'shipping_company', 'client_id', 'start_date'],
-  (field) => field.optional()
-)
+const create = Joi.object({
+  ...fields,
+  booking_number: bookingNumber,
+  end_date: endDate.required(),
+  planned_quantity: fields.planned_quantity.required(),
+});
+
+// Modification partielle : le numéro reste corrigeable (coquille), unicité vérifiée par
+// bookingModel.
+const update = Joi.object({
+  ...fields,
+  booking_number: bookingNumber.optional(),
+  shipping_company: fields.shipping_company.optional(),
+  client_id: fields.client_id.optional(),
+  start_date: fields.start_date.optional(),
+  end_date: endDate,
+})
   .min(1)
   .messages({ 'object.min': 'Aucune modification fournie.' });
 

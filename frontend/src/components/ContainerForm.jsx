@@ -5,7 +5,7 @@ import BookingSelect from './BookingSelect';
 import ClientSelect from './ClientSelect';
 import FormLayout from './form/FormLayout';
 import FormSection from './form/FormSection';
-import { ContainerIcon, DocumentIcon, PackageIcon } from './icons';
+import { ContainerIcon, DocumentIcon, LockIcon, PackageIcon } from './icons';
 import { useEntityForm } from '../hooks/useEntityForm';
 import {
   CONTAINER_CATEGORY_OPTIONS,
@@ -113,6 +113,9 @@ function numberHint(value) {
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le conteneur (mutateAsync).
  * @param {(container: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave - Annuler ou abandonner la saisie.
+ * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
+ * @param {Object} [props.lockedBooking] - Création depuis la fiche d'un booking : ce booking est
+ *   imposé (affiché, non modifiable ici). { id, booking_number, shipping_company, client_name }.
  */
 export default function ContainerForm({
   mode,
@@ -125,6 +128,8 @@ export default function ContainerForm({
   save,
   onSaved,
   onLeave,
+  draft,
+  lockedBooking,
 }) {
   const labels = LABELS[mode];
   const form = useEntityForm({
@@ -136,6 +141,7 @@ export default function ContainerForm({
     save,
     onSaved,
     onLeave,
+    draft,
   });
   const {
     register,
@@ -155,6 +161,7 @@ export default function ContainerForm({
       submitLabel={labels.submit}
       savingLabel={labels.saving}
       leaveMessage="Les informations saisies pour ce conteneur seront perdues."
+      subject="ce conteneur"
     >
       <FormSection
         id="identification"
@@ -222,19 +229,23 @@ export default function ContainerForm({
             name="booking_id"
             control={control}
             rules={{ required: 'Le booking est requis.' }}
-            render={({ field, fieldState }) => (
-              <BookingSelect
-                required
-                value={field.value}
-                onChange={(next) => {
-                  field.onChange(next ? String(next) : '');
-                  field.onBlur();
-                }}
-                hint={bookingHint && !field.value ? bookingHint : undefined}
-                fallbackLabel={bookingFallbackLabel}
-                error={fieldState.error?.message}
-              />
-            )}
+            render={({ field, fieldState }) =>
+              lockedBooking ? (
+                <LockedBooking booking={lockedBooking} />
+              ) : (
+                <BookingSelect
+                  required
+                  value={field.value}
+                  onChange={(next) => {
+                    field.onChange(next ? String(next) : '');
+                    field.onBlur();
+                  }}
+                  hint={bookingHint && !field.value ? bookingHint : undefined}
+                  fallbackLabel={bookingFallbackLabel}
+                  error={fieldState.error?.message}
+                />
+              )
+            }
           />
         </div>
         <div className="sm:col-span-2">
@@ -275,5 +286,38 @@ export default function ContainerForm({
         <FormInput label="Date d'arrivée" name="arrival_datetime" type="datetime-local" register={register} error={errors.arrival_datetime} />
       </FormSection>
     </FormLayout>
+  );
+}
+
+/**
+ * Booking imposé (création depuis sa fiche) : affiché en lecture seule, avec ce qui permet de
+ * le reconnaître. Pour en choisir un autre, on repart de la liste des conteneurs.
+ */
+function LockedBooking({ booking }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span id="booking_id-label" className="text-sm font-medium text-slate-700">
+        Booking
+      </span>
+      <div
+        id="booking_id"
+        role="group"
+        aria-labelledby="booking_id-label"
+        aria-describedby="booking_id-hint"
+        tabIndex={-1}
+        className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5"
+      >
+        <LockIcon className="mt-0.5 h-4 w-4 text-slate-500" />
+        <div className="min-w-0">
+          <p className="break-all font-mono text-sm font-semibold text-slate-900">{booking.booking_number}</p>
+          <p className="break-words text-sm text-slate-600">
+            {[booking.shipping_company, booking.client_name].filter(Boolean).join(' · ') || 'Sans client'}
+          </p>
+        </div>
+      </div>
+      <p id="booking_id-hint" className="text-xs text-slate-500">
+        Fixé depuis la fiche de ce booking : le conteneur y sera rattaché.
+      </p>
+    </div>
   );
 }

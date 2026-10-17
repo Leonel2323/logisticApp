@@ -522,3 +522,34 @@ export function InfoIcon(props) {
     </Icon>
   );
 }
+
+/** Brouillon / enregistrer pour plus tard : signet (Lucide « bookmark »). */
+export function BookmarkIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+    </Icon>
+  );
+}
+
+/** Reprendre une saisie : crayon sur document (Lucide « file-pen-line »). */
+export function FilePenIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2" />
+      <path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />
+      <path d="M8 18h1" />
+    </Icon>
+  );
+}
+
+/** Envoyer un fichier : flèche qui monte d'un bac (Lucide « upload »). */
+export function UploadIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m17 8-5-5-5 5" />
+      <path d="M12 3v12" />
+    </Icon>
+  );
+}

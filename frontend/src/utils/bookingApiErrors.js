@@ -6,6 +6,7 @@ const FIELD_PATTERNS = [
   ['client_id', /\bclient\b/i],
   ['end_date', /date de fin/i],
   ['start_date', /date de d[ée]but/i],
+  ['planned_quantity', /conteneurs pr[ée]vus/i],
 ];
 
 /**

@@ -26,6 +26,7 @@ const hooks = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useClients', () => ({
   useCreateClient: hooks.useCreateClient,
   useUpdateClient: hooks.useUpdateClient,
@@ -38,13 +39,14 @@ vi.mock('../../hooks/useBookings', () => ({
   useBooking: hooks.useBooking,
   useBookings: hooks.useBookings,
   useShippingCompanies: hooks.useShippingCompanies,
+  useReadBookingDocument: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false }),
 }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch: hooks.useClientSearch }));
 vi.mock('../../hooks/useContainers', () => ({ useCreateContainer: hooks.useCreateContainer }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: hooks.showToast }) }));
 
 const CLIENT = { id: 7, code: 'CLI0007', name: 'PULLMAN', type: 'client', phone: null, phone_2: null, email: null, country: 'Cameroun', region: null, city: null, street: null };
-const BOOKING = { id: 9, booking_number: 'BK0009', shipping_company: 'MSC', client_id: 7, client_name: 'PULLMAN', start_date: '2026-10-01', end_date: null };
+const BOOKING = { id: 9, booking_number: 'BK0009', shipping_company: 'MSC', client_id: 7, client_name: 'PULLMAN', start_date: '2026-10-01', end_date: null, planned_quantity: 4 };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -90,9 +92,12 @@ describe('Création réussie → page propriétaire de ce qui a été créé', (
 
   it('booking (même ouvert depuis une fiche client) → sa fiche', async () => {
     renderForm('/bookings/new', <BookingNew />, { pathname: '/bookings/new', search: '?client_id=7', state: FROM_CLIENT });
+    await userEvent.type(screen.getByLabelText(/^N° de booking/), 'ZU1400003');
     await userEvent.type(screen.getByRole('combobox', { name: 'Compagnie maritime' }), 'MSC');
     await userEvent.keyboard('{Enter}');
     await userEvent.type(screen.getByLabelText(/^Date de début/), '2026-10-01');
+    await userEvent.type(screen.getByLabelText(/^Date de fin/), '2026-10-31');
+    await userEvent.type(screen.getByLabelText(/^Conteneurs prévus/), '4');
     await userEvent.click(screen.getByRole('button', { name: 'Créer le booking' }));
 
     expect(await location()).toBe('/bookings/99');

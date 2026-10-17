@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useDrivers', () => ({ useDriver: h.useDriver, useCreateDriver: h.useCreateDriver, useUpdateDriver: h.useUpdateDriver }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: h.useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
@@ -262,8 +263,10 @@ describe('DriverNew', () => {
     await userEvent.type(field('Prénom'), 'Awa');
     await userEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
 
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('Les informations saisies pour ce chauffeur seront perdues.');
+    // Trois choix : abandonner, continuer la saisie, continuer plus tard (brouillon).
+    const dialog = screen.getByRole('dialog', { name: 'Quitter la saisie ?' });
+    expect(dialog).toHaveTextContent('les informations saisies pour ce chauffeur sont définitivement perdues.');
+    expect(within(dialog).getByRole('button', { name: 'Continuer plus tard' })).toBeInTheDocument();
   });
 });
 

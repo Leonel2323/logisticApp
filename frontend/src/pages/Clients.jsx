@@ -12,6 +12,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
+import { DraftsButton } from '../components/DraftsNotice';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
 import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
@@ -199,14 +200,17 @@ export default function Clients() {
           </p>
         </div>
         {canCreate && (
-          <button
-            type="button"
-            onClick={() => navigate('/clients/new', { state: { returnTo: here } })}
-            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-          >
-            <PlusIcon className="h-4 w-4" />
-            Nouveau client
-          </button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <DraftsButton resource="clients" />
+            <button
+              type="button"
+              onClick={() => navigate('/clients/new', { state: { returnTo: here } })}
+              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+            >
+              <PlusIcon className="h-4 w-4" />
+              Nouveau client
+            </button>
+          </div>
         )}
       </header>
 

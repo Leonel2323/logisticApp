@@ -10,6 +10,7 @@ const { useCreateClient, createMutateAsync, showToast } = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useClients', () => ({ useCreateClient }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 

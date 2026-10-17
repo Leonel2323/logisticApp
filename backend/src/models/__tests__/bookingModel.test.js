@@ -88,53 +88,58 @@ function mockTables({ existingBooking, client, inserted, updated } = {}) {
 
 const NEW_BOOKING = { booking_number: 'BK0001', shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' };
 
-describe('create — numéro attribué automatiquement (BK0001, BK0002…)', () => {
-  // nextval sur la séquence dédiée : db.raw / trx.raw renvoie { rows: [{ value }] }.
-  function mockSequence(...values) {
-    const raw = jest.fn();
-    values.forEach((value) => raw.mockResolvedValueOnce({ rows: [{ value: String(value) }] }));
-    return raw;
-  }
-
-  it('generates the next number from the dedicated sequence when none is given', async () => {
+describe('create — numéro saisi, jamais attribué par l’application', () => {
+  it('keeps the given number and never touches a sequence', async () => {
     const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
-    db.raw = mockSequence(7);
-
-    await bookingModel.create({ shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' });
-
-    expect(db.raw).toHaveBeenCalledWith('SELECT nextval(?::regclass) AS value', ['booking_number_seq']);
-    expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'BK0007' }));
-  });
-
-  it('skips a generated number already taken (e.g. by an imported booking)', async () => {
-    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
-    // 1er numéro (BK0001) déjà pris, 2e (BK0002) libre.
-    bookings.first.mockResolvedValueOnce({ id: 3, booking_number: 'BK0001' }).mockResolvedValueOnce(undefined);
-    db.raw = mockSequence(1, 2);
-
-    await bookingModel.create({ shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' });
-
-    expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'BK0002' }));
-  });
-
-  it('checks the client before consuming a number (no gap for an unknown client)', async () => {
-    mockTables({ client: undefined });
-    db.raw = mockSequence(7);
-
-    await expect(bookingModel.create({ shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' })).rejects.toMatchObject({
-      status: 404,
-    });
-    expect(db.raw).not.toHaveBeenCalled();
-  });
-
-  it('keeps a given number (Excel import), without touching the sequence', async () => {
-    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
-    db.raw = mockSequence();
+    db.raw = jest.fn();
 
     await bookingModel.create({ ...NEW_BOOKING, booking_number: 'ZU1400003' });
 
     expect(db.raw).not.toHaveBeenCalled();
     expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'ZU1400003' }));
+  });
+
+  it('refuses (400) a booking without number instead of generating one', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
+    const { booking_number: _omitted, ...withoutNumber } = NEW_BOOKING;
+
+    await expect(bookingModel.create(withoutNumber)).rejects.toMatchObject({ status: 400, message: 'Le numéro de booking est requis.' });
+    expect(bookings.insert).not.toHaveBeenCalled();
+  });
+
+  it('stores the author given by the controller', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, inserted: { id: 1 } });
+
+    await bookingModel.create({ ...NEW_BOOKING, planned_quantity: 4, created_by: 3 });
+
+    expect(bookings.insert).toHaveBeenCalledWith(expect.objectContaining({ planned_quantity: 4, created_by: 3 }));
+  });
+});
+
+describe('findSnapshot — valeurs avant modification (journal)', () => {
+  it('reads only the known fields that change, with the author', async () => {
+    const query = chain({ first: { id: 7, created_by: 3, planned_quantity: 10 } });
+    db.mockReturnValueOnce(query);
+    db.raw = jest.fn((sql) => sql);
+
+    await expect(bookingModel.findSnapshot(7, ['planned_quantity', 'unknown'])).resolves.toEqual({ id: 7, created_by: 3, planned_quantity: 10 });
+    expect(query.whereNull).toHaveBeenCalledWith('deleted_at');
+    expect(query.select).toHaveBeenCalledWith('id', 'created_by', 'planned_quantity');
+  });
+
+  it('formats the dates as days (no time zone shift)', async () => {
+    const query = chain({ first: { id: 7 } });
+    db.mockReturnValueOnce(query);
+    db.raw = jest.fn((sql) => sql);
+
+    await bookingModel.findSnapshot(7, ['end_date']);
+
+    expect(query.select).toHaveBeenCalledWith('id', 'created_by', "to_char(end_date, 'YYYY-MM-DD') AS end_date");
+  });
+
+  it('returns null for an unknown booking', async () => {
+    db.mockReturnValueOnce(chain({ first: undefined }));
+    await expect(bookingModel.findSnapshot(99, ['end_date'])).resolves.toBeNull();
   });
 });
 
@@ -317,7 +322,14 @@ describe('findAll — pagination et filtres', () => {
 
     await bookingModel.findAll({});
 
-    expect(dataQuery.select).toHaveBeenCalledWith('b.*', expect.anything(), 'c.name as client_name', 'c.code as client_code');
+    expect(dataQuery.select).toHaveBeenCalledWith(
+      'b.*',
+      expect.stringContaining('AS status'),
+      expect.stringContaining('AS attached_count'),
+      expect.stringContaining('AS days_past_end'),
+      'c.name as client_name',
+      'c.code as client_code'
+    );
   });
 
   it('breaks created_at ties by id, so that paging never repeats or skips a booking', async () => {
@@ -363,7 +375,14 @@ describe('findById', () => {
     await bookingModel.findById(7);
 
     expect(bookingQuery.leftJoin).toHaveBeenCalledWith('clients as c', 'c.id', 'b.client_id');
-    expect(bookingQuery.select).toHaveBeenCalledWith('b.*', expect.anything(), 'c.name as client_name', 'c.code as client_code');
+    expect(bookingQuery.select).toHaveBeenCalledWith(
+      'b.*',
+      expect.stringContaining('AS status'),
+      expect.stringContaining('AS attached_count'),
+      expect.stringContaining('AS days_past_end'),
+      'c.name as client_name',
+      'c.code as client_code'
+    );
   });
 
   it('returns null (without loading containers) for an unknown or deleted booking', async () => {

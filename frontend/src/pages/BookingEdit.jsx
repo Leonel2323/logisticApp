@@ -11,13 +11,15 @@ import { readId } from '../utils/listParams';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
 
-/** Booking de l'API → valeurs du formulaire (pas de null dans un champ ; numéro non modifiable). */
+/** Booking de l'API → valeurs du formulaire (pas de null dans un champ). */
 function toFormValues(booking) {
   return {
+    booking_number: booking.booking_number ?? '',
     shipping_company: booking.shipping_company ?? '',
     client_id: booking.client_id ?? '',
     start_date: booking.start_date ?? '',
     end_date: booking.end_date ?? '',
+    planned_quantity: booking.planned_quantity == null ? '' : String(booking.planned_quantity),
   };
 }
 
@@ -81,7 +83,7 @@ export default function BookingEdit() {
           <span className="inline-flex rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-slate-700 ring-1 ring-inset ring-slate-200">
             {booking.booking_number}
           </span>{' '}
-          · le numéro n’est pas modifiable ; le statut est recalculé à l’enregistrement.
+          · le statut est recalculé à l’enregistrement.
         </>
       }
       breadcrumb={[
@@ -90,6 +92,7 @@ export default function BookingEdit() {
         { label: 'Modifier' },
       ]}
       defaultValues={toFormValues(booking)}
+      attachedCount={Number(booking.attached_count ?? booking.containers?.length ?? 0)}
       save={(changes) => updateBooking.mutateAsync({ id: booking.id, data: changes })}
       onSaved={(updated) => {
         if (updated) showToast(`Booking « ${updated.booking_number} » modifié.`);

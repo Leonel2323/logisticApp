@@ -1,6 +1,7 @@
 const bookingModel = require('../models/bookingModel');
 const { buildBookingStats } = require('../services/bookingStatsService');
 const audit = require('../services/auditService');
+const { extractBookingDocument } = require('../services/bookingDocumentService');
 const { success, failure } = require('../utils/apiResponse');
 
 async function list(req, res, next) {
@@ -27,7 +28,7 @@ async function create(req, res, next) {
     const booking = await audit.record(
       req,
       { action: 'booking.create', resource: 'bookings', details: (b) => ({ booking_number: b.booking_number, client_id: b.client_id }) },
-      (trx) => bookingModel.create(req.body, trx)
+      (trx) => bookingModel.create({ ...req.body, created_by: req.user.id }, trx)
     );
     return success(res, booking, 201);
   } catch (err) {
@@ -35,12 +36,26 @@ async function create(req, res, next) {
   }
 }
 
+// Le journal garde l'ancienne valeur de chaque champ modifié et l'auteur du booking : la
+// notification « modifié par un autre compte » en est tirée (notificationService).
 async function update(req, res, next) {
   try {
+    let snapshot = null;
     const booking = await audit.record(
       req,
-      { action: 'booking.update', resource: 'bookings', resourceId: req.params.id, details: () => ({ changes: req.body }) },
-      (trx) => bookingModel.update(req.params.id, req.body, trx)
+      {
+        action: 'booking.update',
+        resource: 'bookings',
+        resourceId: req.params.id,
+        details: () => {
+          const { id: _id, created_by: createdBy = null, ...before } = snapshot ?? {};
+          return { changes: req.body, before, created_by: createdBy };
+        },
+      },
+      async (trx) => {
+        snapshot = await bookingModel.findSnapshot(req.params.id, Object.keys(req.body), trx);
+        return bookingModel.update(req.params.id, req.body, trx);
+      }
     );
     if (!booking) return failure(res, 'Réservation introuvable.', 404);
     return success(res, booking);
@@ -92,4 +107,13 @@ async function shippingCompanies(req, res, next) {
   }
 }
 
-module.exports = { list, detail, create, update, remove, stats, listStats, shippingCompanies };
+// Lecture d'un document (Excel ou PDF généré) pour pré-remplir la création : rien n'est enregistré.
+async function readDocument(req, res, next) {
+  try {
+    return success(res, await extractBookingDocument(req.file));
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { list, detail, create, update, remove, stats, listStats, shippingCompanies, readDocument };

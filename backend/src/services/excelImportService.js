@@ -272,12 +272,8 @@ function extractRows(worksheet, headerRow, columns) {
   return { rows, endRow, ignoredBelow };
 }
 
-/**
- * Lit un classeur (Buffer ou chemin) et renvoie les lignes du tableau de
- * bookings. Lève une ImportFileError si le fichier est illisible ou si la
- * ligne d'en-tête est introuvable : rien n'est alors importé.
- */
-async function readWorkbook(source) {
+/** Ouvre un classeur (Buffer ou chemin). Lève une ImportFileError s'il est illisible. */
+async function loadWorkbook(source) {
   const workbook = new ExcelJS.Workbook();
   try {
     if (Buffer.isBuffer(source)) await workbook.xlsx.load(source);
@@ -285,6 +281,16 @@ async function readWorkbook(source) {
   } catch {
     throw new ImportFileError('Fichier Excel illisible : vérifiez qu\'il s\'agit bien d\'un fichier .xlsx.');
   }
+  return workbook;
+}
+
+/**
+ * Lit un classeur (Buffer ou chemin) et renvoie les lignes du tableau de
+ * bookings. Lève une ImportFileError si le fichier est illisible ou si la
+ * ligne d'en-tête est introuvable : rien n'est alors importé.
+ */
+async function readWorkbook(source) {
+  const workbook = await loadWorkbook(source);
 
   const header = findHeader(workbook);
   if (!header) {
@@ -731,9 +737,13 @@ module.exports = {
   parseContainerType,
   parseState,
   parseIn,
+  headerKey,
+  normalizeBookingNumber,
   mapHeaders,
+  findHeader,
   extractRows,
   parseRow,
+  loadWorkbook,
   readWorkbook,
   importRows,
 };

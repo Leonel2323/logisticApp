@@ -17,6 +17,7 @@ const importRoutes = require('./importRoutes');
 const userRoutes = require('./userRoutes');
 const auditRoutes = require('./auditRoutes');
 const notificationRoutes = require('./notificationRoutes');
+const draftRoutes = require('./draftRoutes');
 
 const router = express.Router();
 
@@ -39,5 +40,6 @@ router.use('/imports', importRoutes);
 router.use('/users', userRoutes);
 router.use('/audit-logs', auditRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/drafts', draftRoutes);
 
 module.exports = router;

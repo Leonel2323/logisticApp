@@ -16,6 +16,7 @@ import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import AssignDriverDialog from '../components/AssignDriverDialog';
 import { PlateLink, VehicleStatusBadge, VehicleTypeBadge } from '../components/VehicleBadges';
+import { DraftsButton } from '../components/DraftsNotice';
 import {
   CheckCircleIcon,
   EyeIcon,
@@ -270,14 +271,17 @@ export default function Vehicles() {
           </p>
         </div>
         {canCreate && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-          >
-            <PlusIcon className="h-4 w-4" />
-            Nouveau véhicule
-          </button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <DraftsButton resource="vehicles" />
+            <button
+              type="button"
+              onClick={openCreate}
+              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+            >
+              <PlusIcon className="h-4 w-4" />
+              Nouveau véhicule
+            </button>
+          </div>
         )}
       </header>
 

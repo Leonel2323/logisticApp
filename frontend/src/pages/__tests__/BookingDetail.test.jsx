@@ -32,7 +32,7 @@ function asUser(permissions = SUPERVISOR) {
 }
 
 // Même forme que GET /api/bookings/:id/stats.
-function statsFixture(alerts = {}) {
+function statsFixture(alerts = {}, booking = {}, total = {}) {
   return {
     booking: {
       id: 103,
@@ -42,14 +42,18 @@ function statsFixture(alerts = {}) {
       start_date: '2026-04-01',
       end_date: '2026-04-15',
       status: 'en_cours',
+      planned_quantity: null,
+      days_past_end: 0,
+      days_late: 0,
+      ...booking,
     },
     details: [
       { type: '40FT', qte_bk: 10, qte_enl: 7, solde: 3, pct: 70 },
       { type: '20FT', qte_bk: 11, qte_enl: 5, solde: 6, pct: 45 },
       { type: '10FT', qte_bk: 2, qte_enl: 0, solde: 2, pct: 0 },
     ],
-    total: { qte_bk: 23, qte_enl: 12, solde: 11, pct: 52 },
-    alerts: { is_late: false, is_almost_done: false, is_empty: false, ...alerts },
+    total: { qte_bk: 23, attached: 23, qte_enl: 12, solde: 11, pct: 52, ...total },
+    alerts: { is_late: false, is_almost_done: false, is_empty: false, is_over_planned: false, ...alerts },
   };
 }
 
@@ -80,12 +84,12 @@ function renderPage(entry = '/bookings/103') {
   );
 }
 
-// Le tableau "détails" est repéré par ses en-têtes (QTE_BK...), pour le
+// Le tableau "détails" est repéré par ses en-têtes (Rattachés...), pour le
 // distinguer du tableau des conteneurs.
 function detailsTable() {
   const table = screen
     .getAllByRole('table')
-    .find((candidate) => within(candidate).queryByRole('columnheader', { name: 'QTE_BK' }));
+    .find((candidate) => within(candidate).queryByRole('columnheader', { name: 'Rattachés' }));
   expect(table).toBeDefined();
   return table;
 }
@@ -145,11 +149,39 @@ describe('BookingDetail — rendu', () => {
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });
 
-  it('affiche l\'alerte de retard si is_late', () => {
-    mockStats(statsFixture({ is_late: true }));
+  it('affiche l\'alerte de retard si is_late, avec le nombre de jours écoulés depuis la date de fin', () => {
+    mockStats(statsFixture({ is_late: true }, { status: 'retard', days_past_end: 12, days_late: 12 }));
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/en retard/i);
+    // Une seule mention, avec ce qui reste à faire (pas de badge en double dans l'en-tête).
+    expect(screen.getByRole('alert')).toHaveTextContent('En retard de 12 jours : 11 conteneurs restent à enlever');
+    expect(screen.queryByText('Retard : 12 jours')).not.toBeInTheDocument();
+  });
+
+  it('ne présente jamais un booking clôturé comme en retard, même sa date de fin dépassée', () => {
+    mockStats(statsFixture({}, { status: 'cloture', days_past_end: 30, days_late: 0 }));
+    renderPage();
+
+    expect(screen.queryByText(/Retard/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/dépassée/)).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+  });
+
+  it('distingue les conteneurs prévus des rattachés, et signale plus de rattachés que de prévus', () => {
+    mockStats(statsFixture({ is_over_planned: true }, { planned_quantity: 20 }, { qte_bk: 20, attached: 23, solde: 11 }));
+    renderPage();
+
+    expect(screen.getByRole('group', { name: 'QTE_BK' })).toHaveTextContent('20');
+    expect(screen.getByRole('group', { name: 'QTE_BK' })).toHaveTextContent('23 rattachés');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '23 conteneurs rattachés pour 20 prévus : vérifiez le nombre prévu (aucun conteneur n’a été détaché)'
+    );
+  });
+
+  it('dit quand le nombre prévu n\'est pas renseigné (booking ancien ou importé)', () => {
+    renderPage();
+
+    expect(screen.getByRole('group', { name: 'QTE_BK' })).toHaveTextContent('Non renseigné : nombre rattaché');
   });
 
   it('affiche l\'alerte presque terminé si is_almost_done', () => {
@@ -190,7 +222,7 @@ describe('BookingDetail — calculs affichés', () => {
   it('affiche le SOLDE de chaque type dans la colonne SOLDE', () => {
     renderPage();
 
-    // Colonnes : Type, QTE_BK, QTE_ENL, SOLDE, %
+    // Colonnes : Type, Rattachés, Enlevés, À enlever, %
     expect(cellTexts(detailsRow('40FT'))).toEqual(['40FT', '10', '7', '3', '70%']);
     expect(cellTexts(detailsRow('20FT'))).toEqual(['20FT', '11', '5', '6', '45%']);
     expect(cellTexts(detailsRow('10FT'))).toEqual(['10FT', '2', '0', '2', '0%']);

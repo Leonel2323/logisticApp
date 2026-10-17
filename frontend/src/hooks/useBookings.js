@@ -96,3 +96,8 @@ export function useDeleteBooking() {
     },
   });
 }
+
+/** Lecture d'un document de booking (aucune écriture : aucun cache à invalider). */
+export function useReadBookingDocument() {
+  return useMutation({ mutationFn: (file) => bookingService.readBookingDocument(file) });
+}

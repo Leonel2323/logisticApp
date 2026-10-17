@@ -22,6 +22,7 @@ import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import { AnomalyBadges, FuelVehicleLink } from '../components/FuelBadges';
+import { DraftsButton } from '../components/DraftsNotice';
 import {
   AlertIcon,
   BanknoteIcon,
@@ -369,6 +370,7 @@ export default function Fuel() {
             )}
             {exportFuel.isPending ? 'Export…' : 'Exporter'}
           </button>
+          <DraftsButton resource="fuel" />
           {canCreate && (
             <button type="button" onClick={openCreate} className={`${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 active:bg-slate-950`}>
               <PlusIcon className="h-4 w-4" />

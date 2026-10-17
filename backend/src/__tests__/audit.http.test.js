@@ -7,7 +7,7 @@ jest.mock('../config/db', () => jest.fn(() => {
 }));
 jest.mock('morgan', () => () => (req, res, next) => next());
 jest.mock('../models/userModel', () => ({ findById: jest.fn(), findByEmail: jest.fn() }));
-jest.mock('../models/bookingModel', () => ({ create: jest.fn(), update: jest.fn(), remove: jest.fn() }));
+jest.mock('../models/bookingModel', () => ({ create: jest.fn(), update: jest.fn(), remove: jest.fn(), findSnapshot: jest.fn() }));
 jest.mock('../models/containerModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
@@ -58,7 +58,7 @@ async function lastRecord() {
 }
 
 // Sans numéro : l'application l'attribue.
-const NEW_BOOKING = { shipping_company: 'MAERSK', client_id: 5, start_date: '2026-10-01' };
+const NEW_BOOKING = { booking_number: 'BK9900001', shipping_company: 'MAERSK', client_id: 5, start_date: '2026-10-01', end_date: '2026-10-31', planned_quantity: 4 };
 const NEW_CONTAINER = { container_number: 'TEST0000001', type: '40FT', state: 'PLEIN', booking_id: 10 };
 
 describe('bookings', () => {
@@ -71,18 +71,20 @@ describe('bookings', () => {
     expect(actor).toBe(2);
     expect(spec).toMatchObject({ action: 'booking.create', resource: 'bookings' });
     expect(details).toMatchObject({ booking_number: 'BK9900001' });
-    // Le numéro attribué figure au journal ; il n'est pas envoyé par le client de l'API.
-    expect(bookingModel.create).toHaveBeenCalledWith(expect.not.objectContaining({ booking_number: expect.anything() }), 'trx');
+    // Numéro saisi par l'utilisateur ; l'auteur est le compte connecté.
+    expect(bookingModel.create).toHaveBeenCalledWith(expect.objectContaining({ booking_number: 'BK9900001', created_by: 2 }), 'trx');
   });
 
   it('modification : entrée booking.update avec les champs modifiés', async () => {
+    bookingModel.findSnapshot.mockResolvedValue({ id: 10, created_by: 2, shipping_company: 'MAERSK' });
     bookingModel.update.mockResolvedValue({ id: 10, shipping_company: 'MSC' });
 
     await request(app).put('/api/bookings/10').set('Authorization', token(1)).send({ shipping_company: 'MSC' });
 
     const { spec, details } = await lastRecord();
     expect(spec).toMatchObject({ action: 'booking.update', resource: 'bookings', resourceId: '10' });
-    expect(details).toEqual({ changes: { shipping_company: 'MSC' } });
+    // Ancienne valeur et auteur du booking : la notification à l'auteur en est tirée.
+    expect(details).toEqual({ changes: { shipping_company: 'MSC' }, before: { shipping_company: 'MAERSK' }, created_by: 2 });
     expect(bookingModel.update).toHaveBeenCalledWith('10', { shipping_company: 'MSC' }, 'trx');
   });
 

@@ -57,5 +57,28 @@ async function findAccountEvents(userId, since) {
     .limit(50);
 }
 
+const BOOKING_CHANGES_LIMIT = 200;
+
+/**
+ * Modifications faites par d'autres comptes, depuis le jour `since` (Douala), sur les bookings
+ * que `userId` a créés, de la plus ancienne à la plus récente (fusion par booking dans
+ * notificationService). Auteur : son nom seulement.
+ */
+async function findBookingChanges(userId, since) {
+  return db(`${TABLE} as a`)
+    .join('bookings as b', 'a.resource_id', db.raw('b.id::text'))
+    .leftJoin('users as u', 'u.id', 'a.user_id')
+    .where('a.action', 'booking.update')
+    .where('b.created_by', userId)
+    .where('a.user_id', '<>', userId)
+    .whereRaw("a.created_at >= (?::date)::timestamp AT TIME ZONE 'Africa/Douala'", [since])
+    .select('a.id', 'a.details', 'a.created_at', 'u.full_name as actor_name', 'b.id as booking_id', 'b.booking_number')
+    .orderBy([
+      { column: 'a.created_at', order: 'asc' },
+      { column: 'a.id', order: 'asc' },
+    ])
+    .limit(BOOKING_CHANGES_LIMIT);
+}
+
 // Ni modification ni suppression : le journal est en ajout seul (triggers en base).
-module.exports = { insert, findAll, findAccountEvents };
+module.exports = { insert, findAll, findAccountEvents, findBookingChanges };

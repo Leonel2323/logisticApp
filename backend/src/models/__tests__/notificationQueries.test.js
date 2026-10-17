@@ -49,3 +49,24 @@ describe('auditLogModel.findAccountEvents', () => {
     expect(bindings.slice(0, 6)).toEqual(['users', '4', 'user.password_reset', 'user.update', 4, '2026-09-15']);
   });
 });
+
+describe('auditLogModel.findBookingChanges', () => {
+  const CHANGES = /from "audit_logs" as "a"/;
+
+  it('returns the changes made by others on the bookings the account created, oldest first', async () => {
+    const row = { id: 91, details: { changes: { planned_quantity: 8 }, before: { planned_quantity: 10 } }, created_at: '2026-10-14T09:00:00.000Z', actor_name: 'Superviseur', booking_id: 7, booking_number: 'ZU1400003' };
+    db.fake.when(CHANGES, [row]);
+
+    await expect(auditLogModel.findBookingChanges(4, '2026-09-15')).resolves.toEqual([row]);
+    const { sql, bindings } = db.fake.find(CHANGES)[0];
+    expect(sql).toMatch(/inner join "bookings" as "b" on "a"\."resource_id" = b\.id::text/);
+    expect(sql).toMatch(/"a"\."action" = \$1/);
+    expect(sql).toMatch(/"b"\."created_by" = \$2/);
+    // Ses propres modifications ne lui sont pas notifiées.
+    expect(sql).toMatch(/"a"\."user_id" <> \$3/);
+    expect(sql).toMatch(/created_at >= \(\$4::date\)::timestamp AT TIME ZONE 'Africa\/Douala'/);
+    expect(sql).toMatch(/"u"\."full_name" as "actor_name"/);
+    expect(sql).not.toMatch(/"u"\.\*/);
+    expect(bindings.slice(0, 4)).toEqual(['booking.update', 4, 4, '2026-09-15']);
+  });
+});

@@ -33,6 +33,7 @@ const {
     showToast: vi.fn(),
   }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useBookings', () => ({ useBookings, useBookingListStats, useDeleteBooking, useShippingCompanies }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));

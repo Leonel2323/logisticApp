@@ -55,19 +55,34 @@ function containerQuery(filters) {
   };
 }
 
-// Textes exacts attendus (role="alert").
+const plural = (count, singular, pluralForm) => (count > 1 ? pluralForm : singular);
+const days = (count) => `${count} ${plural(count, 'jour', 'jours')}`;
+
+// Alertes de la fiche (role="alert"), chacune avec son explication.
 const ALERTS = [
-  { key: 'is_late', text: 'en retard', tone: 'border-red-200 bg-red-50 text-red-700' },
-  { key: 'is_almost_done', text: 'presque terminé', tone: 'border-amber-200 bg-amber-50 text-amber-800' },
-  { key: 'is_empty', text: 'aucun conteneur', tone: 'border-slate-200 bg-slate-100 text-slate-700' },
+  {
+    key: 'is_late',
+    text: ({ booking, total }) =>
+      `En retard de ${days(booking.days_late)} : ${total.solde} ${plural(total.solde, 'conteneur reste', 'conteneurs restent')} à enlever`,
+    tone: 'border-red-200 bg-red-50 text-red-700',
+  },
+  {
+    key: 'is_over_planned',
+    text: ({ total }) =>
+      `${total.attached} conteneurs rattachés pour ${total.qte_bk} prévus : vérifiez le nombre prévu (aucun conteneur n’a été détaché)`,
+    tone: 'border-amber-200 bg-amber-50 text-amber-800',
+  },
+  { key: 'is_almost_done', text: () => 'presque terminé', tone: 'border-amber-200 bg-amber-50 text-amber-800' },
+  { key: 'is_empty', text: () => 'aucun conteneur rattaché', tone: 'border-slate-200 bg-slate-100 text-slate-700' },
 ];
 
 
+// Par type : conteneurs réellement rattachés au booking (la quantité prévue est globale).
 const DETAIL_COLUMNS = [
   { key: 'type', label: 'Type' },
-  { key: 'qte_bk', label: 'QTE_BK' },
-  { key: 'qte_enl', label: 'QTE_ENL' },
-  { key: 'solde', label: 'SOLDE' },
+  { key: 'qte_bk', label: 'Rattachés' },
+  { key: 'qte_enl', label: 'Enlevés' },
+  { key: 'solde', label: 'À enlever' },
   { key: 'pct', label: '%', render: (row) => `${row.pct}%` },
 ];
 
@@ -85,8 +100,6 @@ function WarningIcon() {
     </svg>
   );
 }
-
-const plural = (count, singular, pluralForm) => (count > 1 ? pluralForm : singular);
 
 export default function BookingDetail() {
   const { id } = useParams();
@@ -141,6 +154,8 @@ export default function BookingDetail() {
 
   const { booking, details, total, alerts } = stats;
   const activeAlerts = ALERTS.filter((alert) => alerts[alert.key]);
+  // Prévus non renseignés (booking ancien ou importé) : le nombre de rattachés en tient lieu.
+  const plannedKnown = booking.planned_quantity != null;
   // Le serveur refuse la suppression tant qu'un conteneur reste à traiter : on le dit avant.
   const pending = Number(total.solde) || 0;
   const deleteBlocked = pending > 0;
@@ -271,7 +286,7 @@ export default function BookingDetail() {
           {activeAlerts.map((alert) => (
             <p key={alert.key} role="alert" className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${alert.tone}`}>
               <WarningIcon />
-              {alert.text}
+              {alert.text(stats)}
             </p>
           ))}
         </div>
@@ -279,9 +294,14 @@ export default function BookingDetail() {
 
       {/* Les 3 quantités restent côte à côte, même sur petit écran : information principale de la page. */}
       <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-4">
-        <StatCard code="QTE_BK" label="Quantité prévue" value={total.qte_bk} />
-        <StatCard code="QTE_ENL" label="Quantité enlevée" value={total.qte_enl} hint={`${total.pct}% enlevés`} />
-        <StatCard code="SOLDE" label="Solde restant" value={total.solde} />
+        <StatCard
+          code="QTE_BK"
+          label="Conteneurs prévus"
+          value={total.qte_bk}
+          hint={plannedKnown ? `${total.attached} ${plural(total.attached, 'rattaché', 'rattachés')}` : 'Non renseigné : nombre rattaché'}
+        />
+        <StatCard code="QTE_ENL" label="Enlevés" value={total.qte_enl} hint={`${total.pct}% enlevés`} />
+        <StatCard code="SOLDE" label="Restants à enlever" value={total.solde} />
       </div>
 
       {/* Pleine largeur : les 5 colonnes du détail restent lisibles sans défilement. */}

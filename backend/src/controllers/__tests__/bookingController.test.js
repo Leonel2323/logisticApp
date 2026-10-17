@@ -1,9 +1,11 @@
+jest.mock('../../services/bookingDocumentService', () => ({ extractBookingDocument: jest.fn() }));
 jest.mock('../../services/auditService', () => ({
   record: jest.fn(async (req, spec, work) => work('trx')),
 }));
 jest.mock('../../models/bookingModel', () => ({
   findAll: jest.fn(),
   findById: jest.fn(),
+  findSnapshot: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
@@ -12,7 +14,8 @@ jest.mock('../../models/bookingModel', () => ({
 }));
 
 const bookingModel = require('../../models/bookingModel');
-const { stats, detail, update, remove, shippingCompanies } = require('../bookingController');
+const audit = require('../../services/auditService');
+const { stats, detail, create, update, remove, shippingCompanies } = require('../bookingController');
 
 function mockRes() {
   return {
@@ -56,8 +59,8 @@ describe('stats', () => {
     const body = res.json.mock.calls[0][0];
     expect(body.data.booking).toEqual(expect.objectContaining({ id: 101, client: { id: 5, name: 'CLIENT ALPHA' } }));
     expect(body.data.details).toEqual([{ type: '40FT', qte_bk: 4, qte_enl: 1, solde: 3, pct: 25 }]);
-    expect(body.data.total).toEqual({ qte_bk: 4, qte_enl: 1, solde: 3, pct: 25 });
-    expect(body.data.alerts).toEqual({ is_late: false, is_almost_done: false, is_empty: false });
+    expect(body.data.total).toEqual({ qte_bk: 4, attached: 4, qte_enl: 1, solde: 3, pct: 25 });
+    expect(body.data.alerts).toEqual({ is_late: false, is_almost_done: false, is_empty: false, is_over_planned: false });
   });
 
   it('returns 404 with a French message when the booking does not exist', async () => {
@@ -96,6 +99,27 @@ describe('detail / update / remove', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ success: true, data: { id: 7, containers: [] }, error: null });
+  });
+
+  it('create records the connected account as the author (never the payload)', async () => {
+    bookingModel.create.mockResolvedValue({ id: 8, booking_number: 'ZU1400003', client_id: 5 });
+    const res = mockRes();
+
+    await create({ user: { id: 3 }, body: { booking_number: 'ZU1400003', client_id: 5 } }, res, jest.fn());
+
+    expect(bookingModel.create).toHaveBeenCalledWith({ booking_number: 'ZU1400003', client_id: 5, created_by: 3 }, 'trx');
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  it('update keeps the previous values of the changed fields in the audit log', async () => {
+    bookingModel.findSnapshot.mockResolvedValue({ id: 7, created_by: 3, planned_quantity: 10 });
+    bookingModel.update.mockResolvedValue({ id: 7, planned_quantity: 8 });
+
+    await update({ user: { id: 4 }, params: { id: '7' }, body: { planned_quantity: 8 } }, mockRes(), jest.fn());
+
+    expect(bookingModel.findSnapshot).toHaveBeenCalledWith('7', ['planned_quantity'], 'trx');
+    const spec = audit.record.mock.calls[0][1];
+    expect(spec.details({ id: 7 })).toEqual({ changes: { planned_quantity: 8 }, before: { planned_quantity: 10 }, created_by: 3 });
   });
 
   it('update returns the booking with its recomputed status', async () => {

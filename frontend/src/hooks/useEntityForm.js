@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toDraftData } from '../utils/drafts';
 
 /**
  * Logique commune des formulaires de création / modification (standard
@@ -17,11 +18,18 @@ import { useForm } from 'react-hook-form';
  * @param {() => void} options.onLeave - Annuler ou abandonner la saisie.
  * @param {(message: string) => string|null} [options.errorField] - Champ visé par une erreur de l'API.
  * @param {string} options.failureMessage - Message si l'API n'en donne pas.
+ * @param {Object} [options.draft] - Création seulement : brouillon « Continuer plus tard »
+ *   (useFormDraft). La saisie n'est annoncée comme gardée qu'après la réponse du serveur, et le
+ *   brouillon n'est effacé qu'une fois la fiche réellement créée.
  */
-export function useEntityForm({ defaultValues, fieldLabels, buildPayload, save, onSaved, onLeave, errorField, failureMessage }) {
+export function useEntityForm({ defaultValues, fieldLabels, buildPayload, save, onSaved, onLeave, errorField, failureMessage, draft }) {
   const [submitError, setSubmitError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // Brouillon : celui repris (id, date d'enregistrement), puis celui qu'on enregistre ici.
+  const [draftState, setDraftState] = useState({ id: draft?.id ?? null, savedAt: draft?.savedAt ?? null });
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState(null);
   const summaryRef = useRef(null);
   const submitErrorRef = useRef(null);
   const savedRef = useRef(false);
@@ -55,6 +63,8 @@ export function useEntityForm({ defaultValues, fieldLabels, buildPayload, save, 
   const {
     setError,
     setFocus,
+    getValues,
+    reset,
     formState: { errors, isDirty, dirtyFields },
   } = methods;
 
@@ -75,8 +85,39 @@ export function useEntityForm({ defaultValues, fieldLabels, buildPayload, save, 
   }, [isDirty]);
 
   function handleCancel() {
-    if (isDirty && !isSaving) setConfirmLeave(true);
-    else onLeave();
+    if (isDirty && !isSaving && !isSavingDraft) {
+      setDraftError(null);
+      setConfirmLeave(true);
+    } else onLeave();
+  }
+
+  /**
+   * Garde la saisie en brouillon (création seulement). `leaving` : « Continuer plus tard »,
+   * on quitte le formulaire une fois le brouillon enregistré — jamais avant, ni en cas d'échec.
+   */
+  async function saveDraft({ leaving = false } = {}) {
+    if (!draft || isSavingDraft || isSaving) return null;
+    setDraftError(null);
+    setIsSavingDraft(true);
+    try {
+      const values = getValues();
+      const saved = await draft.save(draftState.id, { label: draft.label(values), data: toDraftData(values) });
+      setDraftState({ id: saved.id, savedAt: saved.updated_at ?? new Date().toISOString() });
+      // La saisie gardée devient la référence : la quitter ne demande plus confirmation.
+      reset(values, { keepErrors: true, keepSubmitCount: true });
+      draft.onSaved?.(saved, { leaving });
+      if (leaving) {
+        savedRef.current = true;
+        setConfirmLeave(false);
+        onLeave();
+      }
+      return saved;
+    } catch (err) {
+      setDraftError(err.message || 'Impossible d’enregistrer le brouillon. Votre saisie est toujours là : réessayez.');
+      return null;
+    } finally {
+      setIsSavingDraft(false);
+    }
   }
 
   function focusSummary() {
@@ -101,6 +142,9 @@ export function useEntityForm({ defaultValues, fieldLabels, buildPayload, save, 
     try {
       const saved = await save(payload);
       savedRef.current = true;
+      // La fiche existe : son brouillon n'a plus lieu d'être. Un échec ici ne remet pas en cause
+      // la création (le brouillon restera simplement dans la liste, supprimable).
+      if (draft && draftState.id) Promise.resolve().then(() => draft.discard(draftState.id)).catch(() => {});
       onSaved(saved);
     } catch (err) {
       const message = err.message || failureMessage;
@@ -132,6 +176,17 @@ export function useEntityForm({ defaultValues, fieldLabels, buildPayload, save, 
     confirmLeave,
     closeConfirmLeave: () => setConfirmLeave(false),
     onLeave,
+    draft: draft
+      ? {
+          ...draftState,
+          resource: draft.resource,
+          missing: Boolean(draft.missing),
+          isSaving: isSavingDraft,
+          error: draftError,
+          save: () => saveDraft(),
+          saveAndLeave: () => saveDraft({ leaving: true }),
+        }
+      : null,
     handleCancel,
     onSubmit: methods.handleSubmit(submit, focusSummary),
   };

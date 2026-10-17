@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   showToast: vi.fn(),
 }));
 
+vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
 vi.mock('../../hooks/useVehicles', () => ({ useVehicle: h.useVehicle, useCreateVehicle: h.useCreateVehicle, useUpdateVehicle: h.useUpdateVehicle }));
 vi.mock('../../hooks/useDrivers', async (importOriginal) => ({ ...(await importOriginal()), useDrivers: h.useDrivers }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: h.useAuth }));

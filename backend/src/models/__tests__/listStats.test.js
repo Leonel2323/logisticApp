@@ -31,7 +31,8 @@ describe('bookingModel.getListStats', () => {
     // Même périmètre que la liste : bookings non supprimés, statut calculé comme partout.
     expect(query.sql).toMatch(/"b"\."deleted_at" is null/);
     expect(query.sql).toMatch(/THEN 'cloture'/);
-    expect(query.sql).toMatch(/NOT x\.is_processed/);
+    expect(query.sql).toMatch(/FILTER \(WHERE x\.is_processed\)/);
+    expect(query.sql).toMatch(/b\.planned_quantity/);
     expect(db.fake.sql()).toHaveLength(1);
   });
 
