@@ -609,7 +609,7 @@ describe('Containers', () => {
 });
 
 describe('Clients', () => {
-  const CLIENT = { id: 7, code: 'CLI0007', name: 'PULLMAN', type: 'client' };
+  const CLIENT = { id: 7, code: 'CLI0007', name: 'PULLMAN', type: 'imp_exp' };
   const PAGE = { data: [CLIENT], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } };
 
   it('401 sans token', async () => {
@@ -646,14 +646,14 @@ describe('Clients', () => {
       clientModel.findPaginated.mockResolvedValue(PAGE);
 
       await request(app)
-        .get('/api/clients?page=2&limit=10&type=fournisseur&search=%20PULLMAN%20&inconnu=1')
+        .get('/api/clients?page=2&limit=10&type=intermediaire&search=%20PULLMAN%20&inconnu=1')
         .set('Authorization', asViewer);
 
-      expect(clientModel.findPaginated).toHaveBeenCalledWith({ page: 2, limit: 10, type: 'fournisseur', search: 'PULLMAN' });
+      expect(clientModel.findPaginated).toHaveBeenCalledWith({ page: 2, limit: 10, type: 'intermediaire', search: 'PULLMAN' });
     });
 
     it.each([
-      ['type inconnu', 'type=partenaire', "Le type doit être l'une des valeurs : client, fournisseur, salarie."],
+      ['type inconnu', 'type=fournisseur', 'La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier.'],
       ['limit au-delà de 100', 'limit=500', null],
       ['page nulle', 'page=0', null],
     ])('400 : %s', async (label, query, message) => {
@@ -715,13 +715,13 @@ describe('Clients', () => {
     it.each([
       ['supervisor', asSupervisor],
       ['admin', asAdmin],
-    ])('%s : 201, sans code (généré par le modèle) et type « client » par défaut', async (role, token) => {
+    ])('%s : 201, sans code (généré par le modèle) et catégorie IMP/EXP par défaut', async (role, token) => {
       clientModel.create.mockResolvedValue(CLIENT);
 
       const res = await request(app).post('/api/clients').set('Authorization', token).send({ name: '  PULLMAN ' });
 
       expect(res.status).toBe(201);
-      expect(clientModel.create).toHaveBeenCalledWith({ name: 'PULLMAN', type: 'client' }, 'trx');
+      expect(clientModel.create).toHaveBeenCalledWith({ name: 'PULLMAN', type: 'imp_exp' }, 'trx');
       expect(res.body.data).toEqual(CLIENT);
     });
 
@@ -730,7 +730,7 @@ describe('Clients', () => {
 
       await request(app).post('/api/clients').set('Authorization', asAdmin).send({ name: 'PULLMAN', id: 99, created_at: 'x' });
 
-      expect(clientModel.create).toHaveBeenCalledWith({ name: 'PULLMAN', type: 'client' }, 'trx');
+      expect(clientModel.create).toHaveBeenCalledWith({ name: 'PULLMAN', type: 'imp_exp' }, 'trx');
     });
 
     it('400 avec tous les messages en français', async () => {
@@ -741,7 +741,7 @@ describe('Clients', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('Le nom du client est requis.');
-      expect(res.body.error).toContain("Le type doit être l'une des valeurs");
+      expect(res.body.error).toContain('La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier.');
       expect(res.body.error).toContain("L'adresse e-mail n'est pas valide.");
       expect(res.body.error).toContain('Le numéro de téléphone ne doit pas dépasser 30 caractères.');
       expect(clientModel.create).not.toHaveBeenCalled();
@@ -936,7 +936,7 @@ describe('Indicateurs des listes (GET /stats)', () => {
   const cases = [
     ['bookings', () => bookingModel.getListStats, { total: 3, by_status: { en_cours: 1, retard: 1, cloture: 1 }, remaining_containers: 4, late_containers: 2 }],
     ['containers', () => containerModel.getListStats, { total: 5, by_state: { PLEIN: 3, VIDE: 2 }, pending: 1 }],
-    ['clients', () => clientModel.getListStats, { total: 2, by_type: { client: 1, fournisseur: 1, salarie: 0 } }],
+    ['clients', () => clientModel.getListStats, { total: 2, by_type: { intermediaire: 1, imp_exp: 1, hinterland: 0, particulier: 0 } }],
   ];
 
   it.each(cases)('/api/%s/stats : lisible par le lecteur, sans être pris pour un identifiant', async (resource, model, stats) => {

@@ -7,7 +7,10 @@ const navigate = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => ({ ...(await importOriginal()), useNavigate: () => navigate }));
 
 function at(entry) {
-  return ({ children }) => <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>;
+  function Wrapper({ children }) {
+    return <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>;
+  }
+  return Wrapper;
 }
 
 describe('useHereAsReturn', () => {

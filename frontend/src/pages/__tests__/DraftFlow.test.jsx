@@ -25,7 +25,7 @@ const DRAFT_12 = {
   id: 12,
   resource: 'clients',
   label: 'SOCAMAR',
-  data: { name: 'SOCAMAR', type: 'client', phone: '699 00 11 22', country: 'Cameroun', removed_field: 'x' },
+  data: { name: 'SOCAMAR', type: 'imp_exp', phone: '699 00 11 22', country: 'Cameroun', removed_field: 'x' },
   created_at: SAVED_AT,
   updated_at: SAVED_AT,
 };

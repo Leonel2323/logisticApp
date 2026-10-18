@@ -19,13 +19,13 @@ import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
 import {
   BuildingIcon,
   EyeIcon,
-  IdCardIcon,
   MapPinIcon,
-  PackageIcon,
   PencilIcon,
   PhoneIcon,
   PlusIcon,
+  RouteIcon,
   TrashIcon,
+  UserIcon,
   UsersIcon,
 } from '../components/icons';
 import { CLIENT_TYPE_COLORS, CLIENT_TYPE_LABELS, CLIENT_TYPE_VALUES } from '../utils/clientTypes';
@@ -35,11 +35,12 @@ import { initials } from '../utils/initials';
 // Le type se choisit par les cartes (pas de liste déroulante en double).
 const FILTER_FIELDS = [{ key: 'search', label: 'Recherche', type: 'text', placeholder: 'Nom ou code…', grow: true }];
 
-// Cartes par type : mêmes teintes que les badges de type (CLIENT_TYPE_COLORS).
+// Cartes par catégorie : mêmes teintes que les badges (CLIENT_TYPE_COLORS).
 const TYPE_CARDS = [
-  { type: 'client', label: 'Clients', tone: 'sky', Icon: BuildingIcon },
-  { type: 'fournisseur', label: 'Fournisseurs', tone: 'amber', Icon: PackageIcon },
-  { type: 'salarie', label: 'Salariés', tone: 'violet', Icon: IdCardIcon },
+  { type: 'intermediaire', label: 'Intermédiaires', tone: 'amber', Icon: RouteIcon },
+  { type: 'imp_exp', label: 'IMP/EXP', tone: 'sky', Icon: BuildingIcon },
+  { type: 'hinterland', label: 'Hinterland', tone: 'teal', Icon: MapPinIcon },
+  { type: 'particulier', label: 'Particuliers', tone: 'violet', Icon: UserIcon },
 ];
 
 const share = (count, total) => (total > 0 ? `${Math.round((count / total) * 100)} % de l'ensemble` : undefined);
@@ -145,7 +146,7 @@ export default function Clients() {
         </div>
       ),
     },
-    { key: 'type', label: 'Type', render: (client) => <TypeBadge type={client.type} /> },
+    { key: 'type', label: 'Catégorie', render: (client) => <TypeBadge type={client.type} /> },
     { key: 'phone', label: 'Téléphone', render: (client) => <PhoneCell client={client} /> },
     {
       key: 'city',
@@ -194,7 +195,7 @@ export default function Clients() {
             ) : (
               <>
                 <span className="font-medium tabular-nums text-slate-700">{countLabel(pagination.total)}</span>
-                <span className="hidden sm:inline"> · clients, fournisseurs et salariés</span>
+                <span className="hidden sm:inline"> · intermédiaires, importateurs / exportateurs, hinterland et particuliers</span>
               </>
             )}
           </p>
@@ -215,18 +216,21 @@ export default function Clients() {
       </header>
 
       <section aria-label="Indicateurs des clients" className="mt-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            variant="kpi"
-            label="Total"
-            value={kpiValue(kpi?.total)}
-            hint={kpi ? 'Tous types confondus' : undefined}
-            icon={<UsersIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
-            tone="slate"
-            loading={kpiLoading}
-            active={!filters.type}
-            onClick={() => handleFilterChange('type', '')}
-          />
+        {/* Téléphone : Total sur toute la largeur, puis les 4 catégories deux par deux. */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="col-span-2 lg:col-span-1">
+            <StatCard
+              variant="kpi"
+              label="Total"
+              value={kpiValue(kpi?.total)}
+              hint={kpi ? 'Toutes catégories confondues' : undefined}
+              icon={<UsersIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+              tone="slate"
+              loading={kpiLoading}
+              active={!filters.type}
+              onClick={() => handleFilterChange('type', '')}
+            />
+          </div>
           {TYPE_CARDS.map(({ type, label, tone, Icon }) => (
             <StatCard
               key={type}

@@ -181,7 +181,7 @@ describe('mutations — invalidation du cache', () => {
 
 describe('useClientListStats', () => {
   it('reads the cards counters (by type) under a shared key', async () => {
-    const stats = { total: 2, by_type: { client: 1, fournisseur: 1, salarie: 0 } };
+    const stats = { total: 2, by_type: { intermediaire: 1, imp_exp: 1, hinterland: 0, particulier: 0 } };
     clientService.getClientListStats.mockResolvedValue(stats);
     const { result } = setup(() => useClientListStats());
 
@@ -190,7 +190,7 @@ describe('useClientListStats', () => {
   });
 
   it.each([
-    ['update', () => useUpdateClient(), { id: '7', data: { type: 'salarie' } }, 'updateClient'],
+    ['update', () => useUpdateClient(), { id: '7', data: { type: 'particulier' } }, 'updateClient'],
     ['delete', () => useDeleteClient(), 7, 'deleteClient'],
   ])('%s refreshes the cards counters (a type may change)', async (_name, hook, variables, method) => {
     clientService[method].mockResolvedValue({ id: 7 });

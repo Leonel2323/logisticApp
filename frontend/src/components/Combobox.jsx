@@ -249,7 +249,7 @@ export default function Combobox({
           aria-describedby={describedBy}
           autoComplete="off"
           spellCheck={false}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- premier champ d'une page dédiée à la saisie
+          // autoFocus voulu : premier champ d'une page dédiée à la saisie.
           autoFocus={autoFocus}
           disabled={disabled}
           value={open ? query : (selectedLabel ?? '')}

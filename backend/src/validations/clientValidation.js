@@ -1,6 +1,9 @@
 const Joi = require('joi');
 const { CLIENT_TYPES, DEFAULT_CLIENT_TYPE } = require('../constants/clientTypes');
 
+// Catégorie inconnue : les libellés vus à l'écran, jamais les codes techniques.
+const CATEGORY_MESSAGE = 'La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier.';
+
 // Saisie brute (espaces, tirets, indicatif…) : clientModel la convertit au
 // format international E.164 et refuse un numéro invalide.
 const PHONE_INPUT_MAX = 30;
@@ -21,7 +24,7 @@ const fields = {
   }),
   type: Joi.string()
     .valid(...CLIENT_TYPES)
-    .messages({ 'any.only': `Le type doit être l'une des valeurs : ${CLIENT_TYPES.join(', ')}.` }),
+    .messages({ 'any.only': CATEGORY_MESSAGE }),
   phone: Joi.string().trim().max(PHONE_INPUT_MAX).allow('', null).messages({
     'string.max': `Le numéro de téléphone ne doit pas dépasser ${PHONE_INPUT_MAX} caractères.`,
   }),
@@ -77,7 +80,7 @@ const update = Joi.object({
 const list = Joi.object({
   type: Joi.string()
     .valid(...CLIENT_TYPES)
-    .messages({ 'any.only': `Le type doit être l'une des valeurs : ${CLIENT_TYPES.join(', ')}.` }),
+    .messages({ 'any.only': CATEGORY_MESSAGE }),
   search: Joi.string().trim().min(1).max(100),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(10),

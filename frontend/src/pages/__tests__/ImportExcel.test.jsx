@@ -143,7 +143,7 @@ describe('ImportExcel — aperçu', () => {
     renderPage();
 
     expect(screen.getByRole('heading', { name: 'Aperçu' })).toBeInTheDocument();
-    expect(screen.getByText(/aucune donnée n'a encore été enregistrée/i)).toBeInTheDocument();
+    expect(screen.getByText(/aucune donnée n’a encore été enregistrée/i)).toBeInTheDocument();
     const summary = screen.getByRole('list', { name: 'Résumé' });
     expect(within(summary).getByText('Bookings').nextSibling).toHaveTextContent('2');
     expect(within(summary).getByText('Conteneurs').nextSibling).toHaveTextContent('2');

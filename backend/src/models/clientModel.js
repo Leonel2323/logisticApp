@@ -49,7 +49,7 @@ function normalizeName(name) {
 
 function assertValidType(type) {
   if (type != null && !CLIENT_TYPES.includes(type)) {
-    throw httpError(400, `Type de client invalide : "${type}". Valeurs autorisées : ${CLIENT_TYPES.join(', ')}.`);
+    throw httpError(400, 'La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier.');
   }
 }
 

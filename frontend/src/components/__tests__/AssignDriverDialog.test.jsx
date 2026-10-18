@@ -50,7 +50,7 @@ describe('AssignDriverDialog — affectation', () => {
     const { dialog } = renderDialog();
 
     expect(dialog).toHaveAccessibleName('Chauffeur du véhicule TRSRLT0018');
-    expect(within(dialog).getByText("Aucun chauffeur affecté pour l'instant.")).toBeInTheDocument();
+    expect(within(dialog).getByText('Aucun chauffeur affecté pour l’instant.')).toBeInTheDocument();
     expect(driverField()).toHaveFocus();
     // Les chauffeurs ne se chargent qu'à l'ouverture.
     expect(useDrivers).toHaveBeenCalledWith({ enabled: true });

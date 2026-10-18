@@ -18,5 +18,7 @@ module.exports = {
   rules: {
     'react/react-in-jsx-scope': 'off',
     'react/prop-types': 'off',
+    // « _x » : valeur volontairement écartée (ex. const { page: _page, ...reste } = filtres).
+    'no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_', ignoreRestSiblings: true }],
   },
 };

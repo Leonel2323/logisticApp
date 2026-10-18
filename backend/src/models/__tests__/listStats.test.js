@@ -69,19 +69,19 @@ describe('containerModel.getListStats', () => {
 describe('clientModel.getListStats', () => {
   it('counts clients by type', async () => {
     db.fake.when(/group by "type"/, [
-      { type: 'client', count: 50 },
-      { type: 'salarie', count: 4 },
+      { type: 'imp_exp', count: 50 },
+      { type: 'particulier', count: 4 },
     ]);
 
     const stats = await clientModel.getListStats();
 
-    expect(stats).toEqual({ total: 54, by_type: { client: 50, fournisseur: 0, salarie: 4 } });
+    expect(stats).toEqual({ total: 54, by_type: { intermediaire: 0, imp_exp: 50, hinterland: 0, particulier: 4 } });
     expect(db.fake.find(/group by "type"/)[0].sql).toMatch(/from "clients"/);
   });
 
   it('keeps the total equal to the list, even with a type unknown to the application', async () => {
-    db.fake.when(/group by "type"/, [{ type: 'autre', count: 2 }, { type: 'client', count: 1 }]);
+    db.fake.when(/group by "type"/, [{ type: 'autre', count: 2 }, { type: 'imp_exp', count: 1 }]);
 
-    expect(await clientModel.getListStats()).toEqual({ total: 3, by_type: { client: 1, fournisseur: 0, salarie: 0 } });
+    expect(await clientModel.getListStats()).toEqual({ total: 3, by_type: { intermediaire: 0, imp_exp: 1, hinterland: 0, particulier: 0 } });
   });
 });

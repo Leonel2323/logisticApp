@@ -755,15 +755,27 @@ curl -X POST http://localhost:5000/api/drafts \
 
 ## Clients
 
-Un client (ou fournisseur, ou salarié) est identifié par un **code** `CLI` + 4 chiffres. Le code est
+Un client est identifié par un **code** `CLI` + 4 chiffres. Le code est
 **généré** à la création s'il n'est pas fourni : plus grand numéro existant + 1 (`CLI0052` après
 `CLI0051`). Le **nom** est obligatoire et unique.
+
+**Catégories** (`type`) :
+
+| Valeur | Libellé | Définition |
+|---|---|---|
+| `intermediaire` | Intermédiaire | entreprise ou opérateur qui organise le transport pour le compte de tiers |
+| `imp_exp` | IMP/EXP | importateur / exportateur : entreprise industrielle ou commerciale aux volumes importants |
+| `hinterland` | Hinterland | client présentant des spécificités douanières ou opérationnelles particulières |
+| `particulier` | Particulier | client individuel |
+
+Elles remplacent les anciens types (migration `20261022000002`), sans supprimer aucun client :
+`client` → `imp_exp`, `fournisseur` → `intermediaire`, `salarie` → `particulier`.
 
 | Champ | Type | Règle |
 |---|---|---|
 | `code` | string | facultatif à la création (généré), 2 à 20 caractères, unique ; ne peut pas être vidé en modification |
 | `name` | string | requis à la création, 2 à 255 caractères, unique **sans tenir compte de la casse** (`Sobro` = `SOBRO`) |
-| `type` | string | `client`, `fournisseur` ou `salarie` ; `client` par défaut à la création |
+| `type` | string | `intermediaire`, `imp_exp`, `hinterland` ou `particulier` ; `imp_exp` par défaut à la création (l'écran fait choisir la catégorie) |
 | `phone`, `phone_2` | string | saisie libre (30 caractères maximum), **enregistrée au format international E.164** (`+237699001122`) ; sans indicatif, le numéro est camerounais ; une chaîne vide est enregistrée `null` ; `phone_2` exige `phone` et doit en être un numéro différent |
 | `email` | string | adresse e-mail valide |
 | `country`, `region`, `city` | string | 100 caractères maximum |
@@ -782,7 +794,7 @@ Paramètres de query, tous facultatifs :
 
 | Paramètre | Règle |
 |---|---|
-| `type` | `client`, `fournisseur` ou `salarie` |
+| `type` | `intermediaire`, `imp_exp`, `hinterland` ou `particulier` |
 | `search` | contenu dans le nom **ou** le code (sans tenir compte de la casse ; `%` et `_` sont cherchés tels quels) |
 | `page`, `limit` | voir [Pagination](#pagination) |
 
@@ -803,7 +815,7 @@ curl "http://localhost:5000/api/clients?type=client&search=PULLMAN&page=1&limit=
         "id": 90,
         "code": "CLI0090",
         "name": "PULLMAN TRANSIT",
-        "type": "client",
+        "type": "imp_exp",
         "phone": "+237699000000",
         "phone_2": null,
         "email": null,
@@ -821,17 +833,17 @@ curl "http://localhost:5000/api/clients?type=client&search=PULLMAN&page=1&limit=
 }
 ```
 
-**Erreur 400** : `"Le type doit être l'une des valeurs : client, fournisseur, salarie."`
+**Erreur 400** : `"La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier."`
 
 ### `GET /clients/stats`
 
-Indicateurs de la liste (cartes de filtrage) : clients par type. `total` est celui de
+Indicateurs de la liste (cartes de filtrage) : clients par catégorie. `total` est celui de
 `GET /clients` sans filtre ; chaque type figure, même à zéro.
 
 **200**
 
 ```json
-{ "success": true, "data": { "total": 52, "by_type": { "client": 18, "fournisseur": 15, "salarie": 19 } }, "error": null }
+{ "success": true, "data": { "total": 52, "by_type": { "intermediaire": 15, "imp_exp": 18, "hinterland": 0, "particulier": 19 } }, "error": null }
 ```
 
 ### `GET /clients/:id`
@@ -855,7 +867,7 @@ curl -X POST http://localhost:5000/api/clients \
   -d '{"name":"PULLMAN TRANSIT","phone":"699000000","city":"Douala"}'
 ```
 
-**201** : le client créé, avec son code généré et `"type": "client"`.
+**201** : le client créé, avec son code généré et sa catégorie (`"type": "imp_exp"` si elle n'est pas fournie).
 
 **Erreurs**
 - **400** : validation, par exemple `"Le nom du client est requis. L'adresse e-mail n'est pas valide."`
@@ -869,7 +881,7 @@ curl -X POST http://localhost:5000/api/clients \
 ### `PUT /clients/:id`
 
 Rôles : `admin` ou `supervisor`. Mêmes champs que la création, tous facultatifs ; au moins un champ.
-Le type n'est jamais remis à `client` par défaut.
+La catégorie n'est jamais remise à sa valeur par défaut.
 
 **200** : le client modifié.
 

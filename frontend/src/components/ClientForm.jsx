@@ -6,14 +6,15 @@ import FormLayout from './form/FormLayout';
 import FormSection from './form/FormSection';
 import { MapPinIcon, PhoneIcon, PlusIcon, UserIcon } from './icons';
 import { useEntityForm } from '../hooks/useEntityForm';
-import { CLIENT_TYPE_OPTIONS } from '../utils/clientTypes';
+import { CLIENT_TYPE_DESCRIPTIONS, CLIENT_TYPE_SELECT_OPTIONS } from '../utils/clientTypes';
 import { cameroonE164, formatPhone, isPlausiblePhone, phoneDigits } from '../utils/phone';
 import { clientErrorField } from '../utils/clientApiErrors';
 
 /** Valeurs d'un formulaire vierge (création). */
 export const EMPTY_CLIENT = {
   name: '',
-  type: 'client',
+  // Choix explicite de la catégorie : aucune n'est présumée.
+  type: '',
   phone: '',
   phone_2: '',
   email: '',
@@ -26,7 +27,7 @@ export const EMPTY_CLIENT = {
 // Libellés repris dans le récapitulatif des erreurs (ordre du formulaire).
 const FIELD_LABELS = {
   name: 'Nom',
-  type: 'Type',
+  type: 'Catégorie',
   phone: 'Téléphone',
   phone_2: 'Second numéro',
   email: 'E-mail',
@@ -174,14 +175,15 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
               />
             </div>
             <FormSelect
-              label="Type"
+              label="Catégorie"
               name="type"
               required
-              placeholder="Sélectionner un type"
-              options={CLIENT_TYPE_OPTIONS}
+              placeholder="Choisir une catégorie"
+              options={CLIENT_TYPE_SELECT_OPTIONS}
+              hint={CLIENT_TYPE_DESCRIPTIONS[watch('type')] ?? 'Intermédiaire, importateur / exportateur, hinterland ou particulier.'}
               register={register}
               error={errors.type}
-              rules={{ required: 'Le type est requis.' }}
+              rules={{ required: 'La catégorie est requise.' }}
             />
           </FormSection>
 

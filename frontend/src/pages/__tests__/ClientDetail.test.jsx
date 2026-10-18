@@ -33,7 +33,7 @@ const CLIENT = {
   id: 7,
   code: 'CLI0007',
   name: 'PULLMAN TRANSIT',
-  type: 'fournisseur',
+  type: 'intermediaire',
   phone: '+237699001122',
   phone_2: '+237677001122',
   email: 'contact@pullman.cm',
@@ -108,7 +108,7 @@ describe('ClientDetail — fiche', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'PULLMAN TRANSIT' })).toBeInTheDocument();
     const header = screen.getByRole('banner');
     expect(header).toHaveTextContent('CLI0007');
-    expect(header).toHaveTextContent('Fournisseur');
+    expect(header).toHaveTextContent('Intermédiaire');
   });
 
   it('shows the contact details as call and mail links', () => {
@@ -190,7 +190,7 @@ describe('ClientDetail — client introuvable ou erreur', () => {
 describe('ClientDetail — navigation', () => {
   it('goes back to the list the user came from, filters included', async () => {
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state: { from: '/clients?type=fournisseur&page=2' } }]}>
+      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state: { from: '/clients?type=intermediaire&page=2' } }]}>
         <Routes>
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/clients" element={<LocationDisplay />} />
@@ -200,7 +200,7 @@ describe('ClientDetail — navigation', () => {
 
     await userEvent.click(screen.getByRole('link', { name: 'Retour à la liste' }));
 
-    expect(location()).toBe('/clients?type=fournisseur&page=2');
+    expect(location()).toBe('/clients?type=intermediaire&page=2');
   });
 
   it('opens the edit page', async () => {
@@ -376,7 +376,7 @@ describe('ClientDetail — suppression', () => {
   it('asks for confirmation, then deletes, confirms with a toast and returns to the list it came from', async () => {
     deleteMutate.mockImplementation((id, { onSuccess }) => onSuccess());
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state: { from: '/clients?type=fournisseur' } }]}>
+      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state: { from: '/clients?type=intermediaire' } }]}>
         <Routes>
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/clients" element={<LocationDisplay />} />
@@ -391,7 +391,7 @@ describe('ClientDetail — suppression', () => {
 
     expect(deleteMutate).toHaveBeenCalledWith(7, expect.any(Object));
     expect(showToast).toHaveBeenCalledWith('Client « PULLMAN TRANSIT » supprimé.');
-    expect(location()).toBe('/clients?type=fournisseur');
+    expect(location()).toBe('/clients?type=intermediaire');
   });
 
   it('keeps the dialog open with the reason when the server refuses (containers, sales…)', async () => {
@@ -411,7 +411,7 @@ describe('ClientDetail — suppression', () => {
 describe('ClientDetail — formulaires ouverts d’ici : « Annuler » y ramène', () => {
   function renderWithForms() {
     return render(
-      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state: { from: '/clients?type=client' } }]}>
+      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state: { from: '/clients?type=imp_exp' } }]}>
         <Routes>
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/clients/:id/edit" element={<LocationProbe />} />
@@ -427,7 +427,7 @@ describe('ClientDetail — formulaires ouverts d’ici : « Annuler » y ramène
     await userEvent.click(screen.getByRole('link', { name: 'Modifier' }));
 
     expect(screen.getByTestId('return-to')).toHaveTextContent('/clients/7');
-    expect(screen.getByTestId('from')).toHaveTextContent('/clients?type=client');
+    expect(screen.getByTestId('from')).toHaveTextContent('/clients?type=imp_exp');
   });
 
   it('Nouveau booking : retour à cette fiche client', async () => {

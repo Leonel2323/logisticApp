@@ -20,7 +20,7 @@ const CLIENT = {
   id: 7,
   code: 'CLI0007',
   name: 'PULLMAN TRANSIT',
-  type: 'fournisseur',
+  type: 'intermediaire',
   phone: '+237699001122',
   phone_2: '+237677001122',
   email: 'contact@pullman.cm',
@@ -60,7 +60,6 @@ function renderPage(entry = '/clients/7/edit') {
   );
 }
 
-const location = () => screen.getByTestId('location').textContent;
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
 
 beforeEach(() => {
@@ -78,7 +77,7 @@ describe('ClientEdit — chargement', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Modifier PULLMAN TRANSIT' })).toBeInTheDocument();
     expect(screen.getByText('CLI0007')).toBeInTheDocument();
     expect(screen.getByLabelText(/^Nom/)).toHaveValue('PULLMAN TRANSIT');
-    expect(screen.getByLabelText(/^Type/)).toHaveValue('fournisseur');
+    expect(screen.getByLabelText(/^Catégorie/)).toHaveValue('intermediaire');
     expect(screen.getByLabelText('Téléphone')).toHaveValue('+237 6 99 00 11 22');
     expect(screen.getByLabelText('Second numéro')).toHaveValue('+237 6 77 00 11 22');
     expect(screen.getByRole('textbox', { name: 'Adresse' })).toHaveValue('');

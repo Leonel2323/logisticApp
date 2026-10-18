@@ -39,11 +39,11 @@ beforeEach(() => {
 });
 
 describe('ClientNew', () => {
-  it('starts with the name focused, type « client » and country Cameroun', async () => {
+  it('starts with the name focused, no category presumed, and country Cameroun', async () => {
     renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Nouveau client' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Type/)).toHaveValue('client');
+    expect(screen.getByLabelText(/^Catégorie/)).toHaveValue('');
     expect(screen.getByLabelText('Pays')).toHaveValue('Cameroun');
     await waitFor(() => expect(screen.getByLabelText(/^Nom/)).toHaveFocus());
   });
@@ -53,9 +53,10 @@ describe('ClientNew', () => {
 
     await userEvent.type(screen.getByLabelText(/^Nom/), '  SOCAMAR ');
     await userEvent.type(screen.getByLabelText('Téléphone'), '699 00 11 22');
+    await userEvent.selectOptions(screen.getByLabelText(/^Catégorie/), 'imp_exp');
     await submit();
 
-    expect(createMutateAsync).toHaveBeenCalledWith({ name: 'SOCAMAR', type: 'client', phone: '699 00 11 22', country: 'Cameroun' });
+    expect(createMutateAsync).toHaveBeenCalledWith({ name: 'SOCAMAR', type: 'imp_exp', phone: '699 00 11 22', country: 'Cameroun' });
     expect(showToast).toHaveBeenCalledWith('Client « SOCAMAR » créé (CLI0053).');
     expect(await screen.findByTestId('location')).toHaveTextContent('/clients/53');
   });
@@ -90,10 +91,11 @@ describe('ClientNew', () => {
 
     await submit();
 
-    const summary = screen.getByRole('alert', { name: 'Un champ est à corriger' });
+    const summary = screen.getByRole('alert', { name: '2 champs sont à corriger' });
     // Focus posé à l'image suivante, une fois le récapitulatif affiché.
     await waitFor(() => expect(summary).toHaveFocus());
     expect(within(summary).getByRole('link', { name: 'Nom' })).toBeInTheDocument();
+    expect(within(summary).getByRole('link', { name: 'Catégorie' })).toBeInTheDocument();
     expect(createMutateAsync).not.toHaveBeenCalled();
   });
 
@@ -102,9 +104,27 @@ describe('ClientNew', () => {
     renderPage();
 
     await userEvent.type(screen.getByLabelText(/^Nom/), 'SOCAMAR');
+    await userEvent.selectOptions(screen.getByLabelText(/^Catégorie/), 'imp_exp');
     await submit();
 
     expect(await screen.findByText('Cette valeur existe déjà.')).toBeInTheDocument();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClientNew — catégories', () => {
+  it('offers the four business categories, each explained once chosen', async () => {
+    renderPage();
+    const category = screen.getByLabelText(/^Catégorie/);
+
+    ['Intermédiaire', 'Importateur / Exportateur (IMP/EXP)', 'Hinterland', 'Particulier'].forEach((name) =>
+      expect(within(category).getByRole('option', { name })).toBeInTheDocument()
+    );
+    expect(within(category).queryByRole('option', { name: 'Fournisseur' })).not.toBeInTheDocument();
+    expect(category).toHaveAccessibleDescription('Intermédiaire, importateur / exportateur, hinterland ou particulier.');
+
+    await userEvent.selectOptions(category, 'hinterland');
+
+    expect(category).toHaveAccessibleDescription('Client présentant des spécificités douanières ou opérationnelles particulières.');
   });
 });

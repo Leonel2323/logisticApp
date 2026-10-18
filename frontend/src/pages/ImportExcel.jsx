@@ -144,7 +144,7 @@ export default function ImportExcel() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-800">Import Excel</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Importez le fichier de suivi des bookings (.xlsx). Il est d'abord analysé : rien n'est enregistré avant votre
+          Importez le fichier de suivi des bookings (.xlsx). Il est d’abord analysé : rien n’est enregistré avant votre
           confirmation.
         </p>
       </div>
@@ -166,7 +166,7 @@ export default function ImportExcel() {
             className="block w-full text-sm text-slate-600 file:mr-4 file:min-h-11 file:cursor-pointer file:rounded file:border-0 file:bg-slate-100 file:px-4 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
           />
           <p id={hintId} className="text-xs text-slate-500">
-            5 Mo et 100 lignes maximum. La feuille doit contenir la ligne d'en-tête DATE, HEURE, N°TC, TYPE TC, N° BOOKING…
+            5 Mo et 100 lignes maximum. La feuille doit contenir la ligne d’en-tête DATE, HEURE, N°TC, TYPE TC, N° BOOKING…
           </p>
         </div>
 
@@ -210,7 +210,7 @@ export default function ImportExcel() {
               </p>
             ) : (
               <p className="mt-1 text-sm text-slate-600">
-                Aucune donnée n'a encore été enregistrée. Vérifiez le résumé puis confirmez l'import.
+                Aucune donnée n’a encore été enregistrée. Vérifiez le résumé puis confirmez l’import.
               </p>
             )}
             <p className="mt-1 text-xs text-slate-500">

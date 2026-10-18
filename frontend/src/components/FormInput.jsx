@@ -61,7 +61,7 @@ export default function FormInput({
         autoComplete={autoComplete}
         inputMode={inputMode}
         maxLength={maxLength}
-        // eslint-disable-next-line jsx-a11y/no-autofocus -- premier champ d'une page dédiée à la saisie
+        // autoFocus voulu : premier champ d'une page dédiée à la saisie.
         autoFocus={autoFocus}
         autoCapitalize={autoCapitalize}
         spellCheck={spellCheck}

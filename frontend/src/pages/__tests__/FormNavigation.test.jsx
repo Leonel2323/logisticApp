@@ -45,7 +45,7 @@ vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch: hooks.useClient
 vi.mock('../../hooks/useContainers', () => ({ useCreateContainer: hooks.useCreateContainer }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: hooks.showToast }) }));
 
-const CLIENT = { id: 7, code: 'CLI0007', name: 'PULLMAN', type: 'client', phone: null, phone_2: null, email: null, country: 'Cameroun', region: null, city: null, street: null };
+const CLIENT = { id: 7, code: 'CLI0007', name: 'PULLMAN', type: 'imp_exp', phone: null, phone_2: null, email: null, country: 'Cameroun', region: null, city: null, street: null };
 const BOOKING = { id: 9, booking_number: 'BK0009', shipping_company: 'MSC', client_id: 7, client_name: 'PULLMAN', start_date: '2026-10-01', end_date: null, planned_quantity: 4 };
 
 beforeEach(() => {
@@ -79,12 +79,13 @@ const fromState = () => screen.getByTestId('from').textContent;
 const cancel = () => userEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
 
 // Page déclencheur : la fiche du client 7, ouverte depuis une liste filtrée.
-const FROM_CLIENT = { returnTo: { to: '/clients/7', state: { from: '/clients?type=client' } } };
+const FROM_CLIENT = { returnTo: { to: '/clients/7', state: { from: '/clients?type=imp_exp' } } };
 
 describe('Création réussie → page propriétaire de ce qui a été créé', () => {
   it('client → sa fiche', async () => {
     renderForm('/clients/new', <ClientNew />, '/clients/new');
     await userEvent.type(screen.getByLabelText(/^Nom/), 'SOCAMAR');
+    await userEvent.selectOptions(screen.getByLabelText(/^Catégorie/), 'imp_exp');
     await userEvent.click(screen.getByRole('button', { name: 'Créer le client' }));
 
     expect(await location()).toBe('/clients/53');
@@ -125,7 +126,7 @@ describe('Annulation → page déclencheur, telle qu’on l’a quittée', () =>
     await cancel();
 
     expect(await location()).toBe('/clients/7');
-    expect(fromState()).toBe('/clients?type=client');
+    expect(fromState()).toBe('/clients?type=imp_exp');
   });
 
   it('conteneur ouvert depuis la fiche booking → retour à la fiche booking (les deux boutons Annuler)', async () => {
@@ -142,11 +143,11 @@ describe('Annulation → page déclencheur, telle qu’on l’a quittée', () =>
   });
 
   it('client ouvert depuis une liste filtrée → retour à cette liste', async () => {
-    renderForm('/clients/new', <ClientNew />, { pathname: '/clients/new', state: { returnTo: { to: '/clients?type=fournisseur&page=2', state: null } } });
+    renderForm('/clients/new', <ClientNew />, { pathname: '/clients/new', state: { returnTo: { to: '/clients?type=intermediaire&page=2', state: null } } });
 
     await cancel();
 
-    expect(await location()).toBe('/clients?type=fournisseur&page=2');
+    expect(await location()).toBe('/clients?type=intermediaire&page=2');
   });
 
   it('modification ouverte depuis la liste → retour à la liste (et non à la fiche)', async () => {

@@ -107,7 +107,7 @@ describe('generateClientCode', () => {
 
 describe('create', () => {
   it('generates the code, defaults the type and stores the phone in E.164', async () => {
-    const inserted = { id: 53, code: 'CLI0052', name: 'SOCAMAR', type: 'client' };
+    const inserted = { id: 53, code: 'CLI0052', name: 'SOCAMAR', type: 'imp_exp' };
     // 1) nom libre, 2) MAX des codes
     const clients = chain({ firsts: [undefined, { max: 51 }], returning: [inserted] });
     mockTables({ clients });
@@ -117,7 +117,7 @@ describe('create', () => {
     expect(clients.insert).toHaveBeenCalledWith({
       name: 'SOCAMAR',
       code: 'CLI0052',
-      type: 'client',
+      type: 'imp_exp',
       phone: '+237699001122',
     });
     expect(result).toEqual(inserted);
@@ -137,11 +137,11 @@ describe('create', () => {
     const clients = chain({ firsts: [undefined, undefined], returning: [{ id: 1 }] });
     mockTables({ clients });
 
-    await clientModel.create({ code: ' CLI0100 ', name: 'SOCAMAR', type: 'fournisseur' });
+    await clientModel.create({ code: ' CLI0100 ', name: 'SOCAMAR', type: 'intermediaire' });
 
     expect(clients.where).toHaveBeenCalledWith({ code: 'CLI0100' });
     expect(clients.select).not.toHaveBeenCalled();
-    expect(clients.insert).toHaveBeenCalledWith({ code: 'CLI0100', name: 'SOCAMAR', type: 'fournisseur' });
+    expect(clients.insert).toHaveBeenCalledWith({ code: 'CLI0100', name: 'SOCAMAR', type: 'intermediaire' });
   });
 
   it('generates the code when an empty code is sent', async () => {
@@ -442,10 +442,10 @@ describe('findPaginated', () => {
   it('applies the type filter and searches name OR code on both queries', async () => {
     const { countQuery, dataQuery } = mockPage({ count: 1, rows: [] });
 
-    await clientModel.findPaginated({ type: 'fournisseur', search: 'PULL' });
+    await clientModel.findPaginated({ type: 'intermediaire', search: 'PULL' });
 
     [countQuery, dataQuery].forEach((qb) => {
-      expect(qb.where).toHaveBeenCalledWith('type', 'fournisseur');
+      expect(qb.where).toHaveBeenCalledWith('type', 'intermediaire');
       expect(qb.whereILike).toHaveBeenCalledWith('name', '%PULL%');
       expect(qb.orWhereILike).toHaveBeenCalledWith('code', '%PULL%');
     });

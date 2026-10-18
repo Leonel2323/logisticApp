@@ -42,7 +42,7 @@ export function deleteClient(id) {
   return unwrapResponse(api.delete(`/clients/${id}`));
 }
 
-/** Indicateurs de la liste : { total, by_type: { client, fournisseur, salarie } }. */
+/** Indicateurs de la liste : { total, by_type: { intermediaire, imp_exp, hinterland, particulier } }. */
 export function getClientListStats() {
   return unwrapResponse(api.get('/clients/stats'));
 }

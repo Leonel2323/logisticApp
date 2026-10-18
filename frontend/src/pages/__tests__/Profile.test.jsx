@@ -103,7 +103,7 @@ describe('Profile — informations', () => {
     const email = screen.getByLabelText('Adresse e-mail');
     expect(email).toHaveAttribute('readonly');
     expect(email).toHaveValue('superviseur@example.com');
-    expect(email).toHaveAccessibleDescription("Pour changer d'adresse, contactez un administrateur.");
+    expect(email).toHaveAccessibleDescription('Pour changer d’adresse, contactez un administrateur.');
   });
 });
 

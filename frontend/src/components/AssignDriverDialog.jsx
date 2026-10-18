@@ -156,7 +156,7 @@ export default function AssignDriverDialog({ open, vehicle, onClose }) {
         className={`rounded border border-slate-300 px-3 py-2 text-base placeholder:text-slate-500 sm:text-sm ${FOCUS_RING}`}
       />
       <p id={noteHintId} className="flex justify-between gap-3 text-xs text-slate-500">
-        <span>Gardée au journal avec l'opération.</span>
+        <span>Gardée au journal avec l’opération.</span>
         <span className="tabular-nums" aria-hidden="true">
           {note.length}/{NOTE_MAX}
         </span>
@@ -308,7 +308,7 @@ function CurrentDriver({ name, phone, action }) {
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">
           <UserIcon className="h-5 w-5" />
         </span>
-        Aucun chauffeur affecté pour l'instant.
+        Aucun chauffeur affecté pour l’instant.
       </div>
     );
   }

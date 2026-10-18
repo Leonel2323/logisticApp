@@ -35,14 +35,14 @@ const CLIENTS = [
     id: 7,
     code: 'CLI0007',
     name: 'PULLMAN TRANSIT',
-    type: 'fournisseur',
+    type: 'intermediaire',
     phone: '+237699001122',
     phone_2: '+237677001122',
     email: 'contact@pullman.cm',
     city: 'Douala',
     region: 'Littoral',
   },
-  { id: 8, code: 'CLI0008', name: 'SOCAMAR', type: 'client', phone: null, phone_2: null, email: null, city: null, region: null },
+  { id: 8, code: 'CLI0008', name: 'SOCAMAR', type: 'imp_exp', phone: null, phone_2: null, email: null, city: null, region: null },
 ];
 
 function mockList({ clients = CLIENTS, total = clients.length, page = 1, limit = 20, ...state } = {}) {
@@ -82,7 +82,7 @@ function renderPage(path = '/clients') {
   );
 }
 
-const STATS = { total: 52, by_type: { client: 18, fournisseur: 15, salarie: 19 } };
+const STATS = { total: 52, by_type: { intermediaire: 15, imp_exp: 18, hinterland: 0, particulier: 19 } };
 
 function mockStats(state = {}) {
   useClientListStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: refetchStats, ...state });
@@ -129,11 +129,11 @@ describe('Clients — liste', () => {
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent('CLI0007');
     expect(within(rows[1]).getByRole('link', { name: 'PULLMAN TRANSIT' })).toHaveAttribute('href', '/clients/7');
-    expect(rows[1]).toHaveTextContent('Fournisseur');
+    expect(rows[1]).toHaveTextContent('Intermédiaire');
     expect(within(rows[1]).getByRole('link', { name: /\+237 6 99 00 11 22/ })).toHaveAttribute('href', 'tel:+237699001122');
     expect(rows[1]).toHaveTextContent('Douala');
     // Pas de téléphone ni de ville : tiret.
-    expect(rows[2]).toHaveTextContent('Client');
+    expect(rows[2]).toHaveTextContent('IMP/EXP');
     expect(within(rows[2]).getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -198,7 +198,7 @@ describe('Clients — état vide', () => {
 
   it('offers to reset the filters when they hide every client', async () => {
     mockList({ clients: [] });
-    renderPage('/clients?type=salarie&search=ZZZ');
+    renderPage('/clients?type=particulier&search=ZZZ');
 
     expect(screen.getByText('Aucun client trouvé')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Effacer les filtres' }));
@@ -216,40 +216,41 @@ describe('Clients — état vide', () => {
 describe('Clients — cartes de type', () => {
   const card = (name) => screen.getByRole('button', { name: new RegExp(`^${name} :`) });
 
-  it('shows every type with its count and its share', () => {
+  it('shows every category with its count and its share', () => {
     renderPage();
 
     const cards = within(screen.getByRole('region', { name: 'Indicateurs des clients' }));
-    expect(cards.getByRole('button', { name: 'Total : 52 (Tous types confondus)' })).toBeInTheDocument();
-    expect(cards.getByRole('button', { name: "Clients : 18 (35 % de l'ensemble)" })).toBeInTheDocument();
-    expect(cards.getByRole('button', { name: "Fournisseurs : 15 (29 % de l'ensemble)" })).toBeInTheDocument();
-    expect(cards.getByRole('button', { name: "Salariés : 19 (37 % de l'ensemble)" })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: 'Total : 52 (Toutes catégories confondues)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "IMP/EXP : 18 (35 % de l'ensemble)" })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "Hinterland : 0 (0 % de l'ensemble)" })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "Intermédiaires : 15 (29 % de l'ensemble)" })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: "Particuliers : 19 (37 % de l'ensemble)" })).toBeInTheDocument();
   });
 
   it('marks « Total » as the active card without a type filter', () => {
     renderPage();
 
     expect(card('Total')).toHaveAttribute('aria-pressed', 'true');
-    expect(card('Salariés')).toHaveAttribute('aria-pressed', 'false');
+    expect(card('Particuliers')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('filters by type from a card, back to the first page, keeping the search', async () => {
     renderPage('/clients?search=PULL&page=3');
 
-    await userEvent.click(card('Salariés'));
+    await userEvent.click(card('Particuliers'));
 
-    expect(location()).toBe('/clients?search=PULL&type=salarie');
-    expect(lastFilters()).toEqual({ type: 'salarie', search: 'PULL', page: 1, limit: 10 });
+    expect(location()).toBe('/clients?search=PULL&type=particulier');
+    expect(lastFilters()).toEqual({ type: 'particulier', search: 'PULL', page: 1, limit: 10 });
   });
 
   it('removes the type when its card is pressed again, or with « Total »', async () => {
-    renderPage('/clients?type=client');
+    renderPage('/clients?type=imp_exp');
 
-    await userEvent.click(card('Clients'));
+    await userEvent.click(card('IMP/EXP'));
     expect(location()).toBe('/clients');
 
-    await userEvent.click(card('Fournisseurs'));
-    expect(location()).toBe('/clients?type=fournisseur');
+    await userEvent.click(card('Intermédiaires'));
+    expect(location()).toBe('/clients?type=intermediaire');
     await userEvent.click(card('Total'));
     expect(location()).toBe('/clients');
   });
@@ -258,7 +259,7 @@ describe('Clients — cartes de type', () => {
     mockStats({ data: undefined, isLoading: true });
     renderPage();
 
-    expect(card('Fournisseurs')).toHaveAccessibleName('Fournisseurs : chargement…');
+    expect(card('Intermédiaires')).toHaveAccessibleName('Intermédiaires : chargement…');
   });
 
   it('keeps the cards usable as filters when the counters fail, with a retry', async () => {
@@ -268,18 +269,18 @@ describe('Clients — cartes de type', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Indicateurs indisponibles pour le moment.');
     await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(refetchStats).toHaveBeenCalled();
-    await userEvent.click(card('Salariés'));
-    expect(location()).toBe('/clients?type=salarie');
+    await userEvent.click(card('Particuliers'));
+    expect(location()).toBe('/clients?type=particulier');
   });
 });
 
 describe('Clients — filtres dans l’URL', () => {
   it('reads the filters and the page from the URL', () => {
     mockList({ total: 200, page: 2, limit: 50 });
-    renderPage('/clients?type=fournisseur&search=PULL&page=2&limit=50');
+    renderPage('/clients?type=intermediaire&search=PULL&page=2&limit=50');
 
-    expect(lastFilters()).toEqual({ type: 'fournisseur', search: 'PULL', page: 2, limit: 50 });
-    expect(screen.getByRole('button', { name: /^Fournisseurs :/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(lastFilters()).toEqual({ type: 'intermediaire', search: 'PULL', page: 2, limit: 50 });
+    expect(screen.getByRole('button', { name: /^Intermédiaires :/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Recherche')).toHaveValue('PULL');
   });
 
@@ -314,7 +315,7 @@ describe('Clients — filtres dans l’URL', () => {
   });
 
   it('resets every filter', async () => {
-    renderPage('/clients?type=client&search=PULL&page=2');
+    renderPage('/clients?type=imp_exp&search=PULL&page=2');
 
     await userEvent.click(screen.getByRole('button', { name: 'Réinitialiser' }));
 
@@ -323,11 +324,11 @@ describe('Clients — filtres dans l’URL', () => {
 
   it('changes page through the pagination', async () => {
     mockList({ total: 45 });
-    renderPage('/clients?type=client');
+    renderPage('/clients?type=imp_exp');
 
     await userEvent.click(screen.getByRole('button', { name: /suivant/i }));
 
-    expect(location()).toBe('/clients?type=client&page=2');
+    expect(location()).toBe('/clients?type=imp_exp&page=2');
   });
 
   it('goes back to the last page when the current one no longer exists (after a deletion)', () => {
@@ -450,21 +451,21 @@ describe('Clients — formulaires ouverts d’ici : « Annuler » y ramène', ()
 
   it('Nouveau client transmet la liste filtrée comme page de retour', async () => {
     mockList({ total: 50, page: 2 });
-    renderWithForms('/clients?type=fournisseur&page=2');
+    renderWithForms('/clients?type=intermediaire&page=2');
 
     await userEvent.click(screen.getByRole('button', { name: 'Nouveau client' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/clients/new');
-    expect(screen.getByTestId('return-to')).toHaveTextContent('/clients?type=fournisseur&page=2');
+    expect(screen.getByTestId('return-to')).toHaveTextContent('/clients?type=intermediaire&page=2');
   });
 
   it('Modifier transmet la liste filtrée (retour) et l’origine de la fiche', async () => {
-    renderWithForms('/clients?type=fournisseur');
+    renderWithForms('/clients?type=intermediaire');
 
     await userEvent.click(within(table()).getByRole('link', { name: 'Modifier PULLMAN TRANSIT' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/clients/7/edit');
-    expect(screen.getByTestId('return-to')).toHaveTextContent('/clients?type=fournisseur');
-    expect(screen.getByTestId('from')).toHaveTextContent('/clients?type=fournisseur');
+    expect(screen.getByTestId('return-to')).toHaveTextContent('/clients?type=intermediaire');
+    expect(screen.getByTestId('from')).toHaveTextContent('/clients?type=intermediaire');
   });
 });

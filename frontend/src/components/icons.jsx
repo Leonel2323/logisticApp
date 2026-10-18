@@ -346,7 +346,7 @@ export function BuildingIcon(props) {
   );
 }
 
-/** Salarié : carte d'identité. */
+/** Carte d'identité (pièce d'identité, permis). */
 export function IdCardIcon(props) {
   return (
     <Icon {...props}>

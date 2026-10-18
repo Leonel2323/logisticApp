@@ -95,7 +95,7 @@ function ProfileForm({ user }) {
           className={`${INPUT} cursor-default border-slate-200 bg-slate-50 text-slate-600 focus-visible:ring-slate-300`}
         />
         <p id={`${ids}-email-aide`} className="text-xs text-slate-500">
-          Pour changer d'adresse, contactez un administrateur.
+          Pour changer d’adresse, contactez un administrateur.
         </p>
       </div>
 

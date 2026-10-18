@@ -22,6 +22,7 @@ const { toE164, extractPhones, PHONE_EXAMPLES } = require('../utils/phone');
 const { CONTAINER_NUMBER_PATTERN } = require('../utils/containerNumber');
 const { normalizePlateNumber } = require('../utils/plateNumber');
 const { CONTAINER_TYPES } = require('../constants/containers');
+const { DEFAULT_CLIENT_TYPE } = require('../constants/clientTypes');
 
 // Africa/Douala : UTC+1 toute l'année (pas d'heure d'été).
 const DOUALA_OFFSET = '+01:00';
@@ -534,7 +535,7 @@ function createResolvers(report, writer, existing, phonesByClient) {
     }
 
     const [phone = null, phone2 = null, ...ignored] = phonesByClient.get(key) ?? [];
-    const payload = { code: formatClientCode(lastClientCode + 1), name, phone, phone_2: phone2, type: 'client' };
+    const payload = { code: formatClientCode(lastClientCode + 1), name, phone, phone_2: phone2, type: DEFAULT_CLIENT_TYPE };
     assertValid(clientValidation.create, payload);
     const created = await writer.createClient(payload);
     lastClientCode += 1;
