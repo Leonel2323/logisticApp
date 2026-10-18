@@ -1,21 +1,71 @@
-import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
 import CardAction from '../components/CardAction';
+import EmptyState from '../components/EmptyState';
+import FilterBar from '../components/FilterBar';
+import IconAction from '../components/IconAction';
 import Modal from '../components/Modal';
-import { LockIcon, LogOutIcon, PencilIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../components/icons';
+import StatCard from '../components/StatCard';
+import {
+  CheckCircleIcon,
+  ClockIcon,
+  LockIcon,
+  LogOutIcon,
+  PencilIcon,
+  ShieldIcon,
+  UndoIcon,
+  UserPlusIcon,
+  UsersIcon,
+} from '../components/icons';
 import Pagination from '../components/Pagination';
 import Table from '../components/Table';
 import { CreateUserDialog, EditUserDialog, ResetPasswordDialog } from '../components/UserDialogs';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useUpdateUser, useUsers } from '../hooks/useUsers';
+import { useListParams, usePageClamp } from '../hooks/useListParams';
+import { useUpdateUser, useUserStats, useUsers } from '../hooks/useUsers';
 import { initials, ROLE_LABELS, roleLabel } from '../utils/access';
+import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
 
-const LIMIT = 20;
-const SELECT =
-  'min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 sm:text-sm';
-const ACTION =
-  'inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2';
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
+
+// Le statut se choisit par les cartes ; recherche et rôle dans la barre de filtres.
+const FILTER_FIELDS = [
+  { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Nom ou adresse e-mail…', primary: true, grow: true },
+  {
+    key: 'role',
+    label: 'Rôle',
+    type: 'select',
+    options: Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })),
+    placeholder: 'Tous les rôles',
+  },
+];
+
+// « Mot de passe temporaire » : valeur de l'URL (?mot_de_passe=temporaire).
+const TEMPORARY = 'temporaire';
+
+/**
+ * Filtres lus dans l'URL, nettoyés : une URL modifiée à la main ne provoque jamais un 400
+ * (rôle inconnu, statut absurde, taille hors liste…).
+ */
+function readFilters(searchParams) {
+  const filters = {};
+  const role = searchParams.get('role');
+  if (role && role in ROLE_LABELS) filters.role = role;
+  const isActive = searchParams.get('is_active');
+  if (isActive === 'true' || isActive === 'false') filters.is_active = isActive;
+  if (searchParams.get('mot_de_passe') === TEMPORARY) filters.mot_de_passe = TEMPORARY;
+  const search = readText(searchParams.get('search'));
+  if (search) filters.search = search;
+  return { ...filters, ...readPagination(searchParams) };
+}
+
+/** Filtres de l'écran → paramètres de l'API. */
+function toQuery({ mot_de_passe: password, ...filters }) {
+  return password === TEMPORARY ? { ...filters, must_change_password: true } : filters;
+}
+
+const share = (count, total) => (total > 0 ? `${Math.round((count / total) * 100)} % des comptes` : undefined);
+const countLabel = (total) => `${total} compte${total > 1 ? 's' : ''}`;
 
 function Badge({ tone = 'slate', children }) {
   const tones = {
@@ -201,34 +251,25 @@ export default function UsersAdmin() {
   const { showToast } = useToast();
   const canManage = can('users:update');
   const canCreate = can('users:create');
-  const [searchParams, setSearchParams] = useSearchParams();
   const [dialog, setDialog] = useState(null); // { type: 'create' | 'edit' | 'reset' | 'deactivate', user? }
   const updateUser = useUpdateUser();
 
-  // Filtres lus dans l'URL, nettoyés : une URL modifiée à la main ne provoque jamais un 400.
-  const filters = useMemo(() => {
-    const page = Number(searchParams.get('page'));
-    const result = { page: Number.isInteger(page) && page > 0 ? page : 1, limit: LIMIT };
-    const role = searchParams.get('role');
-    const isActive = searchParams.get('is_active');
-    if (role && role in ROLE_LABELS) result.role = role;
-    if (isActive === 'true' || isActive === 'false') result.is_active = isActive;
-    return result;
-  }, [searchParams]);
-  const hasFilters = Boolean(filters.role || filters.is_active);
+  const { filters, updateParams, handleFilterChange, resetFilters } = useListParams(readFilters);
+  const hasFilters = Boolean(filters.role || filters.is_active || filters.mot_de_passe || filters.search);
 
-  const { data, isLoading, isError, error, refetch } = useUsers(filters);
+  const { data, isLoading, isFetching, isError, error, refetch } = useUsers(toQuery(filters));
+  const stats = useUserStats();
   const users = data?.users ?? [];
-  const total = data?.pagination?.total ?? 0;
+  const pagination = data?.pagination ?? { page: filters.page, limit: filters.limit, total: 0 };
+  usePageClamp({ data, isFetching, total: pagination.total, limit: pagination.limit, page: filters.page, updateParams });
 
-  function updateParams(patch) {
-    const next = new URLSearchParams(searchParams);
-    Object.entries(patch).forEach(([key, value]) => {
-      if (value === undefined || value === null || value === '') next.delete(key);
-      else next.set(key, String(value));
-    });
-    setSearchParams(next);
-  }
+  // Cartes : tous les comptes (pas la page filtrée). Statut et mot de passe temporaire se
+  // combinent entre eux et avec la recherche et le rôle.
+  const kpi = stats.data;
+  const kpiValue = (value) => (stats.isError ? '—' : (value ?? 0));
+  const toggleStatus = (value) => handleFilterChange('is_active', filters.is_active === value ? '' : value);
+  const toggleTemporary = () => handleFilterChange('mot_de_passe', filters.mot_de_passe ? '' : TEMPORARY);
+  const showAll = () => updateParams({ is_active: '', mot_de_passe: '', page: 1 });
 
   async function reactivate(user) {
     // Double appui : une seule réactivation.
@@ -241,6 +282,7 @@ export default function UsersAdmin() {
   }
 
   const close = () => setDialog(null);
+  const openCreate = () => setDialog({ type: 'create' });
 
   const columns = [
     {
@@ -270,17 +312,26 @@ export default function UsersAdmin() {
         );
       },
     },
-    { key: 'role', label: 'Rôle', render: (row) => roleLabel(row.role) },
+    {
+      key: 'role',
+      label: 'Rôle',
+      render: (row) => (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
+          <ShieldIcon className="h-3.5 w-3.5 text-slate-500" />
+          {roleLabel(row.role)}
+        </span>
+      ),
+    },
     {
       key: 'can_import',
-      label: 'Import Excel',
-      render: (row) => (row.can_import ? <Badge tone="emerald">Import délégué</Badge> : <span className="text-slate-400">—</span>),
+      label: 'Import',
+      render: (row) => (row.can_import ? <Badge tone="emerald">Import délégué</Badge> : <span className="text-slate-500">—</span>),
     },
     {
       key: 'is_active',
       label: 'Statut',
       render: (row) => (
-        <span className="flex flex-wrap justify-end gap-1.5 md:justify-start">
+        <span className="flex flex-wrap gap-1.5">
           {row.is_active ? <Badge tone="emerald">Actif</Badge> : <Badge>Désactivé</Badge>}
           {row.must_change_password && <Badge tone="amber">Mot de passe temporaire</Badge>}
         </span>
@@ -294,46 +345,36 @@ export default function UsersAdmin() {
       label: 'Actions',
       render: (row) => {
         const self = row.id === currentUser?.id;
+        const name = row.full_name;
         return (
-          <span className="flex flex-wrap justify-end gap-1 md:justify-start">
-            <button
-              type="button"
-              onClick={() => setDialog({ type: 'edit', user: row })}
-              aria-label={`Modifier le compte de ${row.full_name}`}
-              className={`${ACTION} text-slate-700 hover:bg-slate-100 focus-visible:ring-slate-400`}
-            >
-              Modifier
-            </button>
-            <button
-              type="button"
+          <div className="-ml-2 flex items-center gap-1">
+            <IconAction onClick={() => setDialog({ type: 'edit', user: row })} tone="edit" label={`Modifier le compte de ${name}`} title="Modifier">
+              <PencilIcon className="h-4 w-4" />
+            </IconAction>
+            <IconAction
               onClick={() => setDialog({ type: 'reset', user: row })}
-              aria-label={`Réinitialiser le mot de passe de ${row.full_name}`}
-              className={`${ACTION} text-slate-700 hover:bg-slate-100 focus-visible:ring-slate-400`}
+              tone="neutral"
+              label={`Réinitialiser le mot de passe de ${name}`}
+              title="Mot de passe"
             >
-              Mot de passe
-            </button>
+              <LockIcon className="h-4 w-4" />
+            </IconAction>
             {!self &&
               (row.is_active ? (
-                <button
-                  type="button"
+                <IconAction
                   onClick={() => setDialog({ type: 'deactivate', user: row })}
-                  aria-label={`Désactiver le compte de ${row.full_name}`}
-                  className={`${ACTION} text-red-700 hover:bg-red-50 focus-visible:ring-red-400`}
+                  tone="danger"
+                  label={`Désactiver le compte de ${name}`}
+                  title="Désactiver"
                 >
-                  Désactiver
-                </button>
+                  <LogOutIcon className="h-4 w-4" />
+                </IconAction>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => reactivate(row)}
-                  disabled={updateUser.isPending}
-                  aria-label={`Réactiver le compte de ${row.full_name}`}
-                  className={`${ACTION} text-emerald-800 hover:bg-emerald-50 focus-visible:ring-emerald-500 disabled:opacity-60`}
-                >
-                  Réactiver
-                </button>
+                <IconAction onClick={() => reactivate(row)} tone="assign" label={`Réactiver le compte de ${name}`} title="Réactiver">
+                  <UndoIcon className="h-4 w-4" />
+                </IconAction>
               ))}
-          </span>
+          </div>
         );
       },
     });
@@ -347,8 +388,8 @@ export default function UsersAdmin() {
   };
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto max-w-7xl">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Comptes utilisateurs</h1>
           <p className="mt-1 text-sm text-slate-500" aria-live="polite">
@@ -356,7 +397,7 @@ export default function UsersAdmin() {
               <span className="inline-block h-4 w-20 rounded bg-slate-200 align-middle motion-safe:animate-pulse" aria-hidden="true" />
             ) : (
               <>
-                <span className="font-medium tabular-nums text-slate-700">{`${total} compte${total > 1 ? 's' : ''}`}</span>
+                <span className="font-medium tabular-nums text-slate-700">{countLabel(pagination.total)}</span>
                 <span className="hidden sm:inline"> · accès à l’application, rôles et mots de passe</span>
               </>
             )}
@@ -365,60 +406,88 @@ export default function UsersAdmin() {
         {canCreate && (
           <button
             type="button"
-            onClick={() => setDialog({ type: 'create' })}
-            className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 sm:w-auto"
+            onClick={openCreate}
+            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
           >
             <UserPlusIcon className="h-4 w-4" />
             Nouveau compte
           </button>
         )}
-      </div>
+      </header>
 
-      {/* Mobile : les deux filtres côte à côte, sur toute la largeur. */}
-      <div className="mt-4 grid grid-cols-2 items-end gap-3 rounded-xl bg-white p-4 ring-1 ring-slate-200 sm:flex sm:flex-wrap">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="filtre-role" className="text-xs font-medium text-slate-600">
-            Rôle
-          </label>
-          <select
-            id="filtre-role"
-            value={filters.role ?? ''}
-            onChange={(event) => updateParams({ role: event.target.value, page: 1 })}
-            className={SELECT}
-          >
-            <option value="">Tous</option>
-            {Object.entries(ROLE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+      <section aria-label="Indicateurs des comptes" className="mt-6">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            variant="kpi"
+            label="Total"
+            value={kpiValue(kpi?.total)}
+            hint={kpi ? `${kpi.import_delegated} avec import délégué` : undefined}
+            icon={<UsersIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="slate"
+            loading={stats.isLoading}
+            active={!filters.is_active && !filters.mot_de_passe}
+            onClick={showAll}
+          />
+          <StatCard
+            variant="kpi"
+            label="Actifs"
+            value={kpiValue(kpi?.active)}
+            hint={kpi ? share(kpi.active, kpi.total) : undefined}
+            icon={<CheckCircleIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="emerald"
+            loading={stats.isLoading}
+            active={filters.is_active === 'true'}
+            onClick={() => toggleStatus('true')}
+          />
+          <StatCard
+            variant="kpi"
+            label="Désactivés"
+            value={kpiValue(kpi?.inactive)}
+            hint={kpi ? 'Ne peuvent plus se connecter' : undefined}
+            icon={<LogOutIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="red"
+            loading={stats.isLoading}
+            active={filters.is_active === 'false'}
+            onClick={() => toggleStatus('false')}
+          />
+          <StatCard
+            variant="kpi"
+            label="Mot de passe temporaire"
+            value={kpiValue(kpi?.temporary_password)}
+            hint={kpi ? 'À changer à la connexion' : undefined}
+            icon={<ClockIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="amber"
+            loading={stats.isLoading}
+            active={Boolean(filters.mot_de_passe)}
+            onClick={toggleTemporary}
+          />
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="filtre-statut" className="text-xs font-medium text-slate-600">
-            Statut
-          </label>
-          <select
-            id="filtre-statut"
-            value={filters.is_active ?? ''}
-            onChange={(event) => updateParams({ is_active: event.target.value, page: 1 })}
-            className={SELECT}
-          >
-            <option value="">Tous</option>
-            <option value="true">Actifs</option>
-            <option value="false">Désactivés</option>
-          </select>
-        </div>
-      </div>
+        {stats.isError && (
+          <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700">
+            Indicateurs indisponibles pour le moment.
+            <button
+              type="button"
+              onClick={() => stats.refetch()}
+              className={`min-h-11 cursor-pointer rounded font-medium underline underline-offset-2 hover:text-red-800 sm:min-h-6 ${FOCUS_RING}`}
+            >
+              Réessayer
+            </button>
+          </p>
+        )}
+      </section>
 
       <div className="mt-4">
+        <FilterBar fields={FILTER_FIELDS} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
+      </div>
+
+      <section aria-label="Liste des comptes" className="mt-4">
         {isError ? (
-          <div className="rounded-xl bg-red-50 p-6 text-center ring-1 ring-red-200">
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
             <p className="text-sm text-red-700">{error?.message || 'Impossible de charger les comptes.'}</p>
             <button
               type="button"
               onClick={() => refetch()}
-              className="mt-3 min-h-11 rounded-lg px-4 text-sm font-medium text-red-700 ring-1 ring-red-300 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              className="mt-3 min-h-11 cursor-pointer rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
             >
               Réessayer
             </button>
@@ -426,45 +495,51 @@ export default function UsersAdmin() {
         ) : isLoading ? (
           <UsersSkeleton />
         ) : users.length === 0 ? (
-          <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">
-              <UsersIcon className="h-6 w-6" />
-            </span>
-            <p className="mt-4 text-sm text-slate-600">{hasFilters ? 'Aucun compte ne correspond à ces filtres.' : 'Aucun compte pour le moment.'}</p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => setSearchParams({})}
-                className="mt-4 min-h-11 cursor-pointer rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-              >
-                Effacer les filtres
-              </button>
-            )}
-          </div>
+          <EmptyState
+            title="Aucun compte trouvé"
+            hasFilters={hasFilters}
+            filteredMessage="Aucun compte ne correspond à ces filtres. Essayez un autre nom, un autre rôle ou un autre statut."
+            emptyMessage="Créez le premier compte : la personne choisira son mot de passe à sa première connexion."
+            readOnlyMessage="Aucun compte n'est encore enregistré."
+            createLabel="Créer un compte"
+            onReset={resetFilters}
+            onCreate={canCreate ? openCreate : undefined}
+          />
         ) : (
-          <>
-            {/* Grand écran (≥ 1280 px, menu latéral compris) : tableau ; en dessous, cartes compactes
-                (le tableau déborderait de son cadre). */}
-            <div className="hidden xl:block">
-              <Table columns={columns} data={users} emptyMessage="Aucun compte ne correspond à ces filtres." />
+          <div aria-busy={isFetching} className="relative">
+            {/* Changement de page ou de filtre : l'ancienne liste reste lisible, atténuée. */}
+            <div className={`motion-safe:transition-opacity ${isFetching ? 'opacity-60' : 'opacity-100'}`}>
+              {/* Grand écran (≥ 1280 px, menu latéral compris) : tableau ; en dessous, cartes. */}
+              <div className="hidden overflow-hidden rounded-xl shadow-sm xl:block">
+                <Table columns={columns} data={users} emptyMessage="Aucun compte trouvé." />
+              </div>
+              <ul aria-label="Comptes" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:hidden">
+                {users.map((row) => (
+                  <li key={row.id}>
+                    <UserCard
+                      account={row}
+                      self={row.id === currentUser?.id}
+                      canManage={canManage}
+                      reactivating={updateUser.isPending}
+                      {...cardActions}
+                    />
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul aria-label="Comptes" className="grid gap-3 sm:grid-cols-2 xl:hidden">
-              {users.map((row) => (
-                <li key={row.id}>
-                  <UserCard
-                    account={row}
-                    self={row.id === currentUser?.id}
-                    canManage={canManage}
-                    reactivating={updateUser.isPending}
-                    {...cardActions}
-                  />
-                </li>
-              ))}
-            </ul>
-            <Pagination page={filters.page} limit={LIMIT} total={total} onPageChange={(page) => updateParams({ page })} />
-          </>
+            <div className="mt-2">
+              <Pagination
+                page={pagination.page}
+                limit={pagination.limit}
+                total={pagination.total}
+                limitOptions={PAGE_SIZES}
+                onPageChange={(page) => updateParams({ page })}
+                onLimitChange={(limit) => updateParams({ limit, page: 1 })}
+              />
+            </div>
+          </div>
         )}
-      </div>
+      </section>
 
       <CreateUserDialog open={dialog?.type === 'create'} onClose={close} />
       <EditUserDialog

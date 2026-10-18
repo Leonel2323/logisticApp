@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import OriginLink from './OriginLink';
 import StatusBadge from './StatusBadge';
 import { AlertIcon } from './icons';
 import { anomalyLabel } from '../utils/fuel';
@@ -72,12 +72,12 @@ export function FuelVehicleLink({ vehicle, state, className = '' }) {
     );
   }
   return (
-    <Link
+    <OriginLink
       to={`/vehicles/${vehicle.id}`}
       state={state}
       className={`inline-flex min-h-6 items-center rounded font-mono font-semibold tracking-wide text-slate-900 hover:text-slate-700 hover:underline ${FOCUS_RING} ${className}`}
     >
       {vehicle.plate_number}
-    </Link>
+    </OriginLink>
   );
 }

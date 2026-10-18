@@ -1,40 +1,78 @@
-import { Link } from 'react-router-dom';
+import OriginLink from './OriginLink';
 import Pagination from './Pagination';
 import { BookingRef, ContainerTypeTag } from './ContainerBadges';
-import { ArrowInIcon, ClockIcon, DocumentIcon, TruckIcon, UndoIcon, UserIcon } from './icons';
+import { MissionStatusBadge } from './VehicleBadges';
+import { ArrowInIcon, CheckIcon, ClockIcon, DocumentIcon, TruckIcon, UndoIcon, UserIcon } from './icons';
 import { formatDateTime } from '../utils/date';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
 export const MISSIONS_PER_PAGE = 10;
 
+// Ordre de lecture : les plus récentes d'abord (défaut) ou l'ordre chronologique.
+export const MISSION_ORDERS = [
+  { value: 'desc', label: 'Plus récentes' },
+  { value: 'asc', label: 'Chronologique' },
+];
+
 const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
+// Pastille de la chronologie selon l'état de la mission.
+const TONES = {
+  en_cours: { icon: TruckIcon, className: 'bg-blue-50 text-blue-700 ring-blue-200' },
+  terminee: { icon: CheckIcon, className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  annulee: { icon: UndoIcon, className: 'bg-slate-100 text-slate-500 ring-slate-200' },
+  // Mouvement sans suivi de mission (historique d'un chauffeur).
+  mouvement: { icon: ArrowInIcon, className: 'bg-green-50 text-green-700 ring-green-200' },
+};
+
 /**
- * Historique des missions (mouvements de conteneurs) d'un véhicule ou d'un chauffeur, en
- * chronologie paginée. `perspective` dit de qui on parle : la mission nomme alors l'autre
- * partie (le chauffeur d'un véhicule, le véhicule d'un chauffeur).
+ * Mission telle qu'affichée, quelle que soit sa source : une mission de véhicule (status,
+ * started_at, ended_at) ou un mouvement de conteneur d'un chauffeur (movement_datetime,
+ * is_cancelled), sans suivi de fin.
+ */
+function view(mission) {
+  if (mission.status) return { ...mission, tracked: true };
+  return {
+    ...mission,
+    tracked: false,
+    status: mission.is_cancelled ? 'annulee' : 'mouvement',
+    started_at: mission.movement_datetime,
+    ended_at: null,
+  };
+}
+
+/**
+ * Historique des missions d'un véhicule ou d'un chauffeur, en chronologie paginée.
+ * `perspective` dit de qui on parle : la mission nomme alors l'autre partie (le chauffeur d'un
+ * véhicule, le véhicule d'un chauffeur). Avec `onOrderChange`, l'ordre de lecture se choisit.
  *
  * @param {Object} props
  * @param {import('@tanstack/react-query').UseQueryResult} props.query - { missions, pagination }
  * @param {number} props.page
  * @param {(page: number) => void} props.onPageChange
  * @param {'vehicle'|'driver'} props.perspective
+ * @param {'desc'|'asc'} [props.order='desc']
+ * @param {(order: 'desc'|'asc') => void} [props.onOrderChange]
  */
-export default function MissionHistory({ query, page, onPageChange, perspective }) {
+export default function MissionHistory({ query, page, onPageChange, perspective, order = 'desc', onOrderChange }) {
   const { data, isLoading, isFetching, isError, refetch } = query;
-  const missions = data?.missions ?? [];
+  const missions = (data?.missions ?? []).map(view);
   const pagination = data?.pagination ?? { page, limit: MISSIONS_PER_PAGE, total: 0 };
   const subject = perspective === 'driver' ? 'ce chauffeur' : 'ce véhicule';
+  const unit = perspective === 'driver' ? 'mouvement' : 'mission';
   return (
     <section aria-labelledby="missions-title" className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 id="missions-title" className="text-base font-semibold text-slate-900">
-          Historique des missions
-        </h2>
-        <p className="text-sm tabular-nums text-slate-500" aria-live="polite">
-          {isLoading ? 'Chargement…' : pagination.total === 0 ? 'Aucun mouvement' : plural(pagination.total, 'mouvement')}
-        </p>
+      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 id="missions-title" className="text-base font-semibold text-slate-900">
+            Historique des missions
+          </h2>
+          <p className="text-sm tabular-nums text-slate-500" aria-live="polite">
+            {isLoading ? 'Chargement…' : pagination.total === 0 ? `Aucun${unit === 'mission' ? 'e mission' : ' mouvement'}` : plural(pagination.total, unit)}
+          </p>
+        </div>
+        {onOrderChange && pagination.total > 1 && <OrderToggle order={order} onChange={onOrderChange} />}
       </div>
       {isError ? (
         <div role="alert" className="px-5 py-6 text-center text-sm text-red-700">
@@ -85,36 +123,82 @@ export default function MissionHistory({ query, page, onPageChange, perspective 
   );
 }
 
+/** Choix de l'ordre de lecture : deux boutons bascule (aria-pressed), cibles de 44 px sur mobile. */
+function OrderToggle({ order, onChange }) {
+  return (
+    <div role="group" aria-label="Ordre de l'historique" className="inline-flex self-start rounded-lg bg-slate-100 p-1 sm:self-auto">
+      {MISSION_ORDERS.map((option) => {
+        const active = order === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => !active && onChange(option.value)}
+            className={`min-h-11 cursor-pointer rounded-md px-3 text-sm font-medium transition sm:min-h-8 ${FOCUS_RING} ${
+              active ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function When({ label, value }) {
+  return (
+    <span className="whitespace-nowrap">
+      {label} <time dateTime={value} className="tabular-nums text-slate-700">{formatDateTime(value)}</time>
+    </span>
+  );
+}
+
 function MissionItem({ mission, last, perspective }) {
-  const cancelled = mission.is_cancelled;
-  const MissionIcon = cancelled ? UndoIcon : ArrowInIcon;
-  const tone = cancelled ? 'bg-slate-100 text-slate-500 ring-slate-200' : 'bg-green-50 text-green-700 ring-green-200';
+  const cancelled = mission.status === 'annulee';
+  const tone = TONES[mission.status] ?? TONES.mouvement;
+  const MissionIcon = tone.icon;
   const { container, booking, client, driver, vehicle } = mission;
   return (
     <li className="relative flex gap-4 pb-6 last:pb-0">
       {/* Fil de la chronologie, jusqu'à la mission suivante. */}
       {!last && <span className="absolute left-[1.125rem] top-10 h-[calc(100%-2.5rem)] w-px bg-slate-200" aria-hidden="true" />}
-      <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ${tone}`} aria-hidden="true">
+      <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ${tone.className}`} aria-hidden="true">
         <MissionIcon className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1 pt-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Link
+          <OriginLink
             to={`/containers/${container.id}`}
             className={`inline-flex min-h-11 items-center rounded font-mono text-sm font-semibold sm:min-h-6 ${
               cancelled ? 'text-slate-500 line-through decoration-slate-400' : 'text-slate-900'
             } hover:underline ${FOCUS_RING}`}
           >
             {container.container_number}
-          </Link>
+          </OriginLink>
           <ContainerTypeTag type={container.type} />
-          {cancelled && (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">Annulée</span>
+          {mission.tracked ? (
+            <MissionStatusBadge status={mission.status} />
+          ) : (
+            cancelled && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">Annulée</span>
+            )
           )}
-          <time dateTime={mission.movement_datetime} className="text-sm tabular-nums text-slate-600">
-            {formatDateTime(mission.movement_datetime)}
-          </time>
         </div>
+        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-slate-600">
+          {mission.tracked ? (
+            <>
+              <When label={mission.ended_at && mission.ended_at === mission.started_at ? 'Le' : 'Début'} value={mission.started_at} />
+              {mission.ended_at && mission.ended_at !== mission.started_at && <When label="Fin" value={mission.ended_at} />}
+              {mission.status === 'en_cours' && <span className="font-medium text-blue-700">En route</span>}
+            </>
+          ) : (
+            <time dateTime={mission.started_at} className="tabular-nums">
+              {formatDateTime(mission.started_at)}
+            </time>
+          )}
+        </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
           {booking && (
             <span className="flex items-center gap-1.5">
@@ -124,13 +208,13 @@ function MissionItem({ mission, last, perspective }) {
             </span>
           )}
           {client && (
-            <Link
+            <OriginLink
               to={`/clients/${client.id}`}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded hover:text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
             >
               <UserIcon className="h-3.5 w-3.5 text-slate-500" />
               {client.name}
-            </Link>
+            </OriginLink>
           )}
           {perspective === 'vehicle' && driver && (
             <span className="flex items-center gap-1.5">
@@ -139,19 +223,25 @@ function MissionItem({ mission, last, perspective }) {
             </span>
           )}
           {perspective === 'driver' && vehicle && (
-            <Link
+            <OriginLink
               to={`/vehicles/${vehicle.id}`}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded hover:text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
             >
               <TruckIcon className="h-3.5 w-3.5 text-slate-500" />
               <span className="sr-only">Véhicule</span>
               <span className="font-mono">{vehicle.plate_number}</span>
-            </Link>
+            </OriginLink>
           )}
           <span className="flex items-center gap-1.5">
             <UserIcon className="h-3.5 w-3.5 text-slate-500" />
-            {mission.recorded_by ? `par ${mission.recorded_by}` : 'Auteur non enregistré'}
+            {mission.recorded_by ? `${mission.tracked ? 'Traité par' : 'par'} ${mission.recorded_by}` : 'Auteur non enregistré'}
           </span>
+          {mission.ended_by && (
+            <span className="flex items-center gap-1.5">
+              <CheckIcon className="h-3.5 w-3.5 text-slate-500" />
+              Terminée par {mission.ended_by}
+            </span>
+          )}
         </div>
         {cancelled && (
           <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">

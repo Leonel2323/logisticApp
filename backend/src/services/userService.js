@@ -18,6 +18,11 @@ async function listUsers(filters) {
   return userModel.findAll(filters);
 }
 
+/** Indicateurs de la page Comptes (cartes de filtrage). */
+async function getStats() {
+  return userModel.getStats();
+}
+
 async function getUser(id) {
   return userModel.findById(id);
 }
@@ -149,4 +154,4 @@ async function changePassword(user, currentPassword, newPassword) {
   return updated;
 }
 
-module.exports = { listUsers, getUser, createUser, updateUser, resetPassword, updateProfile, changePassword };
+module.exports = { listUsers, getStats, getUser, createUser, updateUser, resetPassword, updateProfile, changePassword };

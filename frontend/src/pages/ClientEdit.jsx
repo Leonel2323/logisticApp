@@ -5,7 +5,7 @@ import Loader from '../components/Loader';
 import { ArrowLeftIcon } from '../components/icons';
 import { useClient, useUpdateClient } from '../hooks/useClients';
 import { useToast } from '../context/ToastContext';
-import { useReturnTo } from '../hooks/useReturnTo';
+import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { parseClientId } from '../utils/clientId';
 import { formatPhone } from '../utils/phone';
 
@@ -39,9 +39,11 @@ export default function ClientEdit() {
   const detailHref = `/clients/${id}`;
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
-  const showDetail = () => navigate(detailHref, { state: { from: location.state?.from } });
+  const originState = { from: location.state?.from, fromState: location.state?.fromState };
+  const showDetail = () => navigate(detailHref, { state: originState });
   const { goBack } = useReturnTo(detailHref);
-  const listHref = typeof location.state?.from === 'string' ? location.state.from : '/clients';
+  // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
+  const { listHref } = useOrigin('/clients');
 
   const backLink = (
     <Link to="/clients" className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
@@ -89,7 +91,7 @@ export default function ClientEdit() {
       }
       breadcrumb={[
         { label: 'Clients', to: listHref },
-        { label: client.name, to: detailHref },
+        { label: client.name, to: detailHref, state: originState },
         { label: 'Modifier' },
       ]}
       defaultValues={toFormValues(client)}

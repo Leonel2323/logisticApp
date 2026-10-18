@@ -5,7 +5,7 @@ import Loader from '../components/Loader';
 import { ArrowLeftIcon } from '../components/icons';
 import { useBooking, useUpdateBooking } from '../hooks/useBookings';
 import { useToast } from '../context/ToastContext';
-import { useReturnTo } from '../hooks/useReturnTo';
+import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -36,9 +36,11 @@ export default function BookingEdit() {
   const detailHref = `/bookings/${id}`;
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
-  const showDetail = () => navigate(detailHref, { state: { from: location.state?.from } });
+  const originState = { from: location.state?.from, fromState: location.state?.fromState };
+  const showDetail = () => navigate(detailHref, { state: originState });
   const { goBack } = useReturnTo(detailHref);
-  const listHref = typeof location.state?.from === 'string' ? location.state.from : '/bookings';
+  // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
+  const { listHref } = useOrigin('/bookings');
 
   const backLink = (
     <Link to="/bookings" className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
@@ -88,7 +90,7 @@ export default function BookingEdit() {
       }
       breadcrumb={[
         { label: 'Bookings', to: listHref },
-        { label: booking.booking_number, to: detailHref },
+        { label: booking.booking_number, to: detailHref, state: originState },
         { label: 'Modifier' },
       ]}
       defaultValues={toFormValues(booking)}

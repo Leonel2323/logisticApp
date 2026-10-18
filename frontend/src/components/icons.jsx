@@ -553,3 +553,40 @@ export function UploadIcon(props) {
     </Icon>
   );
 }
+
+/** Partager : trois nœuds reliés (Lucide share-2). */
+export function ShareIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98" />
+      <path d="m15.41 6.51-6.82 3.98" />
+    </Icon>
+  );
+}
+
+/** Fichier tableur (Excel) : feuille avec grille (Lucide file-spreadsheet). */
+export function SpreadsheetIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M8 13h2" />
+      <path d="M14 13h2" />
+      <path d="M8 17h2" />
+      <path d="M14 17h2" />
+    </Icon>
+  );
+}
+
+/** Reprendre : flèche circulaire vers l'avant (Lucide rotate-cw). */
+export function ResumeIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </Icon>
+  );
+}

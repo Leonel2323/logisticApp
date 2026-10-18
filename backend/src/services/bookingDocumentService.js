@@ -171,7 +171,7 @@ async function readExcel(buffer) {
   const bookingNumber = summaryNumber ?? (numbers.length > 0 ? cleanBookingNumber(mostFrequent(rows.map((row) => row.bookingNumber))) : null);
   if (numbers.length > 1) {
     warnings.push(
-      `Le fichier contient ${numbers.length} bookings : seul « ${bookingNumber} » est repris. Pour tous les enregistrer, utilisez la page Import Excel.`
+      `Le fichier contient ${numbers.length} bookings : seul « ${bookingNumber} » est repris. Pour tous les enregistrer, utilisez la page Import de fichiers.`
     );
   }
   // Le récapitulatif ne vaut que pour son propre numéro : sans numéro, il n'est repris que si le

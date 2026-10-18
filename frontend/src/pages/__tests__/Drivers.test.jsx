@@ -56,7 +56,7 @@ const DRIVERS = [
     permit_category: 'C',
     permit_expiry: inDays(200),
     status: 'actif',
-    vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible' },
+    vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' },
     missions_count: 3,
     has_movements: true,
   },
@@ -618,7 +618,7 @@ describe('Drivers — suppression', () => {
 describe('Drivers — affectation d’un véhicule', () => {
   it('opens the assignment dialog of the driver, offering the free vehicles', async () => {
     h.useFreeVehicles.mockReturnValue({
-      vehicles: [{ id: 9, plate_number: 'RMSRNO0006', type: 'REMORQUE', status: 'disponible', brand: null, model: null }],
+      vehicles: [{ id: 9, plate_number: 'CMSRNO0006', type: 'PORTEUR', status: 'disponible', brand: null, model: null }],
       total: 1,
       isLoading: false,
       isError: false,
@@ -632,7 +632,7 @@ describe('Drivers — affectation d’un véhicule', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Véhicule de Awa Ndiaye' });
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Véhicule/ }));
-    await userEvent.click(within(dialog).getByRole('option', { name: /RMSRNO0006/ }));
+    await userEvent.click(within(dialog).getByRole('option', { name: /CMSRNO0006/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Affecter' }));
 
     expect(h.assignMutate).toHaveBeenCalledWith({ id: 5, vehicleId: 9, reason: undefined }, expect.any(Object));

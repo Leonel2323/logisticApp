@@ -2,7 +2,18 @@ const express = require('express');
 const vehicleController = require('../controllers/vehicleController');
 const { authenticate, requirePermission } = require('../middlewares/authMiddleware');
 const validate = require('../middlewares/validate');
-const { create, update, list, missions, assignDriver, unassignDriver } = require('../validations/vehicleValidation');
+const {
+  create,
+  update,
+  list,
+  missions,
+  assignDriver,
+  unassignDriver,
+  endMission,
+  startMaintenance,
+  endMaintenance,
+  attachToTractor,
+} = require('../validations/vehicleValidation');
 const { idParamSchema } = require('../validations/commonValidation');
 
 const router = express.Router();
@@ -32,5 +43,10 @@ router.post(
   validate(unassignDriver),
   vehicleController.unassignDriver
 );
+// Statut : il ne se saisit pas, il change par ces actions (mission ouverte au traitement d'un conteneur).
+router.post('/:id/end-mission', requirePermission('vehicles:end_mission'), validate(endMission), vehicleController.endMission);
+router.post('/:id/maintenance', requirePermission('vehicles:update'), validate(startMaintenance), vehicleController.startMaintenance);
+router.post('/:id/end-maintenance', requirePermission('vehicles:update'), validate(endMaintenance), vehicleController.endMaintenance);
+router.post('/:id/attach-to-tractor', requirePermission('vehicles:update'), validate(attachToTractor), vehicleController.attachToTractor);
 
 module.exports = router;

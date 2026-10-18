@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import OriginLink from '../components/OriginLink';
 import { useNotifications } from '../hooks/useNotifications';
 import { DESKTOP_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { ACTION_TONES } from '../components/actionTones';
@@ -12,11 +13,16 @@ import {
   CheckCircleIcon,
   CheckIcon,
   ClockIcon,
+  ContainerIcon,
   FuelIcon,
+  IdCardIcon,
   InfoIcon,
   RefreshIcon,
   ShieldIcon,
+  TruckIcon,
+  UploadIcon,
   UserIcon,
+  UsersIcon,
 } from '../components/icons';
 import { formatDate, formatDateTime } from '../utils/date';
 
@@ -34,10 +40,17 @@ const SEVERITIES = {
   info: { label: 'Information', Icon: InfoIcon, iconText: 'text-sky-600', tile: 'bg-sky-50 text-sky-700 ring-sky-100', chip: 'bg-sky-50 text-sky-800 ring-sky-600/20' },
 };
 
+// Ordre des filtres : celui du menu, puis le compte. Les enregistrements modifiés par un autre
+// compte prennent la catégorie de leur module (conteneurs, clients, véhicules…).
 const CATEGORIES = [
   { id: 'permis', label: 'Permis', Icon: ShieldIcon },
   { id: 'bookings', label: 'Bookings', Icon: CalendarIcon },
+  { id: 'conteneurs', label: 'Conteneurs', Icon: ContainerIcon },
+  { id: 'clients', label: 'Clients', Icon: UsersIcon },
+  { id: 'vehicules', label: 'Véhicules', Icon: TruckIcon },
+  { id: 'chauffeurs', label: 'Chauffeurs', Icon: IdCardIcon },
   { id: 'carburant', label: 'Carburant', Icon: FuelIcon },
+  { id: 'imports', label: 'Imports', Icon: UploadIcon },
   { id: 'compte', label: 'Compte', Icon: UserIcon },
 ];
 const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((category) => [category.id, category]));
@@ -333,7 +346,7 @@ function NotificationItem({ item, markRead }) {
       }`}
     >
       {/* Mobile : toute la carte ouvre la cible. */}
-      <Link
+      <OriginLink
         to={item.link.to}
         onClick={openTarget}
         aria-label={`${item.link.label} : ${read ? '' : 'Non lue : '}${item.title}`}
@@ -378,7 +391,7 @@ function NotificationItem({ item, markRead }) {
 
         {/* Grand écran : actions avec leur texte, en boutons clairs. */}
         <div className="mt-3 hidden flex-wrap gap-2 sm:flex">
-          <Link
+          <OriginLink
             ref={openRef}
             to={item.link.to}
             onClick={openTarget}
@@ -386,7 +399,7 @@ function NotificationItem({ item, markRead }) {
           >
             {item.link.label}
             <ArrowRightIcon className="h-4 w-4" />
-          </Link>
+          </OriginLink>
           {!read && (
             <button
               type="button"

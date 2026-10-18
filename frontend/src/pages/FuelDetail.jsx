@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useDeleteFuelTransaction, useFuelTransaction } from '../hooks/useFuel';
-import { useHereAsReturn } from '../hooks/useReturnTo';
+import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -39,11 +39,6 @@ const PRIMARY = `${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 
 const longDay = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' });
 const longDate = (day) => longDay.format(new Date(`${day}T00:00:00Z`));
 
-/** Liste d'origine transmise par la page précédente (filtres compris) ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/fuel';
-}
-
 /** Modifié après l'enregistrement (plus d'une minute d'écart : pas la seule écriture initiale). */
 function wasUpdated({ created_at: created, updated_at: updated }) {
   if (!created || !updated) return false;
@@ -54,8 +49,8 @@ export default function FuelDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const backTo = listOrigin(location.state?.from);
-  const backState = location.state?.fromState ?? null;
+  // Retour à la page d'origine (liste filtrée, autre fiche, notifications…), sinon à la liste.
+  const origin = useOrigin('/fuel');
   const validId = readId(id);
   // Formulaire ouvert d'ici (Modifier) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -68,9 +63,9 @@ export default function FuelDetail() {
   const [deleteError, setDeleteError] = useState(null);
 
   const backLink = (
-    <Link to={backTo} state={backState} className={`${OUTLINE} col-span-2`}>
+    <Link to={origin.to} state={origin.state} className={`${OUTLINE} col-span-2`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      Retour à la liste
+      {origin.label}
     </Link>
   );
 
@@ -110,8 +105,8 @@ export default function FuelDetail() {
     deleteTransaction.mutate(transaction.id, {
       onSuccess: () => {
         showToast(`Ravitaillement du ${day} supprimé.`);
-        // Retour à la liste d'origine (filtres compris) ; elle ne le montre plus.
-        navigate(backTo, { replace: true, state: backState });
+        // Retour à la page d'origine (filtres compris) ; elle ne le montre plus.
+        navigate(origin.to, { replace: true, state: origin.state });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -120,7 +115,7 @@ export default function FuelDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={backTo} state={backState} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Carburant
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">

@@ -91,7 +91,7 @@ function phoneHint(value, fallback) {
  * @param {'create'|'edit'} props.mode
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb - Dernier élément : la page courante.
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb - Dernier élément : la page courante.
  * @param {Object} [props.defaultValues=EMPTY_CLIENT]
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le client (mutateAsync).
  * @param {(client: Object|null) => void} props.onSaved - null : rien n'avait changé.

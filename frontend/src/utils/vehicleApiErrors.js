@@ -2,8 +2,8 @@
 // pour l'afficher sous ce champ plutôt qu'en haut de page.
 const FIELD_PATTERNS = [
   ['plate_number', /immatriculation/i],
+  ['trailer_plate_number', /semi-remorque/i],
   ['type', /type de véhicule/i],
-  ['status', /\ble statut\b/i],
   ['brand', /\bla marque\b/i],
   ['model', /\ble modèle\b/i],
   ['year', /\bl'année\b/i],
@@ -19,6 +19,10 @@ const FIELD_PATTERNS = [
  */
 export function vehicleErrorField(message) {
   if (!message) return null;
-  const fields = FIELD_PATTERNS.filter(([, pattern]) => pattern.test(message)).map(([field]) => field);
+  // Les choix cités entre guillemets (« Tracteur + semi-remorque ») ne désignent pas de champ.
+  const text = message.replace(/«[^»]*»/g, '');
+  let fields = FIELD_PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([field]) => field);
+  // « L'immatriculation de la semi-remorque… » : la plaque de la semi-remorque, pas celle du tracteur.
+  if (fields.includes('trailer_plate_number')) fields = fields.filter((field) => field !== 'plate_number');
   return fields.length === 1 ? fields[0] : null;
 }

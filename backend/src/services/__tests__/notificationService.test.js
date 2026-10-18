@@ -1,7 +1,8 @@
 jest.mock('../../models/driverModel', () => ({ getExpiredPermits: jest.fn(), getExpiringPermits: jest.fn() }));
 jest.mock('../../models/bookingModel', () => ({ findLate: jest.fn() }));
 jest.mock('../../models/fuelModel', () => ({ detectAnomalies: jest.fn() }));
-jest.mock('../../models/auditLogModel', () => ({ findAccountEvents: jest.fn(), findBookingChanges: jest.fn() }));
+jest.mock('../../models/auditLogModel', () => ({ findAccountEvents: jest.fn(), findBookingChanges: jest.fn(), findRecordEvents: jest.fn() }));
+jest.mock('../../models/importFileModel', () => ({ findSharedWith: jest.fn() }));
 jest.mock('../../models/notificationReadModel', () => ({ findReadAt: jest.fn(), markRead: jest.fn(), prune: jest.fn() }));
 
 const driverModel = require('../../models/driverModel');
@@ -9,6 +10,7 @@ const bookingModel = require('../../models/bookingModel');
 const fuelModel = require('../../models/fuelModel');
 const auditLogModel = require('../../models/auditLogModel');
 const readModel = require('../../models/notificationReadModel');
+const importFileModel = require('../../models/importFileModel');
 const notificationService = require('../notificationService');
 
 const { listFor, markRead, markAllRead } = notificationService;
@@ -46,6 +48,8 @@ beforeEach(() => {
   fuelModel.detectAnomalies.mockResolvedValue({ data: [], pagination: { total: 0 } });
   auditLogModel.findAccountEvents.mockResolvedValue([]);
   auditLogModel.findBookingChanges.mockResolvedValue([]);
+  auditLogModel.findRecordEvents.mockResolvedValue([]);
+  importFileModel.findSharedWith.mockResolvedValue([]);
   readModel.findReadAt.mockResolvedValue(new Map());
   readModel.markRead.mockResolvedValue();
   readModel.prune.mockResolvedValue();
@@ -259,8 +263,8 @@ describe('compte', () => {
       },
       {
         id: 'compte:91:import',
-        title: 'Import Excel délégué',
-        message: 'Vous pouvez désormais importer des fichiers Excel, depuis le 13/10/2026 à 09:30.',
+        title: 'Import délégué',
+        message: 'Vous pouvez désormais importer des fichiers (Excel de suivi, PDF de booking), depuis le 13/10/2026 à 09:30.',
         link: { to: '/profil?section=acces', label: 'Voir mes accès' },
       },
     ]);
@@ -282,7 +286,7 @@ describe('ordre et robustesse', () => {
       ['warning', 'booking_retard'],
       ['info', 'compte'],
     ]);
-    expect(notifications[2].title).toBe('Délégation de l’import Excel retirée');
+    expect(notifications[2].title).toBe('Délégation de l’import retirée');
   });
 
   it('still answers when a source fails, and says the list is incomplete', async () => {
@@ -512,5 +516,255 @@ describe('bookings modifiés par un autre compte', () => {
   it('is not asked for an account that cannot read the bookings', async () => {
     await listFor({ id: 4, role: 'inconnu', is_active: true });
     expect(auditLogModel.findBookingChanges).not.toHaveBeenCalled();
+  });
+});
+
+describe('enregistrements modifiés, supprimés ou annulés par un autre compte', () => {
+  // Entrée du journal telle que la lit findRecordEvents (details : écrits par les contrôleurs).
+  const entry = (id, action, resource, resourceId, details, extra = {}) => ({
+    id,
+    action,
+    resource,
+    resource_id: String(resourceId),
+    details: { created_by: 4, ...details },
+    created_at: '2026-10-14T09:30:00.000Z',
+    actor_name: 'Paul Superviseur',
+    ...extra,
+  });
+  const containerUpdate = (id, containerId, diff, extra) =>
+    entry(id, 'container.update', 'containers', containerId, { label: `MSCU000000${containerId}`, diff }, extra);
+
+  it('asks the journal for what others did on the records the user created, in the last 30 days', async () => {
+    await listFor(OPERATOR);
+
+    expect(auditLogModel.findRecordEvents).toHaveBeenCalledWith(4, '2026-09-15');
+  });
+
+  it('tells the author of a container what changed, before → after, who and when', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([
+      containerUpdate(91, 5, {
+        type: { from: '20FT', to: '40HC' },
+        state: { from: 'VIDE', to: 'PLEIN' },
+        merchandise: { from: null, to: 'Cacao' },
+        consignee_client_id: { from: null, to: 7 },
+        arrival_datetime: { from: '2026-10-14T07:00:00.000Z', to: '2026-10-14T08:15:00.000Z' },
+      }),
+    ]);
+
+    const { notifications } = await listFor(OPERATOR);
+
+    expect(byType(notifications, 'conteneur_modifie')).toEqual([
+      expect.objectContaining({
+        id: 'conteneur_modifie:5:91',
+        category: 'conteneurs',
+        severity: 'info',
+        title: 'Conteneur MSCU0000005 modifié par Paul Superviseur',
+        message:
+          'Type : 20FT → 40HC · État : Vide → Plein · Destinataire : changé · Marchandise : non renseignée → Cacao · ' +
+          'Arrivée : 14/10/2026 à 08:00 → 14/10/2026 à 09:15. Le 14/10/2026 à 10:30.',
+        link: { to: '/containers/5', label: 'Voir le conteneur' },
+        date: '2026-10-14T09:30:00.000Z',
+      }),
+    ]);
+  });
+
+  it('merges several changes of the same record (first → last value) and says nothing when they cancel out', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([
+      containerUpdate(91, 5, { type: { from: '20FT', to: '40FT' } }, { created_at: '2026-10-13T08:00:00.000Z' }),
+      containerUpdate(95, 5, { type: { from: '40FT', to: '40HC' } }, { actor_name: 'Alice Admin' }),
+      containerUpdate(96, 6, { state: { from: 'VIDE', to: 'PLEIN' } }),
+      containerUpdate(97, 6, { state: { from: 'PLEIN', to: 'VIDE' } }),
+    ]);
+
+    const items = byType((await listFor(OPERATOR)).notifications, 'conteneur_modifie');
+
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe('conteneur_modifie:5:95');
+    expect(items[0].title).toBe('Conteneur MSCU0000005 modifié par Paul Superviseur et Alice Admin');
+    expect(items[0].message).toBe('Type : 20FT → 40HC. Dernière modification le 14/10/2026 à 10:30.');
+  });
+
+  it('describes each kind of record in its own words, with its link', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([
+      entry(81, 'client.update', 'clients', 12, { label: 'SOCAMAR', diff: { type: { from: 'imp_exp', to: 'hinterland' }, phone: { from: '+237699001122', to: '+237677001122' } } }),
+      entry(82, 'vehicle.update', 'vehicles', 7, { label: 'TRSRLT0018', diff: { trailer_plate_number: { from: null, to: 'SRCE0122' }, mileage: { from: '250000', to: '252300' } } }),
+      entry(83, 'driver.update', 'drivers', 3, { label: 'Jean Mbarga', diff: { permit_expiry: { from: '2026-12-01', to: '2027-12-01' }, status: { from: 'actif', to: 'inactif' } } }),
+      entry(84, 'fuel.update', 'fuel_transactions', 31, {
+        label: 'TRSRLT0018',
+        transaction_date: '2026-10-12',
+        changes: { amount: { from: 99600, to: 98000 }, quantity_liters: { from: 120, to: 118.5 }, vehicle_id: { from: 7, to: 8, from_plate_number: 'TRSRLT0018', to_plate_number: 'CMSRLT0005' } },
+      }),
+    ]);
+
+    const { notifications } = await listFor(ADMIN);
+
+    expect(byType(notifications, 'client_modifie')[0]).toMatchObject({
+      category: 'clients',
+      title: 'Client SOCAMAR modifié par Paul Superviseur',
+      message: 'Catégorie : IMP/EXP → Hinterland · Téléphone : +237 6 99 00 11 22 → +237 6 77 00 11 22. Le 14/10/2026 à 10:30.',
+      link: { to: '/clients/12', label: 'Voir le client' },
+    });
+    expect(byType(notifications, 'vehicule_modifie')[0]).toMatchObject({
+      category: 'vehicules',
+      title: 'Véhicule TRSRLT0018 modifié par Paul Superviseur',
+      message: 'Semi-remorque : non renseignée → SRCE0122 · Kilométrage : 250\u202f000\u00a0km → 252\u202f300\u00a0km. Le 14/10/2026 à 10:30.',
+      link: { to: '/vehicles/7', label: 'Voir le véhicule' },
+    });
+    expect(byType(notifications, 'chauffeur_modifie')[0]).toMatchObject({
+      category: 'chauffeurs',
+      title: 'Chauffeur Jean Mbarga modifié par Paul Superviseur',
+      message: 'Expiration du permis : 01/12/2026 → 01/12/2027 · Statut : Actif → Inactif. Le 14/10/2026 à 10:30.',
+      link: { to: '/drivers/3', label: 'Voir le chauffeur' },
+    });
+    expect(byType(notifications, 'plein_modifie')[0]).toMatchObject({
+      category: 'carburant',
+      title: 'Plein du 12/10/2026 (TRSRLT0018) modifié par Paul Superviseur',
+      message: 'Véhicule : TRSRLT0018 → CMSRLT0005 · Quantité : 120\u00a0L → 118,5\u00a0L · Montant : 99\u202f600\u00a0FCFA → 98\u202f000\u00a0FCFA. Le 14/10/2026 à 10:30.',
+      link: { to: '/fuel/31', label: 'Voir le plein' },
+    });
+  });
+
+  it('warns the author of a deleted record, pointing to the list (the record is gone)', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([
+      containerUpdate(90, 5, { type: { from: '20FT', to: '40HC' } }),
+      entry(91, 'container.delete', 'containers', 5, { label: 'MSCU0000005', container_number: 'MSCU0000005' }),
+      entry(92, 'booking.delete', 'bookings', 7, { label: 'BK0007', booking_number: 'BK0007' }),
+    ]);
+
+    const { notifications } = await listFor(ADMIN);
+
+    // Supprimé : sa modification n'est plus signalée (le lien mènerait à « introuvable »).
+    expect(byType(notifications, 'conteneur_modifie')).toEqual([]);
+    expect(byType(notifications, 'conteneur_supprime')).toEqual([
+      expect.objectContaining({
+        id: 'conteneur_supprime:5:91',
+        category: 'conteneurs',
+        severity: 'warning',
+        title: 'Conteneur MSCU0000005 supprimé par Paul Superviseur',
+        message: 'Vous l’aviez enregistré ; il n’apparaît plus dans la liste. Le 14/10/2026 à 10:30.',
+        link: { to: '/containers', label: 'Voir les conteneurs' },
+      }),
+    ]);
+    expect(byType(notifications, 'booking_supprime')[0]).toMatchObject({
+      category: 'bookings',
+      title: 'Booking BK0007 supprimé par Paul Superviseur',
+      link: { to: '/bookings', label: 'Voir les bookings' },
+    });
+  });
+
+  it('warns the author of a container whose processing was cancelled, with the reason', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([
+      entry(93, 'container.unprocess', 'containers', 5, { label: 'MSCU0000005', reason: 'Mauvais conteneur saisi' }),
+    ]);
+
+    const [item] = byType((await listFor(OPERATOR)).notifications, 'traitement_annule');
+
+    expect(item).toMatchObject({
+      id: 'traitement_annule:5:93',
+      category: 'conteneurs',
+      severity: 'warning',
+      title: 'Traitement annulé : conteneur MSCU0000005',
+      message: 'Par Paul Superviseur le 14/10/2026 à 10:30 : « Mauvais conteneur saisi ». Le conteneur est de nouveau à traiter.',
+      link: { to: '/containers/5', label: 'Voir le conteneur' },
+    });
+  });
+
+  it('groups more than three records of the same kind into one notification (no flood)', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([1, 2, 3, 4, 5].map((n) => containerUpdate(90 + n, n, { state: { from: 'VIDE', to: 'PLEIN' } })));
+
+    const [group] = byType((await listFor(OPERATOR)).notifications, 'conteneur_modifie');
+
+    expect(group).toMatchObject({
+      category: 'conteneurs',
+      title: '5 conteneurs que vous avez enregistrés ont été modifiés',
+      message: 'MSCU0000001, MSCU0000002, MSCU0000003 et 2 autres. Par Paul Superviseur.',
+      link: { to: '/containers', label: 'Voir les conteneurs' },
+      count: 5,
+    });
+    expect(group.id).toMatch(/^conteneur_modifie:groupe:[0-9a-f]{8}$/);
+    expect(group).not.toHaveProperty('members');
+  });
+
+  it('shows only what the account may read, and ignores an entry it cannot describe', async () => {
+    auditLogModel.findRecordEvents.mockResolvedValue([
+      entry(81, 'client.update', 'clients', 12, { label: 'SOCAMAR', diff: { name: { from: 'SOCAMAR', to: 'SOCAMAR SA' } } }),
+      entry(82, 'client.update', 'clients', 13, { label: 'X' }),
+    ]);
+
+    const fromAdmin = byType((await listFor(ADMIN)).notifications, 'client_modifie');
+    const forStranger = await listFor({ id: 4, role: 'inconnu', is_active: true });
+
+    expect(fromAdmin).toHaveLength(1);
+    expect(forStranger.notifications).toEqual([]);
+  });
+
+  describe('enregistrements sans auteur connu (importés)', () => {
+    const shared = (id, action, resource, resourceId, details, extra) => entry(id, action, resource, resourceId, { created_by: null, ...details }, extra);
+
+    it('tells every account that can read the record, in neutral words', async () => {
+      auditLogModel.findRecordEvents.mockResolvedValue([
+        shared(91, 'container.update', 'containers', 5, { label: 'MSCU0000005', diff: { state: { from: 'VIDE', to: 'PLEIN' } } }),
+        shared(92, 'client.delete', 'clients', 12, { label: 'SOCAMAR' }),
+      ]);
+
+      const { notifications } = await listFor(VIEWER);
+
+      expect(byType(notifications, 'conteneur_modifie')[0]).toMatchObject({
+        title: 'Conteneur MSCU0000005 modifié par Paul Superviseur',
+        message: 'État : Vide → Plein. Le 14/10/2026 à 10:30.',
+      });
+      // Pas « vous l'aviez enregistré » : le lecteur n'en est pas l'auteur.
+      expect(byType(notifications, 'client_supprime')[0].message).toBe('Il n’apparaît plus dans la liste. Le 14/10/2026 à 10:30.');
+    });
+
+    it('groups them without claiming the reader created them', async () => {
+      auditLogModel.findRecordEvents.mockResolvedValue(
+        [1, 2, 3, 4].map((n) => shared(90 + n, 'container.update', 'containers', n, { label: `MSCU000000${n}`, diff: { state: { from: 'VIDE', to: 'PLEIN' } } }))
+      );
+
+      const [group] = byType((await listFor(OPERATOR)).notifications, 'conteneur_modifie');
+
+      expect(group.title).toBe('4 conteneurs ont été modifiés');
+    });
+
+    it('never shows them to an account that cannot read the module', async () => {
+      auditLogModel.findRecordEvents.mockResolvedValue([shared(84, 'fuel.delete', 'fuel_transactions', 31, { label: 'TRSRLT0018', transaction_date: '2026-10-12' })]);
+
+      expect(byType((await listFor({ id: 4, role: 'inconnu', is_active: true })).notifications, 'plein_supprime')).toEqual([]);
+      expect(byType((await listFor(VIEWER)).notifications, 'plein_supprime')).toHaveLength(1);
+    });
+  });
+});
+
+describe('fichiers d’import partagés', () => {
+  const shared = (fileId, extra = {}) => ({ file_id: fileId, file_name: `suivi-${fileId}.xlsx`, kind: 'excel', created_at: '2026-10-14T09:30:00.000Z', shared_by_name: 'Paul Superviseur', ...extra });
+  const DELEGATE = user('supervisor', { can_import: true });
+
+  it('tells an account with import access who shared which file with it, and where to find it', async () => {
+    importFileModel.findSharedWith.mockResolvedValue([shared(9, { file_name: 'confirmation.pdf', kind: 'pdf' })]);
+
+    const { notifications } = await listFor(DELEGATE);
+
+    expect(importFileModel.findSharedWith).toHaveBeenCalledWith(4, '2026-09-15');
+    expect(byType(notifications, 'fichier_partage')).toEqual([
+      expect.objectContaining({
+        id: 'fichier_partage:9',
+        category: 'imports',
+        severity: 'info',
+        title: 'Fichier partagé avec vous : confirmation.pdf',
+        message: 'Paul Superviseur vous l’a partagé le 14/10/2026 à 10:30. Vous pouvez le télécharger ou reprendre son import.',
+        link: { to: '/import?partage=moi', label: 'Voir les fichiers partagés' },
+      }),
+    ]);
+  });
+
+  it('groups more than three shared files, and asks nothing to an account without import access', async () => {
+    importFileModel.findSharedWith.mockResolvedValue([1, 2, 3, 4].map((id) => shared(id)));
+
+    const [group] = byType((await listFor(DELEGATE)).notifications, 'fichier_partage');
+    await listFor(OPERATOR);
+
+    expect(group).toMatchObject({ title: '4 fichiers partagés avec vous', count: 4, link: { to: '/import?partage=moi', label: 'Voir les fichiers partagés' } });
+    expect(importFileModel.findSharedWith).toHaveBeenCalledTimes(1);
   });
 });

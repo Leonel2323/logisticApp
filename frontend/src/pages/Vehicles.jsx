@@ -13,11 +13,13 @@ import StatCard from '../components/StatCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
+import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import AssignDriverDialog from '../components/AssignDriverDialog';
-import { PlateLink, VehicleStatusBadge, VehicleTypeBadge } from '../components/VehicleBadges';
+import { PlateLink, TrailerPlate, VehicleStatusBadge, VehicleTypeBadge } from '../components/VehicleBadges';
 import { DraftsButton } from '../components/DraftsNotice';
 import {
+  AlertIcon,
   CheckCircleIcon,
   EyeIcon,
   GaugeIcon,
@@ -32,12 +34,14 @@ import {
   WrenchIcon,
 } from '../components/icons';
 import {
+  LEGACY_TRAILER_OPTION,
+  LEGACY_TRAILER_TYPE,
   VEHICLE_STATUS_VALUES,
-  VEHICLE_TYPE_LABELS,
   VEHICLE_TYPE_OPTIONS,
   VEHICLE_TYPE_VALUES,
   formatMileage,
   vehicleLabel,
+  vehicleTypeText,
 } from '../utils/vehicleTypes';
 import { canAssignDriver, canEditVehicle, deleteBlockedHint, deleteBlockedReason } from '../utils/vehicleAccess';
 import { formatPhone, phoneHref } from '../utils/phone';
@@ -64,8 +68,9 @@ function readFilters(searchParams) {
   const filters = {};
   const status = searchParams.get('status');
   if (VEHICLE_STATUS_VALUES.includes(status)) filters.status = status;
+  // L'ancien type « remorque » reste filtrable : ces véhicules sont à rattacher à leur tracteur.
   const type = searchParams.get('type');
-  if (VEHICLE_TYPE_VALUES.includes(type)) filters.type = type;
+  if (VEHICLE_TYPE_VALUES.includes(type) || type === LEGACY_TRAILER_TYPE) filters.type = type;
   const driverId = readId(searchParams.get('driver_id'));
   if (driverId) filters.driver_id = driverId;
   const assignment = searchParams.get('affectation');
@@ -126,9 +131,13 @@ export default function Vehicles() {
   }));
   const chosenDriver = filters.driver_id ? (drivers.data ?? []).find((driver) => String(driver.id) === filters.driver_id) : null;
 
+  // Anciennes remorques encore présentes : proposées au filtre et signalées au-dessus de la liste.
+  const legacyTrailers = stats.data?.by_type?.[LEGACY_TRAILER_TYPE] ?? 0;
+  const typeOptions = legacyTrailers > 0 || filters.type === LEGACY_TRAILER_TYPE ? [...VEHICLE_TYPE_OPTIONS, LEGACY_TRAILER_OPTION] : VEHICLE_TYPE_OPTIONS;
+
   const filterFields = [
-    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Plaque, marque, modèle, chauffeur…', primary: true, grow: true },
-    { key: 'type', label: 'Type', type: 'select', options: VEHICLE_TYPE_OPTIONS, placeholder: 'Tous les types' },
+    { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Plaque, semi-remorque, marque, chauffeur…', primary: true, grow: true },
+    { key: 'type', label: 'Type', type: 'select', options: typeOptions, placeholder: 'Tous les types' },
     {
       key: 'driver_id',
       label: 'Chauffeur',
@@ -181,34 +190,34 @@ export default function Vehicles() {
       render: (vehicle) => (
         <div className="min-w-0">
           <PlateLink vehicle={vehicle} state={linkState} />
+          <TrailerPlate vehicle={vehicle} />
           <p className="text-xs text-slate-500">{missionsLabel(vehicle.missions_count)}</p>
         </div>
       ),
     },
-    { key: 'type', label: 'Type', render: (vehicle) => <VehicleTypeBadge type={vehicle.type} /> },
+    { key: 'type', label: 'Type', render: (vehicle) => <VehicleTypeBadge type={vehicle.type} wrap /> },
     {
       key: 'model',
-      label: 'Marque / Modèle',
+      label: 'Véhicule',
+      // Marque et modèle, puis année et kilométrage : une colonne au lieu de trois (le tableau
+      // tient dans un écran de 1440 px, menu compris).
       render: (vehicle) => {
         const label = vehicleLabel(vehicle);
-        return label ? (
-          <span className="block max-w-44 truncate text-slate-700" title={label}>
-            {label}
-          </span>
-        ) : (
-          <span className="text-slate-500">Non renseignés</span>
+        const specs = [vehicle.year, formatMileage(vehicle.mileage)].filter(Boolean).join(' · ');
+        if (!label && !specs) return <span className="text-slate-500">Non renseignés</span>;
+        return (
+          <div className="min-w-0">
+            {label ? (
+              <span className="block max-w-40 truncate text-slate-700" title={label}>
+                {label}
+              </span>
+            ) : (
+              <span className="block text-slate-500">Marque non renseignée</span>
+            )}
+            {specs && <span className="block text-xs tabular-nums text-slate-500">{specs}</span>}
+          </div>
         );
       },
-    },
-    {
-      key: 'year',
-      label: 'Année',
-      render: (vehicle) => <span className={`tabular-nums ${vehicle.year ? 'text-slate-700' : 'text-slate-500'}`}>{vehicle.year ?? '—'}</span>,
-    },
-    {
-      key: 'mileage',
-      label: 'Kilométrage',
-      render: (vehicle) => <span className={`tabular-nums ${vehicle.mileage == null ? 'text-slate-500' : 'text-slate-700'}`}>{formatMileage(vehicle.mileage) ?? '—'}</span>,
     },
     { key: 'driver', label: 'Chauffeur', render: (vehicle) => <DriverSummary driver={vehicle.driver} /> },
     { key: 'status', label: 'Statut', render: (vehicle) => <VehicleStatusBadge status={vehicle.status} /> },
@@ -265,7 +274,7 @@ export default function Vehicles() {
             ) : (
               <>
                 <span className="font-medium tabular-nums text-slate-700">{plural(pagination.total, 'véhicule')}</span>
-                <span className="hidden sm:inline"> · tracteurs, remorques et camions de la flotte</span>
+                <span className="hidden sm:inline"> · tracteurs + semi-remorques et camions porteurs de la flotte</span>
               </>
             )}
           </p>
@@ -346,6 +355,27 @@ export default function Vehicles() {
         )}
       </section>
 
+      {legacyTrailers > 0 && canEdit && filters.type !== LEGACY_TRAILER_TYPE && (
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2 text-amber-900">
+            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              {legacyTrailers > 1
+                ? `${legacyTrailers} remorques de l’ancien type sont à rattacher au tracteur qui les tire`
+                : 'Une remorque de l’ancien type est à rattacher au tracteur qui la tire'}{' '}
+              : une remorque seule ne part plus en mission.
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={() => handleFilterChange('type', LEGACY_TRAILER_TYPE)}
+            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-amber-300 bg-white px-3 text-sm font-medium text-amber-900 transition hover:bg-amber-100 sm:min-h-9 ${FOCUS_RING}`}
+          >
+            {legacyTrailers > 1 ? 'Les afficher' : 'L’afficher'}
+          </button>
+        </div>
+      )}
+
       <div className="mt-4">
         <FilterBar collapsible fields={filterFields} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
       </div>
@@ -419,7 +449,7 @@ export default function Vehicles() {
         title="Supprimer ce véhicule ?"
         message={
           deleteTarget
-            ? `Le véhicule « ${deleteTarget.plate_number} » (${VEHICLE_TYPE_LABELS[deleteTarget.type] ?? deleteTarget.type}) sera retiré de la flotte${
+            ? `Le véhicule « ${deleteTarget.plate_number} » (${vehicleTypeText(deleteTarget.type)}) sera retiré de la flotte${
                 deleteTarget.driver ? ` et ${deleteTarget.driver.full_name} sera libéré` : ''
               }. Sa plaque pourra être réutilisée.`
             : ''
@@ -483,6 +513,7 @@ function VehicleCard({ vehicle, linkState, formState, canEdit, canAssign, canDel
             <PlateLink vehicle={vehicle} state={linkState} className="min-h-11 break-all sm:min-h-6" />
             <VehicleStatusBadge status={vehicle.status} />
           </div>
+          <TrailerPlate vehicle={vehicle} className="text-sm" />
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <VehicleTypeBadge type={vehicle.type} />
             {label && <span className="min-w-0 break-words text-sm text-slate-700">{label}</span>}
@@ -531,20 +562,6 @@ function VehicleCard({ vehicle, linkState, formState, canEdit, canAssign, canDel
         )}
       </div>
     </article>
-  );
-}
-
-function CardRow({ icon, label, children }) {
-  // Icône alignée sur la première ligne du texte (h-5 = interligne de text-sm), même quand
-  // la valeur occupe deux lignes (chauffeur + téléphone).
-  return (
-    <div className="flex items-start gap-2.5">
-      <dt className="flex h-5 w-4 shrink-0 items-center justify-center text-slate-400">
-        {icon}
-        <span className="sr-only">{label}</span>
-      </dt>
-      <dd className="min-w-0 flex-1 leading-5">{children}</dd>
-    </div>
   );
 }
 

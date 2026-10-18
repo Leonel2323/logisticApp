@@ -3,6 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_VEHICLE_STATUS,
+  LEGACY_TRAILER_TYPE,
+  MISSION_STATUS_COLORS,
+  MISSION_STATUS_LABELS,
+  PORTEUR_CONTAINER_TYPES,
   VEHICLE_STATUS_COLORS,
   VEHICLE_STATUS_LABELS,
   VEHICLE_STATUS_OPTIONS,
@@ -13,7 +17,9 @@ import {
   VEHICLE_YEAR_MIN,
   formatMileage,
   maxVehicleYear,
+  missionRefusal,
   vehicleLabel,
+  vehicleTypeText,
 } from '../vehicleTypes';
 
 // Les valeurs doivent rester celles du serveur (backend/src/constants/vehicles.js).
@@ -27,23 +33,27 @@ describe('vehicle constants', () => {
   it('match the server values, in the same order', () => {
     expect(VEHICLE_TYPE_VALUES).toEqual(backendList('VEHICLE_TYPES'));
     expect(VEHICLE_STATUS_VALUES).toEqual(backendList('VEHICLE_STATUSES'));
+    expect(PORTEUR_CONTAINER_TYPES).toEqual(backendList('PORTEUR_CONTAINER_TYPES'));
+    expect(BACKEND).toContain(`LEGACY_TRAILER_TYPE = '${LEGACY_TRAILER_TYPE}'`);
     expect(BACKEND).toContain(`DEFAULT_VEHICLE_STATUS = '${DEFAULT_VEHICLE_STATUS}'`);
     expect(BACKEND).toContain(`VEHICLE_YEAR_MIN = ${VEHICLE_YEAR_MIN};`);
   });
 
   it('label types and statuses in French', () => {
     expect(VEHICLE_TYPE_OPTIONS).toEqual([
-      { value: 'TRACTEUR', label: 'Tracteur' },
-      { value: 'REMORQUE', label: 'Remorque' },
-      { value: 'CAMION', label: 'Camion' },
+      { value: 'TRACTEUR_SEMI', label: 'Tracteur + semi-remorque' },
+      { value: 'PORTEUR', label: 'Camion porteur' },
     ]);
-    expect(VEHICLE_TYPE_LABELS.CAMION).toBe('Camion');
+    // L'ancien type se lit encore (véhicules existants), sans pouvoir être choisi.
+    expect(VEHICLE_TYPE_LABELS.REMORQUE).toBe('Remorque (ancien type)');
     expect(VEHICLE_STATUS_OPTIONS.map((option) => option.label)).toEqual(['Disponible', 'En mission', 'En maintenance']);
     expect(VEHICLE_STATUS_LABELS.en_mission).toBe('En mission');
   });
 
   it('give every status a colour', () => {
     expect(Object.keys(VEHICLE_STATUS_COLORS)).toEqual(VEHICLE_STATUS_VALUES);
+    expect(Object.keys(MISSION_STATUS_COLORS)).toEqual(Object.keys(MISSION_STATUS_LABELS));
+    expect(MISSION_STATUS_LABELS).toEqual({ en_cours: 'En cours', terminee: 'Terminée', annulee: 'Annulée' });
   });
 
   it('accept next year models at most, at Douala time', () => {
@@ -69,5 +79,33 @@ describe('vehicleLabel', () => {
     expect(vehicleLabel({ brand: 'Mercedes', model: 'Actros' })).toBe('Mercedes Actros');
     expect(vehicleLabel({ brand: 'Volvo', model: null })).toBe('Volvo');
     expect(vehicleLabel({ brand: null, model: '' })).toBeNull();
+  });
+});
+
+describe('vehicleTypeText', () => {
+  it('reads well inside parentheses', () => {
+    expect(vehicleTypeText('PORTEUR')).toBe('Camion porteur');
+    expect(vehicleTypeText('REMORQUE')).toBe('Remorque, ancien type');
+  });
+});
+
+describe('missionRefusal', () => {
+  const tractor = { type: 'TRACTEUR_SEMI', status: 'disponible' };
+
+  it('accepts an available tractor for any container, and a porteur for 20 feet at most', () => {
+    expect(missionRefusal(tractor, '40HC')).toBeNull();
+    expect(missionRefusal({ type: 'PORTEUR', status: 'disponible' }, '20FT')).toBeNull();
+    expect(missionRefusal({ type: 'PORTEUR', status: 'disponible' }, '10FT')).toBeNull();
+  });
+
+  it('explains every refusal of the server, the vehicle kind first', () => {
+    expect(missionRefusal({ type: 'PORTEUR', status: 'disponible' }, '40FT')).toBe(
+      'Camion porteur : conteneurs de 20 pieds au plus (celui-ci est un 40FT)'
+    );
+    expect(missionRefusal({ type: 'REMORQUE', status: 'disponible' }, '20FT')).toBe(
+      'Remorque seule (ancien type) : choisissez le tracteur qui la tire'
+    );
+    expect(missionRefusal({ ...tractor, status: 'maintenance' }, '20FT')).toBe('En maintenance');
+    expect(missionRefusal({ ...tractor, status: 'en_mission' }, '20FT')).toBe('Déjà en mission');
   });
 });

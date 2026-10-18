@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import ConfirmDialog from '../ConfirmDialog';
 import LeaveDialog from './LeaveDialog';
 import { DraftsBanner } from '../DraftsNotice';
-import { AlertIcon, BookmarkIcon, CheckIcon, InfoIcon } from '../icons';
+import { AlertIcon, BookmarkIcon, CheckIcon, InfoIcon, XIcon } from '../icons';
 import { formatDateTime } from '../../utils/date';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -16,7 +16,8 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
  * @param {ReturnType<import('../../hooks/useEntityForm').useEntityForm>} props.form
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb - Dernier élément : la page courante.
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb - Dernier élément : la page courante ;
+ *   `state` : état transmis à la page (ex. l'origine d'une fiche).
  * @param {string} props.legend - Nom accessible du groupe de champs.
  * @param {string} props.submitLabel
  * @param {string} props.savingLabel
@@ -39,7 +40,7 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
                 </span>
               )}
               {item.to ? (
-                <Link to={item.to} className={`inline-flex min-h-6 items-center rounded break-words text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+                <Link to={item.to} state={item.state} className={`inline-flex min-h-6 items-center rounded break-words text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
                   {item.label}
                 </Link>
               ) : (
@@ -66,8 +67,9 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
         <button
           type="button"
           onClick={handleCancel}
-          className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 ${FOCUS_RING}`}
+          className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 ${FOCUS_RING}`}
         >
+          <XIcon className="h-4 w-4" />
           Annuler
         </button>
       </header>
@@ -157,8 +159,9 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
             <button
               type="button"
               onClick={handleCancel}
-              className={`min-h-11 cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+              className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
             >
+              <XIcon className="h-4 w-4" />
               Annuler
             </button>
             {draft && (
@@ -180,8 +183,10 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
               type="submit"
               className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 disabled:cursor-not-allowed disabled:opacity-70 ${FOCUS_RING}`}
             >
-              {isSaving && (
+              {isSaving ? (
                 <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin" aria-hidden="true" />
+              ) : (
+                <CheckIcon className="h-4 w-4" />
               )}
               {isSaving ? savingLabel : submitLabel}
             </button>

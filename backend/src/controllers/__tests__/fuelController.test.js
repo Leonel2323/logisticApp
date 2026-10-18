@@ -187,9 +187,24 @@ describe('update', () => {
     expect(spec.details(result)).toEqual({
       plate_number: 'TRSRLT0018',
       changes: { amount: { from: 99600, to: 98000 }, station: { from: 'Total Bonabéri', to: null } },
+      // Pour la notification à l'auteur du plein : ce qui le nomme, et qui l'a saisi.
+      label: 'TRSRLT0018',
+      transaction_date: '2026-10-12',
+      created_by: TRANSACTION.created_by ?? null,
     });
     expect(spec.skip(result)).toBe(false);
     expect(body(res).data).toEqual(updated);
+  });
+
+  it('records who entered the refuel, for the notification of its author', async () => {
+    fuelModel.findById.mockResolvedValue({ ...TRANSACTION, created_by: 3 });
+    fuelModel.update.mockResolvedValue({ ...TRANSACTION, amount: 98000, created_by: 3 });
+
+    await controller.update({ user: SUPERVISOR, params: { id: '31' }, body: { amount: 98000 } }, mockRes(), jest.fn());
+
+    const [, spec] = audit.record.mock.calls[0];
+    const result = await audit.record.mock.results[0].value;
+    expect(spec.details(result)).toMatchObject({ label: 'TRSRLT0018', created_by: 3 });
   });
 
   it('names both plates when the refuel moves to another vehicle', async () => {
@@ -246,6 +261,8 @@ describe('remove', () => {
       mileage: 152300,
       station: 'Total',
       transaction_date: '2026-10-12',
+      label: DELETED.vehicle?.plate_number ?? null,
+      created_by: DELETED.created_by ?? null,
     });
     expect(res.status).toHaveBeenCalledWith(204);
     expect(res.end).toHaveBeenCalled();

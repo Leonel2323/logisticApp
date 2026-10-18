@@ -1,15 +1,16 @@
+import { forwardRef, useId } from 'react';
 import { Controller } from 'react-hook-form';
 import FormInput from './FormInput';
-import FormSelect from './FormSelect';
 import Combobox from './Combobox';
 import FormLayout from './form/FormLayout';
 import FormSection from './form/FormSection';
-import { GaugeIcon, TruckIcon, UserIcon } from './icons';
+import { GaugeIcon, InfoIcon, TruckIcon, UserIcon } from './icons';
 import { useEntityForm } from '../hooks/useEntityForm';
 import { driverName, useDrivers } from '../hooks/useDrivers';
 import {
-  DEFAULT_VEHICLE_STATUS,
-  VEHICLE_STATUS_OPTIONS,
+  LEGACY_TRAILER_OPTION,
+  LEGACY_TRAILER_TYPE,
+  TRACTOR_SEMI_TYPE,
   VEHICLE_TYPE_OPTIONS,
   VEHICLE_YEAR_MIN,
   formatMileage,
@@ -22,9 +23,9 @@ const INT_MAX = 2147483647;
 
 /** Valeurs d'un formulaire vierge (création). Les nombres et les ids sont en texte (champs). */
 export const EMPTY_VEHICLE = {
-  plate_number: '',
   type: '',
-  status: DEFAULT_VEHICLE_STATUS,
+  plate_number: '',
+  trailer_plate_number: '',
   brand: '',
   model: '',
   year: '',
@@ -34,9 +35,9 @@ export const EMPTY_VEHICLE = {
 
 // Libellés repris dans le récapitulatif des erreurs (ordre du formulaire).
 const FIELD_LABELS = {
+  type: 'Type de véhicule',
   plate_number: 'Immatriculation',
-  type: 'Type',
-  status: 'Statut',
+  trailer_plate_number: 'Immatriculation de la semi-remorque',
   brand: 'Marque',
   model: 'Modèle',
   year: 'Année de mise en circulation',
@@ -49,15 +50,44 @@ export function normalizePlate(value) {
   return String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
 }
 
+// Une phrase par type, pour choisir en connaissance de cause.
+const TYPE_DESCRIPTIONS = {
+  TRACTEUR_SEMI: 'Deux immatriculations (tracteur et semi-remorque) ; tous les conteneurs.',
+  PORTEUR: 'Une seule immatriculation ; conteneurs de 20 pieds au plus.',
+  REMORQUE: 'Ancien type : rattachez cette remorque à son tracteur depuis la fiche.',
+};
+
+// Anciens types d'un brouillon enregistré avant la migration 20261023000001.
+const FORMER_TYPES = { TRACTEUR: TRACTOR_SEMI_TYPE, CAMION: 'PORTEUR' };
+
+/** Valeurs de départ : seuls les champs du formulaire, anciens types d'un brouillon convertis. */
+function initialValues(values) {
+  const known = Object.fromEntries(Object.keys(EMPTY_VEHICLE).map((key) => [key, values?.[key] ?? EMPTY_VEHICLE[key]]));
+  return { ...known, type: FORMER_TYPES[known.type] ?? known.type };
+}
+
+const isTractor = (type) => type === TRACTOR_SEMI_TYPE;
+
 /** Kilométrage saisi « 250 000 » ou « 250000 » → chiffres seuls. */
 const mileageDigits = (value) => String(value ?? '').replace(/\s/g, '');
 
-function validatePlate(value) {
+/** Contrôle d'une immatriculation ; `subject` : « L'immatriculation » ou « L'immatriculation de la semi-remorque ». */
+function checkPlate(value, subject) {
   const plate = normalizePlate(value);
-  if (!plate) return "L'immatriculation est requise.";
-  if (!/^[A-Z0-9]+$/.test(plate)) return "L'immatriculation ne doit contenir que des lettres et des chiffres (espaces et tirets acceptés).";
-  if (plate.length < 4) return "L'immatriculation doit contenir au moins 4 lettres ou chiffres.";
-  return plate.length <= 50 || "L'immatriculation ne doit pas dépasser 50 caractères.";
+  if (!plate) return `${subject} est requise.`;
+  if (!/^[A-Z0-9]+$/.test(plate)) return `${subject} ne doit contenir que des lettres et des chiffres (espaces et tirets acceptés).`;
+  if (plate.length < 4) return `${subject} doit contenir au moins 4 lettres ou chiffres.`;
+  return plate.length <= 50 || `${subject} ne doit pas dépasser 50 caractères.`;
+}
+
+const validatePlate = (value) => checkPlate(value, "L'immatriculation");
+
+/** Semi-remorque : requise pour un tracteur, différente de la plaque du tracteur. */
+function validateTrailerPlate(value, values) {
+  if (!isTractor(values.type)) return true;
+  const checked = checkPlate(value, "L'immatriculation de la semi-remorque");
+  if (checked !== true) return checked;
+  return normalizePlate(value) !== normalizePlate(values.plate_number) || 'Les immatriculations du tracteur et de la semi-remorque doivent être différentes.';
 }
 
 function validateYear(value) {
@@ -80,6 +110,7 @@ function validateMileage(value) {
 /** Valeur d'un champ → valeur de l'API (nombres, texte vide → null, plaque normalisée). */
 function toApi(key, value) {
   if (key === 'plate_number') return normalizePlate(value);
+  if (key === 'trailer_plate_number') return normalizePlate(value) || null;
   if (key === 'brand' || key === 'model') return value.trim() || null;
   if (key === 'year') return value.trim() ? Number(value.trim()) : null;
   if (key === 'mileage') return mileageDigits(value) ? Number(mileageDigits(value)) : null;
@@ -87,10 +118,14 @@ function toApi(key, value) {
   return value;
 }
 
-/** Création : les champs facultatifs vides ne sont pas envoyés. */
+/** La semi-remorque n'existe que pour un tracteur : un camion porteur n'en garde aucune. */
+const effective = (values) => (isTractor(values.type) ? values : { ...values, trailer_plate_number: '' });
+
+/** Création : les champs facultatifs vides ne sont pas envoyés ; le statut n'est jamais saisi. */
 function buildPayload(values) {
   const payload = {};
-  Object.entries(values).forEach(([key, value]) => {
+  Object.entries(effective(values)).forEach(([key, value]) => {
+    if (!(key in EMPTY_VEHICLE)) return;
     const converted = toApi(key, value);
     if (converted !== null && converted !== '') payload[key] = converted;
   });
@@ -104,9 +139,12 @@ function buildPayload(values) {
  */
 function buildChanges(values, dirtyFields, defaults) {
   const changes = {};
-  Object.keys(dirtyFields).forEach((key) => {
-    if (!dirtyFields[key] || key === 'driver_id') return;
-    const next = toApi(key, values[key]);
+  const current = effective(values);
+  // Changer de type peut retirer la semi-remorque (camion porteur) sans toucher à son champ.
+  const keys = new Set([...Object.keys(dirtyFields).filter((key) => dirtyFields[key]), ...(dirtyFields.type ? ['trailer_plate_number'] : [])]);
+  keys.forEach((key) => {
+    if (key === 'driver_id' || !(key in EMPTY_VEHICLE)) return;
+    const next = toApi(key, current[key]);
     if (next !== toApi(key, defaults[key] ?? '')) changes[key] = next;
   });
   return Object.keys(changes).length > 0 ? changes : null;
@@ -117,17 +155,19 @@ const LABELS = {
   edit: { submit: 'Enregistrer les modifications', saving: 'Enregistrement…', failure: 'Impossible d’enregistrer les modifications.' },
 };
 
-/** Aide sous la plaque : aperçu de ce qui sera enregistré quand la saisie diffère. */
-function plateHint(value) {
+/** Aide sous une plaque : aperçu de ce qui sera enregistré quand la saisie diffère. */
+function plateHint(value, fallback) {
   const plate = normalizePlate(value);
-  return plate && plate !== value.trim() ? (
+  return plate && plate !== String(value ?? '').trim() ? (
     <>
       Sera enregistrée : <span className="font-mono font-medium text-slate-700">{plate}</span>
     </>
   ) : (
-    'Telle qu’inscrite sur le véhicule, par exemple TRSRLT0018.'
+    fallback
   );
 }
+
+const PLATE_INPUT = 'font-mono uppercase tracking-wide placeholder:font-sans placeholder:normal-case placeholder:tracking-normal';
 
 function mileageHint(value) {
   const digits = mileageDigits(value);
@@ -143,7 +183,7 @@ function mileageHint(value) {
  * @param {'create'|'edit'} props.mode
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb - Dernier élément : la page courante.
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb - Dernier élément : la page courante.
  * @param {Object} [props.defaultValues=EMPTY_VEHICLE]
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le véhicule (mutateAsync).
  * @param {(vehicle: Object|null) => void} props.onSaved - null : rien n'avait changé.
@@ -152,11 +192,12 @@ function mileageHint(value) {
  */
 export default function VehicleForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_VEHICLE, save, onSaved, onLeave, draft }) {
   const labels = LABELS[mode];
+  const initial = initialValues(defaultValues);
   const form = useEntityForm({
-    defaultValues,
+    defaultValues: initial,
     fieldLabels: FIELD_LABELS,
     failureMessage: labels.failure,
-    buildPayload: (values, { dirtyFields }) => (mode === 'create' ? buildPayload(values) : buildChanges(values, dirtyFields, defaultValues)),
+    buildPayload: (values, { dirtyFields }) => (mode === 'create' ? buildPayload(values) : buildChanges(values, dirtyFields, initial)),
     errorField: vehicleErrorField,
     save,
     onSaved,
@@ -169,9 +210,14 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
     watch,
     formState: { errors },
   } = form.methods;
+  const type = watch('type');
   const plate = watch('plate_number');
+  const trailerPlate = watch('trailer_plate_number');
   const mileage = watch('mileage');
   const maxYear = maxVehicleYear();
+  const tractor = isTractor(type);
+  // Ancienne remorque : son type reste affiché (et conservé) tant qu'on n'en choisit pas un autre.
+  const typeOptions = initial.type === LEGACY_TRAILER_TYPE ? [...VEHICLE_TYPE_OPTIONS, LEGACY_TRAILER_OPTION] : VEHICLE_TYPE_OPTIONS;
 
   return (
     <FormLayout
@@ -189,45 +235,64 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
         id="identification"
         icon={<TruckIcon className="h-5 w-5" />}
         title="Identification"
-        description="L’immatriculation inscrite sur le véhicule, son type et son statut."
+        description="Le type de véhicule, puis la ou les immatriculations inscrites sur le véhicule."
       >
         <div className="sm:col-span-2">
+          <VehicleTypeRadioGroup
+            {...register('type', {
+              required: 'Le type de véhicule est requis.',
+              // La règle de la semi-remorque dépend du type : contrôlée de nouveau au changement.
+              onChange: () => form.methods.formState.touchedFields.trailer_plate_number && form.methods.trigger('trailer_plate_number'),
+            })}
+            options={typeOptions}
+            value={type}
+            autoFocus={mode === 'create'}
+            error={errors.type?.message}
+          />
+        </div>
+        <div className={tractor ? '' : 'sm:col-span-2'}>
           <FormInput
-            label="Immatriculation"
+            label={tractor ? 'Immatriculation du tracteur' : 'Immatriculation'}
             name="plate_number"
             required
-            autoFocus={mode === 'create'}
             placeholder="Ex : TRSRLT0018"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
             maxLength={60}
-            inputClassName="font-mono uppercase tracking-wide placeholder:font-sans placeholder:normal-case placeholder:tracking-normal"
-            hint={plateHint(plate)}
+            inputClassName={PLATE_INPUT}
+            hint={plateHint(plate, tractor ? 'Inscrite sur le tracteur, par exemple TRSRLT0018.' : 'Telle qu’inscrite sur le véhicule, par exemple TRSRLT0018.')}
             register={register}
             error={errors.plate_number}
             rules={{ validate: validatePlate }}
           />
         </div>
-        <FormSelect
-          label="Type"
-          name="type"
-          required
-          placeholder="Sélectionner un type"
-          options={VEHICLE_TYPE_OPTIONS}
-          register={register}
-          error={errors.type}
-          rules={{ required: 'Le type de véhicule est requis.' }}
-        />
-        <FormSelect
-          label="Statut"
-          name="status"
-          required
-          options={VEHICLE_STATUS_OPTIONS}
-          register={register}
-          error={errors.status}
-          rules={{ required: 'Le statut est requis.' }}
-        />
+        {tractor && (
+          <FormInput
+            label="Immatriculation de la semi-remorque"
+            name="trailer_plate_number"
+            required
+            placeholder="Ex : SRCE0122"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={60}
+            inputClassName={PLATE_INPUT}
+            hint={plateHint(trailerPlate, 'Inscrite sur la semi-remorque attelée au tracteur.')}
+            register={register}
+            error={errors.trailer_plate_number}
+            rules={{ validate: validateTrailerPlate }}
+          />
+        )}
+        {mode === 'create' && (
+          <p className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600 ring-1 ring-inset ring-slate-200 sm:col-span-2">
+            <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+            <span>
+              Le véhicule est créé <span className="font-medium text-slate-800">Disponible</span>. Son statut suit ensuite ses missions
+              (traitement d’un conteneur) et sa maintenance, depuis sa fiche.
+            </span>
+          </p>
+        )}
       </FormSection>
 
       <FormSection
@@ -337,3 +402,67 @@ function FreeDriverSelect({ value, onChange, error }) {
     />
   );
 }
+
+/**
+ * Choix du type en cartes radio (flèches du clavier natives), chacune avec sa description, comme
+ * le choix du rôle d'un compte. Compatible react-hook-form : `{...register('type')}` est appliqué
+ * à chaque bouton radio ; le premier porte l'id « type » (récapitulatif des erreurs).
+ */
+const VehicleTypeRadioGroup = forwardRef(function VehicleTypeRadioGroup({ options, value, error, autoFocus, ...radioProps }, ref) {
+  const ids = useId();
+  const labelId = `${ids}-libelle`;
+  const errorId = `${ids}-erreur`;
+  return (
+    <div className="flex flex-col gap-2">
+      <p id={labelId} className="text-sm font-medium text-slate-700">
+        Type de véhicule <span className="text-red-600" aria-hidden="true">*</span>
+      </p>
+      <div
+        role="radiogroup"
+        aria-labelledby={labelId}
+        aria-required="true"
+        aria-describedby={error ? errorId : undefined}
+        aria-invalid={error ? true : undefined}
+        className="grid gap-2 sm:grid-cols-2"
+      >
+        {options.map((option, index) => {
+          const inputId = index === 0 ? 'type' : `${ids}-${option.value}`;
+          const descriptionId = `${ids}-${option.value}-description`;
+          const selected = value === option.value;
+          return (
+            <label
+              key={option.value}
+              htmlFor={inputId}
+              className={`flex min-h-11 cursor-pointer gap-3 rounded-xl p-3 ring-1 transition-colors duration-150 hover:bg-slate-50 has-focus-visible:ring-2 has-focus-visible:ring-slate-500 ${
+                selected ? 'bg-slate-50 ring-slate-900' : error ? 'ring-red-300' : 'ring-slate-200'
+              }`}
+            >
+              <input
+                {...radioProps}
+                ref={ref}
+                id={inputId}
+                type="radio"
+                value={option.value}
+                // Premier choix : point d'entrée du formulaire en création.
+                autoFocus={autoFocus && index === 0}
+                aria-describedby={descriptionId}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-slate-900 focus:outline-none"
+              />
+              <span className="flex flex-col">
+                <span className="text-sm font-medium text-slate-900">{option.label}</span>
+                <span id={descriptionId} className="text-xs text-slate-600">
+                  {TYPE_DESCRIPTIONS[option.value]}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {error && (
+        <p id={errorId} role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+});

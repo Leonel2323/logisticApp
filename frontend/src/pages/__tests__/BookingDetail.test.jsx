@@ -24,6 +24,14 @@ vi.mock('../../hooks/useBookings', () => ({ useBookingStats, useDeleteBooking })
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../../hooks/useContainers', () => ({ useContainers, useMarkContainerProcessed, useCancelContainerProcessing }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
+// Fenêtre « Marquer traité » : recherche de véhicules et chauffeurs simulée (aucun appel réseau).
+vi.mock('../../hooks/useVehicles', () => ({
+  useVehicleSearch: () => ({ vehicles: [], total: 0, isLoading: false, isError: false, searching: false, onSearch: () => {}, refetch: () => {} }),
+}));
+vi.mock('../../hooks/useDrivers', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useDrivers: () => ({ data: [], isLoading: false, isError: false, refetch: () => {} }),
+}));
 
 // Superviseur : crée des conteneurs, les traite et annule un traitement.
 const SUPERVISOR = ['containers:create', 'containers:process', 'containers:unprocess'];
@@ -235,12 +243,31 @@ describe('BookingDetail — interactions', () => {
     renderPage();
 
     const row = screen.getByRole('row', { name: /MSCU0000001/ });
-    await user.click(within(row).getByRole('button', { name: /marquer traité/i }));
+    await user.click(within(row).getByRole('button', { name: 'Marquer traité MSCU0000001' }));
+    const dialog = screen.getByRole('dialog', { name: 'Marquer traité MSCU0000001' });
+    await user.click(within(dialog).getByRole('button', { name: 'Marquer traité' }));
 
     expect(useMarkContainerProcessed).toHaveBeenCalled();
     expect(markProcessedMutate).toHaveBeenCalledTimes(1);
     // bookingId (clé des stats, telle que dans l'URL) et type : mise à jour immédiate des stats.
-    expect(markProcessedMutate.mock.calls[0][0]).toEqual({ id: 501, data: {}, bookingId: '103', type: '40FT' });
+    expect(markProcessedMutate.mock.calls[0][0]).toEqual({ id: 501, data: {}, bookingId: '103', type: '40FT', inlineError: true });
+  });
+
+  it('montre sur téléphone une carte par conteneur : lien, type, état en clair, traitement et action', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const cards = within(screen.getByRole('list', { name: 'Conteneurs du booking' })).getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole('link', { name: 'MSCU0000001' })).toHaveAttribute('href', '/containers/501');
+    expect(cards[0]).toHaveTextContent('Plein');
+    expect(cards[0]).not.toHaveTextContent('PLEIN');
+    expect(cards[0]).toHaveTextContent('En attente');
+    expect(cards[1]).toHaveTextContent('Traité');
+    expect(within(cards[1]).getByRole('button', { name: 'Annuler le traitement de MSCU0000002' })).toBeInTheDocument();
+
+    await user.click(within(cards[0]).getByRole('button', { name: 'Marquer traité MSCU0000001' }));
+    expect(screen.getByRole('dialog', { name: 'Marquer traité MSCU0000001' })).toBeInTheDocument();
   });
 
   it('ne propose pas « Marquer traité » pour un conteneur déjà traité', () => {
@@ -300,19 +327,16 @@ describe('BookingDetail — états intermédiaires', () => {
     expect(screen.getByRole('status', { name: 'Chargement du booking' })).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('pendant un traitement, indique la ligne concernée et bloque les autres boutons (pas de double envoi)', () => {
-    useContainers.mockReturnValue({
-      data: { containers: [...CONTAINERS, { id: 503, container_number: 'MSCU0000003', type: '20FT', state: 'PLEIN', is_processed: false }] },
-      isLoading: false,
-    });
+  it('pendant un traitement, la fenêtre bloque un second envoi (pas de double traitement)', async () => {
+    const user = userEvent.setup();
     useMarkContainerProcessed.mockReturnValue({ mutate: markProcessedMutate, isPending: true, variables: { id: 501 } });
-
     renderPage();
 
-    expect(within(screen.getByRole('row', { name: /MSCU0000001/ })).getByRole('button')).toHaveTextContent('Traitement...');
-    const other = within(screen.getByRole('row', { name: /MSCU0000003/ })).getByRole('button');
-    expect(other).toHaveTextContent('Marquer traité');
-    expect(other).toBeDisabled();
+    await user.click(within(screen.getByRole('row', { name: /MSCU0000001/ })).getByRole('button', { name: 'Marquer traité MSCU0000001' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Marquer traité MSCU0000001' });
+    expect(within(dialog).getByRole('button', { name: 'Traitement…' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Annuler' })).toBeDisabled();
   });
 
   it('pagine les conteneurs par 10 et annonce leur nombre', async () => {
@@ -627,5 +651,57 @@ describe('BookingDetail — filtres des conteneurs dans l’URL', () => {
     renderPage('/bookings/103?type=99FT&state=MOUILLE&status=x&page=-1');
 
     expect(useContainers).toHaveBeenLastCalledWith({ booking_id: '103', page: 1, limit: 10 });
+  });
+});
+
+describe('BookingDetail — retour vers la page d’origine', () => {
+  const FROM_CLIENT = { from: '/clients/5', fromState: { from: '/clients?type=imp_exp' } };
+
+  function renderFrom(state) {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/bookings/103', state }]}>
+        <Routes>
+          <Route path="/bookings/:id" element={<BookingDetail />} />
+          <Route path="/bookings/:id/edit" element={<LocationProbe />} />
+          <Route path="/clients/:id" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('opened from a client: says so and goes back to that client as it was left; the breadcrumb stays on the list', async () => {
+    renderFrom(FROM_CLIENT);
+
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Bookings' })).toHaveAttribute('href', '/bookings');
+    await userEvent.click(screen.getByRole('link', { name: 'Retour au client' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/clients/5');
+    expect(screen.getByTestId('from')).toHaveTextContent('/clients?type=imp_exp');
+  });
+
+  it('opened from the notifications: « Retour aux notifications »', () => {
+    renderFrom({ from: '/notifications?categorie=bookings' });
+
+    expect(screen.getByRole('link', { name: 'Retour aux notifications' })).toHaveAttribute('href', '/notifications?categorie=bookings');
+  });
+
+  it('the client link brings back to this booking, and its own origin is kept', async () => {
+    renderFrom({ from: '/bookings?status=retard' });
+
+    await userEvent.click(screen.getByRole('link', { name: 'CLIENT ALPHA' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/clients/5');
+    expect(screen.getByTestId('from')).toHaveTextContent('/bookings/103');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/bookings?status=retard' });
+  });
+
+  it('the edit form keeps the whole origin for the detail shown after saving', async () => {
+    asUser(['bookings:update']);
+    renderFrom(FROM_CLIENT);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Modifier' }));
+
+    expect(screen.getByTestId('from')).toHaveTextContent('/clients/5');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/clients?type=imp_exp' });
   });
 });

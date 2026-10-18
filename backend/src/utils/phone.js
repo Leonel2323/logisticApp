@@ -46,4 +46,13 @@ function extractPhones(value) {
   return { phones, invalid };
 }
 
-module.exports = { DEFAULT_PHONE_COUNTRY, E164_PATTERN, PHONE_EXAMPLES, toE164, extractPhones };
+// Affichage lisible, comme à l'écran (frontend utils/phone.js) : un numéro camerounais groupé
+// (+237 6 99 00 11 22), un numéro étranger tel quel.
+const CAMEROON_DISPLAY = /^\+237([26])(\d{2})(\d{2})(\d{2})(\d{2})$/;
+
+function formatPhone(value) {
+  const match = CAMEROON_DISPLAY.exec(String(value ?? ''));
+  return match ? `+237 ${match.slice(1).join(' ')}` : String(value ?? '');
+}
+
+module.exports = { DEFAULT_PHONE_COUNTRY, E164_PATTERN, PHONE_EXAMPLES, toE164, extractPhones, formatPhone };

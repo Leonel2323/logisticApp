@@ -154,7 +154,7 @@ const vehicleHint = (vehicle) => (vehicle ? [VEHICLE_TYPE_LABELS[vehicle.type], 
  * @param {'create'|'edit'} props.mode
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb
  * @param {Object} props.defaultValues
  * @param {{ id: number, plate_number: string, type?: string, brand?: string, model?: string }|null} [props.initialVehicle] -
  *   modification : véhicule de la transaction (sa plaque s'affiche avant toute recherche).

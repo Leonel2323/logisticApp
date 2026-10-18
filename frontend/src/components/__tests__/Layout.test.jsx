@@ -72,7 +72,7 @@ describe('Layout — structure', () => {
       'Véhicules',
       'Chauffeurs',
       'Carburant',
-      'Import Excel',
+      'Import de fichiers',
     ]);
   });
 
@@ -98,7 +98,7 @@ describe('Layout — structure', () => {
     renderLayout();
 
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
-    expect(within(nav).getByRole('link', { name: 'Import Excel' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Import de fichiers' })).toBeInTheDocument();
   });
 
   it('shows « Comptes » (account administration) to whoever may read the accounts', () => {

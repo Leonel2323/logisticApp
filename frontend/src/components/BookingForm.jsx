@@ -102,7 +102,7 @@ function buildChanges(values, dirtyFields) {
  * @param {'create'|'edit'} props.mode
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb
  * @param {Object} [props.defaultValues=EMPTY_BOOKING]
  * @param {(payload: Object) => Promise<Object>} props.save
  * @param {(booking: Object|null) => void} props.onSaved - null : rien n'avait changé.

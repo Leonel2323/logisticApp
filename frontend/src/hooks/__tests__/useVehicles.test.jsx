@@ -4,8 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   VEHICLE_STATS_KEY,
   useAssignDriver,
+  useAttachToTractor,
   useCreateVehicle,
   useDeleteVehicle,
+  useEndMaintenance,
+  useEndMission,
+  useStartMaintenance,
   useFreeVehicles,
   useUnassignDriver,
   useUpdateVehicle,
@@ -29,6 +33,10 @@ const { vehicleService, driverService } = vi.hoisted(() => ({
     deleteVehicle: vi.fn(),
     assignDriver: vi.fn(),
     unassignDriver: vi.fn(),
+    endMission: vi.fn(),
+    startMaintenance: vi.fn(),
+    endMaintenance: vi.fn(),
+    attachToTractor: vi.fn(),
   },
   driverService: { getDrivers: vi.fn() },
 }));
@@ -114,9 +122,9 @@ describe('écritures : cache tenu à jour', () => {
     vehicleService.createVehicle.mockResolvedValue({ id: 8 });
     const { result, invalidate } = setup(() => useCreateVehicle());
 
-    await act(() => result.current.mutateAsync({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' }));
+    await act(() => result.current.mutateAsync({ plate_number: 'TRSRLT0018', type: 'PORTEUR' }));
 
-    expect(vehicleService.createVehicle).toHaveBeenCalledWith({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' });
+    expect(vehicleService.createVehicle).toHaveBeenCalledWith({ plate_number: 'TRSRLT0018', type: 'PORTEUR' });
     expect(invalidatedKeys(invalidate)).toEqual(DEPENDENTS);
   });
 
@@ -158,6 +166,42 @@ describe('écritures : cache tenu à jour', () => {
 
     expect(vehicleService.unassignDriver).toHaveBeenCalledWith(7, { reason: undefined });
     expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, vehicleKey(7)]);
+  });
+
+  it('ending a mission sends the displayed mission and the note, then refreshes the vehicle', async () => {
+    vehicleService.endMission.mockResolvedValue({ vehicle: { id: 7 }, mission: { id: 40 } });
+    const { result, invalidate } = setup(() => useEndMission());
+
+    await act(() => result.current.mutateAsync({ id: 7, missionId: 40, reason: 'Retour au parc' }));
+
+    expect(vehicleService.endMission).toHaveBeenCalledWith(7, { missionId: 40, reason: 'Retour au parc' });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, vehicleKey(7)]);
+  });
+
+  it('starting and ending a maintenance refresh the vehicle', async () => {
+    vehicleService.startMaintenance.mockResolvedValue({ id: 7, status: 'maintenance' });
+    vehicleService.endMaintenance.mockResolvedValue({ id: 7, status: 'disponible' });
+    const start = setup(() => useStartMaintenance());
+    const end = setup(() => useEndMaintenance());
+
+    await act(() => start.result.current.mutateAsync({ id: 7, reason: 'Vidange' }));
+    await act(() => end.result.current.mutateAsync({ id: 7 }));
+
+    expect(vehicleService.startMaintenance).toHaveBeenCalledWith(7, { reason: 'Vidange' });
+    expect(vehicleService.endMaintenance).toHaveBeenCalledWith(7, { reason: undefined });
+    expect(invalidatedKeys(start.invalidate)).toEqual([...DEPENDENTS, vehicleKey(7)]);
+    expect(invalidatedKeys(end.invalidate)).toEqual([...DEPENDENTS, vehicleKey(7)]);
+  });
+
+  it('attaching a former trailer drops its detail (archived) and refreshes the tractor', async () => {
+    vehicleService.attachToTractor.mockResolvedValue({ tractor: { id: 4 }, trailer: { id: 7 } });
+    const { result, invalidate, remove } = setup(() => useAttachToTractor());
+
+    await act(() => result.current.mutateAsync({ id: 7, tractorId: '4' }));
+
+    expect(vehicleService.attachToTractor).toHaveBeenCalledWith(7, { tractorId: 4, reason: undefined });
+    expect(remove).toHaveBeenCalledWith({ queryKey: ['vehicle', '7'] });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, vehicleKey(4)]);
   });
 
   it('a refused write leaves the cache untouched', async () => {

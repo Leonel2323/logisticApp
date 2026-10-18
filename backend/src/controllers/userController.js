@@ -10,6 +10,14 @@ async function list(req, res, next) {
   }
 }
 
+async function stats(req, res, next) {
+  try {
+    return success(res, await userService.getStats());
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function detail(req, res, next) {
   try {
     const user = await userService.getUser(req.params.id);
@@ -49,4 +57,4 @@ async function resetPassword(req, res, next) {
   }
 }
 
-module.exports = { list, detail, create, update, resetPassword };
+module.exports = { list, stats, detail, create, update, resetPassword };

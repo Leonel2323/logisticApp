@@ -138,3 +138,48 @@ export function useUnassignDriver() {
     onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
   });
 }
+
+// Changements d'état : la fiche (et ses missions), les listes, les indicateurs et les chauffeurs
+// (ils affichent le statut de leur véhicule).
+
+/** Variables : { id, missionId, reason }. */
+export function useEndMission() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, missionId, reason }) => vehicleService.endMission(id, { missionId, reason }),
+    onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
+  });
+}
+
+/** Variables : { id, reason }. */
+export function useStartMaintenance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }) => vehicleService.startMaintenance(id, { reason }),
+    onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
+  });
+}
+
+/** Variables : { id, reason }. */
+export function useEndMaintenance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }) => vehicleService.endMaintenance(id, { reason }),
+    onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
+  });
+}
+
+/**
+ * Variables : { id, tractorId, reason }. La remorque est archivée : sa fiche est retirée du cache
+ * (la recharger donnerait un 404), celle du tracteur est rafraîchie.
+ */
+export function useAttachToTractor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, tractorId, reason }) => vehicleService.attachToTractor(id, { tractorId: Number(tractorId), reason }),
+    onSuccess: (_result, { id, tractorId }) => {
+      queryClient.removeQueries({ queryKey: vehicleKey(id) });
+      invalidateDependents(queryClient, tractorId);
+    },
+  });
+}

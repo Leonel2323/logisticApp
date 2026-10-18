@@ -3,9 +3,12 @@ import {
   canAssignDriver,
   canDeleteVehicle,
   canEditVehicle,
+  canEndMission,
+  canManageMaintenance,
   deleteBlockedHint,
   deleteBlockedReason,
   driverChangeBlockedReason,
+  maintenanceBlockedReason,
 } from '../vehicleAccess';
 
 const can = (...permissions) => (permission) => permissions.includes(permission);
@@ -17,12 +20,23 @@ describe('vehicleAccess', () => {
     expect(canEditVehicle(can('vehicles:read'))).toBe(false);
     expect(canAssignDriver(can('vehicles:assign'))).toBe(true);
     expect(canAssignDriver(can('vehicles:update'))).toBe(false);
+    expect(canEndMission(can('vehicles:end_mission'))).toBe(true);
+    expect(canEndMission(can('vehicles:update'))).toBe(false);
+    expect(canManageMaintenance(can('vehicles:update'))).toBe(true);
+    expect(canManageMaintenance(can('vehicles:end_mission'))).toBe(false);
+  });
+
+  it('explains why a vehicle cannot go into maintenance, like the server', () => {
+    expect(maintenanceBlockedReason(VEHICLE)).toBeNull();
+    expect(maintenanceBlockedReason({ ...VEHICLE, status: 'en_mission' })).toBe(
+      'Ce véhicule est en mission : terminez la mission avant de le mettre en maintenance.'
+    );
   });
 
   it('explains why a vehicle cannot be deleted, like the server', () => {
     expect(deleteBlockedReason(VEHICLE)).toBeNull();
     expect(deleteBlockedReason({ ...VEHICLE, status: 'en_mission' })).toBe(
-      'Ce véhicule est en mission : passez-le en « Disponible » ou « En maintenance » avant de le supprimer.'
+      'Ce véhicule est en mission : terminez la mission avant de le supprimer.'
     );
     expect(deleteBlockedReason({ ...VEHICLE, has_movements: true })).toBe(
       "Ce véhicule figure dans l'historique des conteneurs, qui doit être conservé."

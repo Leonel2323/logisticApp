@@ -62,7 +62,7 @@ const TRANSACTIONS = [
     cost_per_liter: 830,
     cost_per_km: 539.5,
     consumption_l_per_100km: 65,
-    vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', brand: 'Mercedes', model: 'Actros', is_deleted: false },
+    vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', brand: 'Mercedes', model: 'Actros', is_deleted: false },
     recorded_by: 'Awa Ndiaye',
     anomalies: [{ code: 'consommation_elevee', ratio: 2.18, value: 65, reference: 29.88 }],
   },
@@ -78,7 +78,7 @@ const TRANSACTIONS = [
     cost_per_liter: 830,
     cost_per_km: null,
     consumption_l_per_100km: null,
-    vehicle: { id: 8, plate_number: 'LT1234AB', type: 'CAMION', brand: null, model: null, is_deleted: false },
+    vehicle: { id: 8, plate_number: 'LT1234AB', type: 'PORTEUR', brand: null, model: null, is_deleted: false },
     recorded_by: null,
     anomalies: [],
   },
@@ -153,7 +153,7 @@ beforeEach(() => {
   mockList();
   mockStats();
   h.useFuelStations.mockReturnValue({ data: [{ name: 'Total Bonabéri', count: 12 }, { name: 'Tradex Bassa', count: 3 }], isLoading: false });
-  h.useVehicleSearch.mockReturnValue({ vehicles: [{ id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR' }], total: 1, isLoading: false, searching: false, onSearch: vi.fn() });
+  h.useVehicleSearch.mockReturnValue({ vehicles: [{ id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI' }], total: 1, isLoading: false, searching: false, onSearch: vi.fn() });
   h.useVehicle.mockReturnValue({ data: undefined, isError: false });
   h.useDeleteFuelTransaction.mockReturnValue({ mutate: h.deleteMutate, isPending: false });
   h.useExportFuel.mockReturnValue({ mutate: h.exportMutate, isPending: false });

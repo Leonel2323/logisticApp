@@ -44,8 +44,8 @@ const OPERATOR = ['fuel:read', 'fuel:create'];
 const asUser = (permissions = MANAGER) => h.useAuth.mockReturnValue({ user: { id: 1 }, can: (p) => permissions.includes(p) });
 
 const VEHICLES = [
-  { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', brand: 'Mercedes', model: 'Actros', mileage: 152300 },
-  { id: 8, plate_number: 'LT1234AB', type: 'CAMION', brand: null, model: null, mileage: null },
+  { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', brand: 'Mercedes', model: 'Actros', mileage: 152300 },
+  { id: 8, plate_number: 'LT1234AB', type: 'PORTEUR', brand: null, model: null, mileage: null },
 ];
 const TRANSACTION = {
   id: 31,
@@ -58,7 +58,7 @@ const TRANSACTION = {
   previous_mileage: 152300,
   distance_km: 400,
   cost_per_liter: 826.56,
-  vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', brand: 'Mercedes', model: 'Actros', is_deleted: false, mileage: 152700, driver: null },
+  vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', brand: 'Mercedes', model: 'Actros', is_deleted: false, mileage: 152700, driver: null },
   anomalies: [],
 };
 

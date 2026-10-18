@@ -4,6 +4,7 @@ import { useBookingListStats, useBookings, useDeleteBooking, useShippingCompanie
 import { useClientSearch } from '../hooks/useClientSearch';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
+import OriginLink from '../components/OriginLink';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Table from '../components/Table';
@@ -16,7 +17,21 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
-import { AlertIcon, CheckCircleIcon, ClockIcon, DocumentIcon, EyeIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons';
+import CardRow from '../components/CardRow';
+import {
+  AlertIcon,
+  BuildingIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  ContainerIcon,
+  DocumentIcon,
+  EyeIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+  UserIcon,
+} from '../components/icons';
 import { DraftsButton } from '../components/DraftsNotice';
 import { formatDate } from '../utils/date';
 import { PAGE_SIZES, readId, readPagination, readText } from '../utils/listParams';
@@ -137,7 +152,7 @@ export default function Bookings() {
     {
       key: 'booking_number',
       label: 'N° Booking',
-      render: (booking) => <BookingNumberLink booking={booking} state={linkState} />,
+      render: (booking) => <BookingNumberLink booking={booking} state={linkState} className="inline-flex min-h-6 items-center" />,
     },
     { key: 'shipping_company', label: 'Compagnie', wrap: true },
     { key: 'client', label: 'Client', wrap: true, render: (booking) => <ClientCell booking={booking} /> },
@@ -375,12 +390,12 @@ function ClientCell({ booking }) {
   if (!booking.client_id) return <span className="text-slate-500">—</span>;
   return (
     <div className="min-w-0">
-      <Link
+      <OriginLink
         to={`/clients/${booking.client_id}`}
-        className={`block break-words rounded font-medium text-slate-900 hover:underline ${FOCUS_RING}`}
+        className={`flex min-h-6 items-center break-words rounded font-medium text-slate-900 hover:underline ${FOCUS_RING}`}
       >
         {booking.client_name ?? `Client #${booking.client_id}`}
-      </Link>
+      </OriginLink>
       {booking.client_code && <p className="font-mono text-xs tabular-nums text-slate-500">{booking.client_code}</p>}
     </div>
   );
@@ -399,48 +414,83 @@ function Period({ booking }) {
   );
 }
 
+/** « 4 rattachés sur 6 prévus » (sans quantité prévue : les rattachés seulement). */
+function containersLabel(booking) {
+  const attached = Number(booking.attached_count ?? 0);
+  const planned = booking.planned_quantity == null ? null : Number(booking.planned_quantity);
+  const rattaches = `${attached} rattaché${attached > 1 ? 's' : ''}`;
+  return planned == null ? rattaches : `${rattaches} sur ${planned} prévu${planned > 1 ? 's' : ''}`;
+}
+
+/**
+ * Booking sur téléphone et tablette, sur le modèle des cartes Chauffeurs : identité (numéro,
+ * statut, retard), informations précédées d'une icône, actions sur deux colonnes (cibles 44 px).
+ */
 function BookingCard({ booking, linkState, formState, canUpdate, canDelete, onDelete }) {
+  const number = booking.booking_number;
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
-        <BookingNumberLink booking={booking} state={linkState} className="inline-flex min-h-11 items-center sm:min-h-0" />
-        <div className="flex flex-col items-end gap-1">
-          <StatusBadge status={booking.status} />
-          <BookingDelay status={booking.status} daysPastEnd={booking.days_past_end} />
+      <div className="flex items-start gap-3">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 ring-1 ring-inset ring-slate-300/60"
+          aria-hidden="true"
+        >
+          <DocumentIcon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <BookingNumberLink booking={booking} state={linkState} className="inline-flex min-h-11 items-center break-all sm:min-h-6" />
+            <StatusBadge status={booking.status} />
+          </div>
+          {/* Retard en jours, sous le numéro (rien pour un booking à l'heure ou clôturé). */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 empty:hidden">
+            <BookingDelay status={booking.status} daysPastEnd={booking.days_past_end} />
+          </div>
         </div>
       </div>
-      <dl className="mt-3 flex-1 space-y-2 text-sm">
-        <div className="flex justify-between gap-3">
-          <dt className="text-slate-500">Compagnie</dt>
-          <dd className="text-right font-medium text-slate-800">{booking.shipping_company}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-slate-500">Client</dt>
-          <dd className="min-w-0 text-right">
-            <ClientCell booking={booking} />
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-slate-500">Période</dt>
-          <dd className="text-right">
-            <Period booking={booking} />
-          </dd>
-        </div>
+
+      <dl className="mt-4 flex-1 space-y-2 text-sm">
+        <CardRow icon={<BuildingIcon className="h-4 w-4" />} label="Compagnie maritime">
+          <span className="break-words font-medium text-slate-800">{booking.shipping_company}</span>
+        </CardRow>
+        <CardRow icon={<UserIcon className="h-4 w-4" />} label="Client">
+          {booking.client_id ? (
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <OriginLink
+                to={`/clients/${booking.client_id}`}
+                className={`-my-2.5 inline-flex min-h-11 items-center break-words rounded text-slate-800 hover:text-slate-900 hover:underline sm:my-0 sm:min-h-6 ${FOCUS_RING}`}
+              >
+                {booking.client_name ?? `Client #${booking.client_id}`}
+              </OriginLink>
+              {booking.client_code && <span className="font-mono text-xs tabular-nums text-slate-500">{booking.client_code}</span>}
+            </span>
+          ) : (
+            <span className="text-slate-500">Sans client</span>
+          )}
+        </CardRow>
+        <CardRow icon={<CalendarIcon className="h-4 w-4" />} label="Période">
+          <Period booking={booking} />
+        </CardRow>
+        <CardRow icon={<ContainerIcon className="h-4 w-4" />} label="Conteneurs">
+          <span className="tabular-nums text-slate-700">{containersLabel(booking)}</span>
+        </CardRow>
       </dl>
-      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
-        <CardAction to={`/bookings/${booking.id}`} state={linkState} tone="view" label={`Voir ${booking.booking_number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
+
+      {/* Très petit écran : icônes sur une ligne ; sinon deux colonnes (dernière pleine largeur si impair). */}
+      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 min-[375px]:grid min-[375px]:grid-cols-2 min-[375px]:[&>*:last-child:nth-child(odd)]:col-span-2">
+        <CardAction to={`/bookings/${booking.id}`} state={linkState} tone="view" label={`Voir ${number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canUpdate && (
           <CardAction
             to={`/bookings/${booking.id}/edit`}
             state={formState}
             tone="edit"
-            label={`Modifier ${booking.booking_number}`}
+            label={`Modifier ${number}`}
             text="Modifier"
             icon={<PencilIcon className="h-4 w-4" />}
           />
         )}
         {canDelete && (
-          <CardAction onClick={onDelete} tone="danger" label={`Supprimer ${booking.booking_number}`} text="Supprimer" icon={<TrashIcon className="h-4 w-4" />} />
+          <CardAction onClick={onDelete} tone="danger" label={`Supprimer ${number}`} text="Supprimer" icon={<TrashIcon className="h-4 w-4" />} />
         )}
       </div>
     </article>

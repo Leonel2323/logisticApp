@@ -67,7 +67,18 @@ describe('modification d\'un compte', () => {
 
 describe('liste des comptes', () => {
   it('filters by role and status, with the default pagination', () => {
-    expect(check(list, { role: 'viewer', is_active: 'true' }).value).toEqual({ role: 'viewer', is_active: true, page: 1, limit: 20 });
+    expect(check(list, { role: 'viewer', is_active: 'true' }).value).toEqual({ role: 'viewer', is_active: true, page: 1, limit: 10 });
+  });
+
+  it('searches a name or an e-mail (trimmed), and filters the temporary passwords', () => {
+    expect(check(list, { search: '  awa ', must_change_password: 'true' }).value).toEqual({
+      search: 'awa',
+      must_change_password: true,
+      page: 1,
+      limit: 10,
+    });
+    expect(check(list, { search: '' }).value).toEqual({ page: 1, limit: 10 });
+    expect(check(list, { search: 'x'.repeat(101) }).error).toBe('La recherche ne doit pas dépasser 100 caractères.');
   });
 });
 

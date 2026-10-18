@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ContainerDetail from '../ContainerDetail';
+import LocationProbe from '../../test/LocationProbe';
 
 const {
   useContainer,
@@ -33,6 +34,14 @@ const {
 vi.mock('../../hooks/useContainers', () => ({ useContainer, useDeleteContainer, useMarkContainerProcessed, useCancelContainerProcessing }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+// Fenêtre « Marquer traité » : recherche de véhicules et chauffeurs simulée (aucun appel réseau).
+vi.mock('../../hooks/useVehicles', () => ({
+  useVehicleSearch: () => ({ vehicles: [], total: 0, isLoading: false, isError: false, searching: false, onSearch: () => {}, refetch: () => {} }),
+}));
+vi.mock('../../hooks/useDrivers', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useDrivers: () => ({ data: [], isLoading: false, isError: false, refetch: () => {} }),
+}));
 
 const ADMIN = [
   'containers:read', 'containers:create', 'containers:update', 'containers:update_any',
@@ -278,20 +287,25 @@ describe('ContainerDetail — actions selon le rôle', () => {
     expect(screen.getByRole('button', { name: 'Supprimer' })).toBeEnabled();
   });
 
-  it('marks the container as processed, with what the stats need', async () => {
+  it('marks the container as processed from its dialog, with what the stats need', async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByRole('button', { name: 'Marquer traité' }));
+    const dialog = screen.getByRole('dialog', { name: /Marquer traité/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Marquer traité' }));
 
-    expect(markMutate).toHaveBeenCalledWith({ id: 501, data: {}, bookingId: 103, type: '40HC' });
+    expect(markMutate).toHaveBeenCalledWith({ id: 501, data: {}, bookingId: 103, type: '40HC', inlineError: true }, expect.any(Object));
   });
 
-  it('shows the processing in progress and blocks a second click', () => {
+  it('shows the processing in progress and blocks a second click', async () => {
+    const user = userEvent.setup();
     useMarkContainerProcessed.mockReturnValue({ mutate: markMutate, isPending: true });
     renderPage();
 
-    expect(screen.getByRole('button', { name: 'Traitement…' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Marquer traité' }));
+
+    expect(within(screen.getByRole('dialog', { name: /Marquer traité/ })).getByRole('button', { name: 'Traitement…' })).toBeDisabled();
   });
 
   it('a processed container can be unprocessed (with a reason), not processed again', async () => {
@@ -459,5 +473,44 @@ describe('ContainerDetail — chargement et erreurs', () => {
     renderPage();
 
     expect(screen.getByRole('status', { name: 'Chargement du conteneur' })).toBeInTheDocument();
+  });
+});
+
+describe('ContainerDetail — retour vers la page d’origine', () => {
+  function renderFrom(state) {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/containers/501', state }]}>
+        <Routes>
+          <Route path="/containers/:id" element={<ContainerDetail />} />
+          <Route path="/bookings/:id" element={<LocationProbe />} />
+          <Route path="/clients/:id" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('opened from a client: « Retour au client »', () => {
+    renderFrom({ from: '/clients/62' });
+
+    expect(screen.getByRole('link', { name: 'Retour au client' })).toHaveAttribute('href', '/clients/62');
+  });
+
+  it('the booking link brings back to this container, its origin kept', async () => {
+    renderFrom({ from: '/containers?type=40HC' });
+
+    await userEvent.click(within(screen.getByRole('region', { name: 'Rattachement' })).getByRole('link', { name: 'ZU1400003' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/bookings/103');
+    expect(screen.getByTestId('from')).toHaveTextContent('/containers/501');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/containers?type=40HC' });
+  });
+
+  it('the client link too', async () => {
+    renderFrom(undefined);
+
+    await userEvent.click(within(screen.getByRole('region', { name: 'Rattachement' })).getByRole('link', { name: 'WOURI LOGISTICS' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/clients/62');
+    expect(screen.getByTestId('from')).toHaveTextContent('/containers/501');
   });
 });

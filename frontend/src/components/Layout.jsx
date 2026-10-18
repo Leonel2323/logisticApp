@@ -17,7 +17,7 @@ const links = [
   { to: '/vehicles', label: 'Véhicules', permission: 'vehicles:read' },
   { to: '/drivers', label: 'Chauffeurs', permission: 'drivers:read' },
   { to: '/fuel', label: 'Carburant', permission: 'fuel:read' },
-  { to: '/import', label: 'Import Excel', permission: 'imports:create' },
+  { to: '/import', label: 'Import de fichiers', permission: 'imports:create' },
   { to: '/admin/users', label: 'Comptes', permission: 'users:read' },
 ];
 

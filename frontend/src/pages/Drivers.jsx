@@ -12,6 +12,7 @@ import StatCard from '../components/StatCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
+import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import AssignVehicleDialog from '../components/AssignVehicleDialog';
 import { CategoryTag, DriverAvatar, DriverLink, DriverStatusBadge, PermitBadge } from '../components/DriverBadges';
@@ -547,20 +548,6 @@ function DriverCard({ driver, linkState, formState, canEdit, canAssign, canDelet
         )}
       </div>
     </article>
-  );
-}
-
-function CardRow({ icon, label, children }) {
-  // Icône alignée sur la première ligne du texte (h-5 = interligne de text-sm), même quand
-  // la valeur occupe deux lignes.
-  return (
-    <div className="flex items-start gap-2.5">
-      <dt className="flex h-5 w-4 shrink-0 items-center justify-center text-slate-400">
-        {icon}
-        <span className="sr-only">{label}</span>
-      </dt>
-      <dd className="min-w-0 flex-1 leading-5">{children}</dd>
-    </div>
   );
 }
 

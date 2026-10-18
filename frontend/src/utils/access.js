@@ -26,7 +26,7 @@ export function initials(name) {
 const RESOURCES = [
   ['bookings', 'Bookings'],
   ['containers', 'Conteneurs'],
-  ['imports', 'Import Excel'],
+  ['imports', 'Import de fichiers'],
   ['clients', 'Clients'],
   ['vehicles', 'Véhicules'],
   ['drivers', 'Chauffeurs'],
@@ -64,7 +64,7 @@ export function describeAccess(permissions = []) {
     resource,
     label,
     actions: ACTIONS.filter(([action]) => granted.has(`${resource}:${action}`)).map(([, text]) =>
-      // Import Excel : une seule action, plus parlante au verbe.
+      // Import de fichiers : une seule action, plus parlante au verbe.
       resource === 'imports' ? 'importer' : text
     ),
   })).filter(({ actions }) => actions.length > 0);

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useCancelContainerProcessing, useContainer, useDeleteContainer, useMarkContainerProcessed } from '../hooks/useContainers';
-import { useHereAsReturn } from '../hooks/useReturnTo';
+import { useCancelContainerProcessing, useContainer, useDeleteContainer } from '../hooks/useContainers';
+import ProcessContainerDialog from '../components/ProcessContainerDialog';
+import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
+import OriginLink from '../components/OriginLink';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import StatusBadge from '../components/StatusBadge';
@@ -39,20 +41,12 @@ const PRIMARY = `${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 
 const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Africa/Douala' });
 const plural = (count, singular, pluralForm) => (count > 1 ? pluralForm : singular);
 
-/** Liste d'origine transmise par la liste (filtres compris) ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/containers';
-}
-
 export default function ContainerDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const backTo = listOrigin(location.state?.from);
-  const backState = location.state?.fromState ?? null;
-  // Ouverte depuis la fiche d'un booking : on y retourne, et on le dit.
-  const fromBooking = backTo.startsWith('/bookings/');
-  const listHref = fromBooking ? '/containers' : backTo;
+  // Retour à la page d'origine (liste filtrée, autre fiche, notifications…), sinon à la liste.
+  const origin = useOrigin('/containers');
   const validId = readId(id);
   // Formulaire ouvert d'ici (Modifier) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -60,17 +54,18 @@ export default function ContainerDetail() {
   const { can, user } = useAuth();
   const { showToast } = useToast();
   const { data: container, isLoading, isError, error, refetch } = useContainer(validId);
-  const markProcessed = useMarkContainerProcessed();
   const cancelProcessing = useCancelContainerProcessing();
   const deleteContainer = useDeleteContainer();
+  // « Marquer traité » : choix du véhicule et du chauffeur dans une fenêtre.
+  const [processOpen, setProcessOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const backLink = (
-    <Link to={backTo} state={backState} className={`${OUTLINE} col-span-2`}>
+    <Link to={origin.to} state={origin.state} className={`${OUTLINE} col-span-2`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      {fromBooking ? 'Retour au booking' : 'Retour à la liste'}
+      {origin.label}
     </Link>
   );
 
@@ -108,7 +103,6 @@ export default function ContainerDetail() {
   // Le serveur refuse de perdre un historique : on le dit avant, bouton désactivé.
   const deleteBlocked = movements.length > 0;
   const deleteReason = `Suppression impossible : ce conteneur a ${movements.length} ${plural(movements.length, 'mouvement', 'mouvements')} dans son historique.`;
-  const processing = markProcessed.isPending;
   const statsVariables = { bookingId: container.booking_id, type: container.type };
 
   function openDelete() {
@@ -121,8 +115,8 @@ export default function ContainerDetail() {
     deleteContainer.mutate(container.id, {
       onSuccess: () => {
         showToast(`Conteneur « ${number} » supprimé.`);
-        // Retour à la liste d'origine (filtres compris) ; elle ne le montre plus.
-        navigate(backTo, { replace: true, state: backState });
+        // Retour à la page d'origine (filtres compris) ; elle ne le montre plus.
+        navigate(origin.to, { replace: true, state: origin.state });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -140,7 +134,7 @@ export default function ContainerDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Conteneurs
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">
@@ -181,18 +175,9 @@ export default function ContainerDetail() {
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
             {backLink}
             {canProcess && (
-              <button
-                type="button"
-                onClick={() => markProcessed.mutate({ id: container.id, data: {}, ...statsVariables })}
-                disabled={processing}
-                className={`${PRIMARY} col-span-2`}
-              >
-                {processing ? (
-                  <span className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin" aria-hidden="true" />
-                ) : (
-                  <CheckIcon className="h-4 w-4" />
-                )}
-                {processing ? 'Traitement…' : 'Marquer traité'}
+              <button type="button" onClick={() => setProcessOpen(true)} className={`${PRIMARY} col-span-2`}>
+                <CheckIcon className="h-4 w-4" />
+                Marquer traité
               </button>
             )}
             {canUnprocess && (
@@ -268,7 +253,7 @@ export default function ContainerDetail() {
       <ReasonDialog
         open={cancelOpen}
         title="Annuler le traitement ?"
-        description={`Le conteneur ${number} redeviendra « à traiter ». Son mouvement d’entrée sera marqué annulé et restera dans l’historique.`}
+        description={`Le conteneur ${number} redeviendra « à traiter ». Son mouvement d’entrée sera marqué annulé et restera dans l’historique ; la mission du véhicule, s’il y en a une, est annulée.`}
         label="Motif de l’annulation"
         confirmLabel="Annuler le traitement"
         loading={cancelProcessing.isPending}
@@ -276,6 +261,8 @@ export default function ContainerDetail() {
         onConfirm={confirmCancel}
         onCancel={() => setCancelOpen(false)}
       />
+
+      <ProcessContainerDialog open={processOpen} container={container} bookingId={statsVariables.bookingId} onClose={() => setProcessOpen(false)} />
     </div>
   );
 }
@@ -314,6 +301,9 @@ function InfoCard({ container }) {
             <time dateTime={container.departure_datetime} className="font-medium tabular-nums text-slate-900">
               {formatDateTime(container.departure_datetime)}
             </time>
+          ) : container.is_processed ? (
+            // Traité sans date enregistrée : on ne le présente jamais comme « en attente ».
+            <span className="font-medium text-slate-900">Traité (date non enregistrée)</span>
           ) : (
             <Missing>En attente de traitement</Missing>
           )}
@@ -366,12 +356,12 @@ function Attachment({ container }) {
           ) : (
             <div className="mt-2 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Link
+                <OriginLink
                   to={`/bookings/${booking.id}`}
                   className={`inline-flex min-h-11 items-center rounded font-mono text-base font-semibold text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
                 >
                   {booking.booking_number}
-                </Link>
+                </OriginLink>
                 {booking.status && <StatusBadge status={booking.status} />}
               </div>
               <p className="text-sm text-slate-700">{booking.shipping_company}</p>
@@ -411,12 +401,12 @@ function PartyCell({ icon, title, party, note = null, empty }) {
       </p>
       {party ? (
         <div className="mt-2 space-y-1">
-          <Link
+          <OriginLink
             to={`/clients/${party.id}`}
             className={`inline-flex min-h-11 items-center break-words rounded text-base font-semibold text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
           >
             {party.name}
-          </Link>
+          </OriginLink>
           {note ? (
             <span className="block text-xs text-slate-500">{note}</span>
           ) : (

@@ -1,6 +1,10 @@
 const db = require('../config/db');
+const auditLogModel = require('./auditLogModel');
 const {
   VEHICLE_TYPES,
+  ALL_VEHICLE_TYPES,
+  LEGACY_TRAILER_TYPE,
+  TRACTOR_SEMI_TYPE,
   VEHICLE_STATUSES,
   DEFAULT_VEHICLE_STATUS,
   VEHICLE_YEAR_MIN,
@@ -15,14 +19,16 @@ const TABLE = 'vehicles';
 // Toutes les lectures et écritures de ce modèle ne voient que les véhicules actifs.
 
 // Champs qu'une création ou une modification peut écrire ; le reste (id, deleted_at…) est ignoré.
-const EDITABLE_FIELDS = ['plate_number', 'type', 'status', 'brand', 'model', 'year', 'mileage', 'driver_id'];
+// Le statut n'en fait pas partie : il suit la situation réelle (missions, maintenance).
+const EDITABLE_FIELDS = ['plate_number', 'trailer_plate_number', 'type', 'brand', 'model', 'year', 'mileage', 'driver_id'];
 const OPTIONAL_TEXT_FIELDS = ['brand', 'model'];
 
 const RECENT_MISSIONS = 5;
 const TOP_VEHICLES = 5;
 
-// Contraintes uniques partielles (migration 20261017000001).
+// Contraintes uniques partielles (migrations 20261017000001 et 20261023000001).
 const PLATE_UNIQUE = 'vehicles_plate_number_active_unique';
+const TRAILER_UNIQUE = 'vehicles_trailer_plate_active_unique';
 const DRIVER_UNIQUE = 'vehicles_driver_active_unique';
 
 function httpError(status, message) {
@@ -32,7 +38,10 @@ function httpError(status, message) {
 }
 
 const plateTaken = (plate) => httpError(409, `L'immatriculation « ${plate} » est déjà utilisée par un autre véhicule.`);
+const trailerTaken = (plate) => httpError(409, `L'immatriculation de semi-remorque « ${plate} » est déjà utilisée par un autre véhicule.`);
 const driverNotFound = (id) => httpError(404, `Le chauffeur #${id} n'existe pas.`);
+// Une ancienne remorque se rattache à son tracteur ; elle ne se conduit pas (aussi dans driverModel).
+const TRAILER_HAS_NO_DRIVER = 'Une remorque seule (ancien type) ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire.';
 
 /** Chauffeur tel qu'exposé : nom complet et téléphone entier (jamais tronqué). */
 function toDriver(driver) {
@@ -55,12 +64,14 @@ function listQuery() {
   return db(`${TABLE} as v`).leftJoin('drivers as d', 'd.id', 'v.driver_id').whereNull('v.deleted_at');
 }
 
-// Une mission est un mouvement de conteneur non annulé ; tout mouvement, même annulé,
-// fait partie de l'historique et interdit la suppression (l'écran le dit avant).
+// Une mission (vehicle_missions) naît du traitement d'un conteneur avec ce véhicule ; une mission
+// annulée (traitement annulé) ne compte pas. Tout mouvement, même annulé, fait partie de
+// l'historique et interdit la suppression (l'écran le dit avant).
 // Construites à l'appel : le modèle se charge sans connexion (tests qui remplacent db).
 const counterColumns = () => [
-  db.raw('(SELECT count(*)::int FROM container_movements m WHERE m.vehicle_id = v.id AND m.cancelled_at IS NULL) AS missions_count'),
-  db.raw('(SELECT max(m.movement_datetime) FROM container_movements m WHERE m.vehicle_id = v.id AND m.cancelled_at IS NULL) AS last_mission_at'),
+  db.raw('(SELECT count(*)::int FROM vehicle_missions vm WHERE vm.vehicle_id = v.id AND vm.cancelled_at IS NULL) AS missions_count'),
+  db.raw('(SELECT max(vm.started_at) FROM vehicle_missions vm WHERE vm.vehicle_id = v.id AND vm.cancelled_at IS NULL) AS last_mission_at'),
+  db.raw('(SELECT vm.id FROM vehicle_missions vm WHERE vm.vehicle_id = v.id AND vm.ended_at IS NULL AND vm.cancelled_at IS NULL) AS open_mission_id'),
   db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.vehicle_id = v.id) AS has_movements'),
   // Une transaction de carburant supprimée (logiquement) ne compte plus.
   db.raw('EXISTS (SELECT 1 FROM fuel_transactions f WHERE f.vehicle_id = v.id AND f.deleted_at IS NULL) AS has_fuel_transactions'),
@@ -82,7 +93,9 @@ function applyFilters(query, { type, status, driver_id, has_driver, search } = {
     // (le motif deviendrait « %% » et trouverait tous les véhicules).
     const plate = normalizePlateNumber(text);
     query.where((qb) => {
-      if (plate) qb.orWhereILike('v.plate_number', `%${escapeLike(plate)}%`);
+      if (plate) {
+        qb.orWhereILike('v.plate_number', `%${escapeLike(plate)}%`).orWhereILike('v.trailer_plate_number', `%${escapeLike(plate)}%`);
+      }
       qb.orWhereILike('v.brand', pattern)
         .orWhereILike('v.model', pattern)
         .orWhereRaw("concat_ws(' ', d.first_name, d.last_name) ILIKE ?", [pattern]);
@@ -118,25 +131,28 @@ async function findAll(filters = {}) {
   return { data: rows.map((row) => toVehicle(row)), pagination: pagination(page, limit, count) };
 }
 
-// Missions : mouvements du véhicule avec conteneur, booking, client effectif (celui du
-// conteneur, sinon celui du booking), chauffeur et auteur — jamais users.* (password_hash).
+// Missions du véhicule (vehicle_missions) avec leur conteneur, son booking, le client effectif
+// (celui du conteneur, sinon celui du booking), le chauffeur, l'auteur du traitement et celui de
+// la fin — jamais users.* (password_hash).
 function missionsQuery(vehicleId) {
-  return db('container_movements as m')
-    .join('containers as c', 'c.id', 'm.container_id')
+  return db('vehicle_missions as vm')
+    .join('containers as c', 'c.id', 'vm.container_id')
+    .leftJoin('container_movements as m', 'm.id', 'vm.movement_id')
     .leftJoin('bookings as b', 'b.id', 'c.booking_id')
     .leftJoin('clients as cl', function joinEffectiveClient() {
       this.on(db.raw('cl.id = COALESCE(c.client_id, b.client_id)'));
     })
-    .leftJoin('drivers as d', 'd.id', 'm.driver_id')
-    .leftJoin('users as u', 'u.id', 'm.user_id')
-    .where('m.vehicle_id', vehicleId);
+    .leftJoin('drivers as d', 'd.id', 'vm.driver_id')
+    .leftJoin('users as u', 'u.id', 'vm.created_by')
+    .leftJoin('users as ue', 'ue.id', 'vm.ended_by')
+    .where('vm.vehicle_id', vehicleId);
 }
 
 const MISSION_COLUMNS = [
-  'm.id',
-  'm.movement_type',
-  'm.movement_datetime',
-  'm.cancelled_at',
+  'vm.id',
+  'vm.started_at',
+  'vm.ended_at',
+  'vm.cancelled_at',
   'm.cancel_reason',
   'c.id as container_id',
   'c.container_number',
@@ -151,16 +167,23 @@ const MISSION_COLUMNS = [
   'd.first_name as driver_first_name',
   'd.last_name as driver_last_name',
   'u.full_name as recorded_by_name',
+  'ue.full_name as ended_by_name',
 ];
+
+/** État d'une mission : annulée (traitement annulé) prime, puis terminée, sinon en cours. */
+function missionStatus(row) {
+  if (row.cancelled_at) return 'annulee';
+  return row.ended_at ? 'terminee' : 'en_cours';
+}
 
 function toMission(row) {
   return {
     id: row.id,
-    movement_type: row.movement_type,
-    movement_datetime: row.movement_datetime,
-    is_cancelled: row.cancelled_at != null,
+    status: missionStatus(row),
+    started_at: row.started_at,
+    ended_at: row.ended_at,
     cancelled_at: row.cancelled_at,
-    cancel_reason: row.cancel_reason,
+    cancel_reason: row.cancel_reason ?? null,
     container: { id: row.container_id, container_number: row.container_number, type: row.container_type, state: row.container_state },
     booking: row.booking_id
       ? { id: row.booking_id, booking_number: row.booking_number, is_deleted: row.booking_deleted_at != null }
@@ -168,15 +191,18 @@ function toMission(row) {
     client: row.client_id ? { id: row.client_id, name: row.client_name } : null,
     driver: row.driver_id ? { id: row.driver_id, full_name: fullName(row.driver_first_name, row.driver_last_name) } : null,
     recorded_by: row.recorded_by_name ?? null,
+    ended_by: row.ended_by_name ?? null,
   };
 }
 
-function orderedMissions(vehicleId) {
+/** order : « desc » (plus récentes d'abord) ou « asc » (ordre chronologique). */
+function orderedMissions(vehicleId, order = 'desc') {
+  const direction = order === 'asc' ? 'asc' : 'desc';
   return missionsQuery(vehicleId)
     .select(...MISSION_COLUMNS)
     .orderBy([
-      { column: 'm.movement_datetime', order: 'desc' },
-      { column: 'm.id', order: 'desc' },
+      { column: 'vm.started_at', order: direction },
+      { column: 'vm.id', order: direction },
     ]);
 }
 
@@ -206,10 +232,14 @@ async function findByPlateNumber(plate_number, trx = db) {
   return trx(TABLE).where({ plate_number: normalizePlateNumber(plate_number) }).whereNull('deleted_at').first();
 }
 
-// Recherche groupée (import Excel) : une requête au lieu d'une par véhicule.
+// Recherche groupée (import Excel) : une requête au lieu d'une par véhicule. Un tracteur est aussi
+// trouvé par la plaque de sa semi-remorque.
 async function findByPlateNumbers(plates) {
   if (plates.length === 0) return [];
-  return db(TABLE).whereIn('plate_number', plates).whereNull('deleted_at').select('*');
+  return db(TABLE)
+    .where((qb) => qb.whereIn('plate_number', plates).orWhereIn('trailer_plate_number', plates))
+    .whereNull('deleted_at')
+    .select('*');
 }
 
 async function getMissions(id, filters = {}) {
@@ -219,7 +249,7 @@ async function getMissions(id, filters = {}) {
   const { page, limit, offset } = pageOf(filters);
   const [{ count }, rows] = await Promise.all([
     missionsQuery(id).count({ count: '*' }).first(),
-    orderedMissions(id).limit(limit).offset(offset),
+    orderedMissions(id, filters.order).limit(limit).offset(offset),
   ]);
   return { data: rows.map(toMission), pagination: pagination(page, limit, count) };
 }
@@ -233,17 +263,18 @@ async function getStats() {
       .groupBy('type', 'status')
       .select('type', 'status', db.raw('count(*)::int AS count'), db.raw('count(driver_id)::int AS with_driver')),
     db(`${TABLE} as v`)
-      .join('container_movements as m', 'm.vehicle_id', 'v.id')
+      .join('vehicle_missions as vm', 'vm.vehicle_id', 'v.id')
       .whereNull('v.deleted_at')
-      .whereNull('m.cancelled_at')
+      .whereNull('vm.cancelled_at')
       .groupBy('v.id')
       .select(
         'v.id',
         'v.plate_number',
+        'v.trailer_plate_number',
         'v.type',
         'v.status',
-        db.raw('count(m.id)::int AS missions_count'),
-        db.raw('max(m.movement_datetime) AS last_mission_at')
+        db.raw('count(vm.id)::int AS missions_count'),
+        db.raw('max(vm.started_at) AS last_mission_at')
       )
       .orderBy([
         { column: 'missions_count', order: 'desc' },
@@ -252,6 +283,7 @@ async function getStats() {
       .limit(TOP_VEHICLES),
   ]);
 
+  // Toujours les types actuels (même à zéro) ; une ancienne remorque n'apparaît que s'il en reste.
   const byType = zeros(VEHICLE_TYPES);
   const byStatus = zeros(VEHICLE_STATUSES);
   let total = 0;
@@ -260,7 +292,7 @@ async function getStats() {
     const count = Number(group.count);
     total += count;
     withDriver += Number(group.with_driver);
-    if (group.type in byType) byType[group.type] += count;
+    if (group.type in byType || ALL_VEHICLE_TYPES.includes(group.type)) byType[group.type] = (byType[group.type] ?? 0) + count;
     if (group.status in byStatus) byStatus[group.status] += count;
   });
 
@@ -287,32 +319,58 @@ function activeVehicle(trx, id, { lock = false } = {}) {
   return query.first();
 }
 
-/** Données écrivables, nettoyées et contrôlées (400 avec un message actionnable). */
-function prepare(input, { creating }) {
+function normalizedPlate(raw, label) {
+  if (raw == null || (typeof raw === 'string' && !raw.trim())) return null;
+  const plate = normalizePlateNumber(String(raw));
+  if (!PLATE_NUMBER_PATTERN.test(plate)) {
+    throw httpError(
+      400,
+      `${label} est invalide : « ${String(raw).trim()} ». Elle doit contenir 4 à 50 lettres et chiffres ` +
+        '(ex. TRSRLT0018) ; les espaces et tirets sont retirés automatiquement.'
+    );
+  }
+  return plate;
+}
+
+/**
+ * Données écrivables, nettoyées et contrôlées (400 avec un message actionnable).
+ * `current` : véhicule enregistré (modification) ; la règle des deux immatriculations porte sur
+ * le résultat. `allowMissingTrailer` : import Excel d'un tracteur sans semi-remorque connue.
+ */
+function prepare(input, { creating, current = null, allowMissingTrailer = false }) {
+  if ('status' in input && input.status !== undefined) {
+    throw httpError(400, 'Le statut ne se saisit pas : il change par les missions et la maintenance du véhicule.');
+  }
   const data = Object.fromEntries(EDITABLE_FIELDS.filter((field) => field in input).map((field) => [field, input[field]]));
 
   if ('plate_number' in data || creating) {
-    const raw = data.plate_number;
-    if (raw == null || (typeof raw === 'string' && !raw.trim())) throw httpError(400, "L'immatriculation est obligatoire.");
-    data.plate_number = normalizePlateNumber(String(raw));
-    if (!PLATE_NUMBER_PATTERN.test(data.plate_number)) {
-      throw httpError(
-        400,
-        `Immatriculation invalide : « ${String(raw).trim()} ». Elle doit contenir 4 à 50 lettres et chiffres ` +
-          '(ex. TRSRLT0018) ; les espaces et tirets sont retirés automatiquement.'
-      );
-    }
+    data.plate_number = normalizedPlate(data.plate_number, "L'immatriculation");
+    if (!data.plate_number) throw httpError(400, "L'immatriculation est obligatoire.");
   }
+  if ('trailer_plate_number' in data) data.trailer_plate_number = normalizedPlate(data.trailer_plate_number, "L'immatriculation de la semi-remorque");
   if ('type' in data || creating) {
     if (data.type == null || data.type === '') throw httpError(400, 'Le type de véhicule est obligatoire.');
     if (!VEHICLE_TYPES.includes(data.type)) {
-      throw httpError(400, `Type de véhicule invalide : « ${data.type} ». Valeurs acceptées : ${VEHICLE_TYPES.join(', ')}.`);
+      throw httpError(400, 'Type de véhicule invalide : choisissez « Tracteur + semi-remorque » ou « Camion porteur ».');
     }
   }
-  if (creating && data.status === undefined) data.status = DEFAULT_VEHICLE_STATUS;
-  if ('status' in data && !VEHICLE_STATUSES.includes(data.status)) {
-    throw httpError(400, `Statut invalide : « ${data.status ?? ''} ». Valeurs acceptées : ${VEHICLE_STATUSES.join(', ')}.`);
+
+  // Deux immatriculations pour un tracteur + semi-remorque, une seule pour un camion porteur.
+  const type = data.type ?? current?.type;
+  const plate = data.plate_number ?? current?.plate_number;
+  const trailer = 'trailer_plate_number' in data ? data.trailer_plate_number : current?.trailer_plate_number ?? null;
+  const touched = creating || 'type' in data || 'plate_number' in data || 'trailer_plate_number' in data;
+  if (touched && type === TRACTOR_SEMI_TYPE && !trailer && !allowMissingTrailer) {
+    throw httpError(400, "L'immatriculation de la semi-remorque est obligatoire pour un tracteur + semi-remorque.");
   }
+  if (type !== TRACTOR_SEMI_TYPE && trailer) {
+    throw httpError(400, "Un camion porteur n'a qu'une immatriculation : retirez celle de la semi-remorque.");
+  }
+  if (trailer && trailer === plate) {
+    throw httpError(400, 'Les immatriculations du tracteur et de la semi-remorque doivent être différentes.');
+  }
+
+  if (creating) data.status = DEFAULT_VEHICLE_STATUS;
   OPTIONAL_TEXT_FIELDS.forEach((field) => {
     if (field in data) data[field] = typeof data[field] === 'string' ? data[field].trim() || null : data[field] ?? null;
   });
@@ -333,10 +391,22 @@ function prepare(input, { creating }) {
   return data;
 }
 
-async function assertPlateFree(trx, plate, excludeId = null) {
-  const query = trx(TABLE).where({ plate_number: plate }).whereNull('deleted_at');
-  if (excludeId) query.whereNot({ id: excludeId });
-  if (await query.first()) throw plateTaken(plate);
+/**
+ * Une immatriculation ne désigne qu'un véhicule actif : ni la plaque d'un autre tracteur ou
+ * porteur, ni la semi-remorque d'un autre tracteur (unicité croisée des deux colonnes).
+ */
+async function assertPlatesFree(trx, { plate, trailer }, excludeId = null) {
+  const others = () => {
+    const query = trx(TABLE).whereNull('deleted_at');
+    if (excludeId) query.whereNot({ id: excludeId });
+    return query;
+  };
+  if (plate && (await others().where((qb) => qb.where({ plate_number: plate }).orWhere({ trailer_plate_number: plate })).first())) {
+    throw plateTaken(plate);
+  }
+  if (trailer && (await others().where((qb) => qb.where({ plate_number: trailer }).orWhere({ trailer_plate_number: trailer })).first())) {
+    throw trailerTaken(trailer);
+  }
 }
 
 /**
@@ -368,9 +438,10 @@ async function availableDriver(trx, driverId, { vehicleId = null, lock = false }
 }
 
 /** Collision détectée par la base (écritures simultanées) → même message qu'à la vérification. */
-function translateUniqueViolation(err, plate) {
+function translateUniqueViolation(err, plate, trailer = null) {
   if (err?.code !== '23505') return err;
   if (err.constraint === PLATE_UNIQUE) return plateTaken(plate);
+  if (err.constraint === TRAILER_UNIQUE) return trailerTaken(trailer);
   if (err.constraint === DRIVER_UNIQUE) {
     return httpError(409, "Ce chauffeur vient d'être affecté à un autre véhicule. Actualisez la page puis réessayez.");
   }
@@ -378,16 +449,17 @@ function translateUniqueViolation(err, plate) {
 }
 
 // Le modèle contrôle lui-même ses données : l'import Excel l'appelle sans Joi.
-async function create(input, trx = db) {
-  const data = prepare(input, { creating: true });
-  await assertPlateFree(trx, data.plate_number);
+// options.allowMissingTrailer : import d'un tracteur dont la semi-remorque n'est pas connue.
+async function create(input, trx = db, { allowMissingTrailer = false } = {}) {
+  const data = prepare(input, { creating: true, allowMissingTrailer });
+  await assertPlatesFree(trx, { plate: data.plate_number, trailer: data.trailer_plate_number });
   if (data.driver_id) await availableDriver(trx, data.driver_id);
 
   try {
     const [vehicle] = await trx(TABLE).insert(data).returning('*');
     return vehicle;
   } catch (err) {
-    throw translateUniqueViolation(err, data.plate_number);
+    throw translateUniqueViolation(err, data.plate_number, data.trailer_plate_number);
   }
 }
 
@@ -395,7 +467,7 @@ async function update(id, input, trx = db) {
   const current = await activeVehicle(trx, id);
   if (!current) return null;
 
-  const data = prepare(input, { creating: false });
+  const data = prepare(input, { creating: false, current });
   // Le chauffeur ne change que par assignDriver / unassignDriver, tracés au journal d'audit.
   if ('driver_id' in data) {
     if ((data.driver_id ?? null) !== (current.driver_id ?? null)) {
@@ -404,14 +476,15 @@ async function update(id, input, trx = db) {
     delete data.driver_id;
   }
   if (data.plate_number === current.plate_number) delete data.plate_number;
-  if (data.plate_number) await assertPlateFree(trx, data.plate_number, id);
+  if ('trailer_plate_number' in data && data.trailer_plate_number === (current.trailer_plate_number ?? null)) delete data.trailer_plate_number;
+  await assertPlatesFree(trx, { plate: data.plate_number, trailer: data.trailer_plate_number }, id);
   if (Object.keys(data).length === 0) return current;
 
   try {
     const [vehicle] = await trx(TABLE).where({ id }).whereNull('deleted_at').update(data).returning('*');
     return vehicle || null;
   } catch (err) {
-    throw translateUniqueViolation(err, data.plate_number);
+    throw translateUniqueViolation(err, data.plate_number, data.trailer_plate_number);
   }
 }
 
@@ -431,7 +504,7 @@ async function remove(id, trx = null) {
     const vehicle = await activeVehicle(t, id, { lock: true });
     if (!vehicle) return null;
     if (vehicle.status === 'en_mission') {
-      throw httpError(409, 'Ce véhicule est en mission : passez-le en « disponible » ou « maintenance » avant de le supprimer.');
+      throw httpError(409, 'Ce véhicule est en mission : terminez la mission avant de le supprimer.');
     }
 
     const counts = await t
@@ -471,6 +544,7 @@ async function assignDriver(id, driverId, trx = null) {
   return inTransaction(trx, async (t) => {
     const vehicle = await activeVehicle(t, id, { lock: true });
     if (!vehicle) return null;
+    if (vehicle.type === LEGACY_TRAILER_TYPE) throw httpError(409, TRAILER_HAS_NO_DRIVER);
 
     if (Number(vehicle.driver_id) === Number(driverId)) {
       const driver = await t('drivers').where({ id: driverId }).first();
@@ -512,7 +586,129 @@ async function unassignDriver(id, trx = null) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Statut : missions et maintenance (la seule façon de le faire changer)
+// ---------------------------------------------------------------------------
+
+const notInMission = () => httpError(409, "Ce véhicule n'est pas en mission.");
+
+/**
+ * Termine la mission en cours (transaction, véhicule verrouillé) : elle reçoit sa date de fin et
+ * son auteur, et le véhicule redevient « disponible » (une seule mission à la fois : aucune autre
+ * ne reste ouverte). `missionId`, s'il est donné, doit être la mission en cours.
+ * Un véhicule passé « en mission » avant le suivi des missions (aucune mission ouverte) redevient
+ * aussi « disponible ».
+ * @returns { vehicle, mission } ou null si le véhicule n'existe pas.
+ */
+async function endMission(id, { missionId = null, userId = null } = {}, trx = null) {
+  return inTransaction(trx, async (t) => {
+    const vehicle = await activeVehicle(t, id, { lock: true });
+    if (!vehicle) return null;
+    if (vehicle.status !== 'en_mission') throw notInMission();
+
+    const open = await t('vehicle_missions').where({ vehicle_id: id }).whereNull('ended_at').whereNull('cancelled_at').first();
+    if (missionId && Number(open?.id) !== Number(missionId)) {
+      throw httpError(409, "Cette mission n'est plus en cours : actualisez la page.");
+    }
+    let mission = null;
+    if (open) {
+      [mission] = await t('vehicle_missions')
+        .where({ id: open.id })
+        .whereNull('ended_at')
+        .update({ ended_at: t.fn.now(), ended_by: userId })
+        .returning('*');
+    }
+    const [updated] = await t(TABLE).where({ id }).whereNull('deleted_at').update({ status: 'disponible' }).returning('*');
+    return { vehicle: updated, mission };
+  });
+}
+
+/** Entrée en maintenance : seulement depuis « disponible » (une mission se termine d'abord). */
+async function startMaintenance(id, trx = null) {
+  return inTransaction(trx, async (t) => {
+    const vehicle = await activeVehicle(t, id, { lock: true });
+    if (!vehicle) return null;
+    if (vehicle.status === 'maintenance') throw httpError(409, 'Ce véhicule est déjà en maintenance.');
+    if (vehicle.status === 'en_mission') {
+      throw httpError(409, 'Ce véhicule est en mission : terminez la mission avant de le mettre en maintenance.');
+    }
+    const [updated] = await t(TABLE).where({ id }).whereNull('deleted_at').update({ status: 'maintenance' }).returning('*');
+    return updated;
+  });
+}
+
+/** Fin de maintenance, confirmée par l'utilisateur : le véhicule redevient « disponible ». */
+async function endMaintenance(id, trx = null) {
+  return inTransaction(trx, async (t) => {
+    const vehicle = await activeVehicle(t, id, { lock: true });
+    if (!vehicle) return null;
+    if (vehicle.status !== 'maintenance') throw httpError(409, "Ce véhicule n'est pas en maintenance.");
+    const [updated] = await t(TABLE).where({ id }).whereNull('deleted_at').update({ status: 'disponible' }).returning('*');
+    return updated;
+  });
+}
+
+/**
+ * Rattache une ancienne remorque (type REMORQUE) à un tracteur + semi-remorque qui n'a pas encore
+ * de semi-remorque : la plaque de la remorque devient celle de la semi-remorque du tracteur, et la
+ * remorque est archivée (suppression logique, chauffeur libéré) — rien n'est effacé.
+ * @returns { tractor, trailer, previous_driver_id } ou null si la remorque n'existe pas.
+ */
+async function attachToTractor(trailerId, tractorId, trx = null) {
+  return inTransaction(trx, async (t) => {
+    const trailer = await activeVehicle(t, trailerId, { lock: true });
+    if (!trailer) return null;
+    if (trailer.type !== LEGACY_TRAILER_TYPE) {
+      throw httpError(409, 'Seule une remorque (ancien type) peut être rattachée à un tracteur.');
+    }
+    if (trailer.status === 'en_mission') {
+      throw httpError(409, 'Cette remorque est marquée en mission : terminez la mission avant de la rattacher.');
+    }
+    const tractor = await activeVehicle(t, tractorId, { lock: true });
+    if (!tractor) throw httpError(404, `Le tracteur #${tractorId} n'existe pas.`);
+    if (tractor.type !== TRACTOR_SEMI_TYPE) {
+      throw httpError(409, `${tractor.plate_number} n'est pas un tracteur + semi-remorque : choisissez un tracteur.`);
+    }
+    if (tractor.trailer_plate_number) {
+      throw httpError(409, `Le tracteur ${tractor.plate_number} a déjà une semi-remorque (${tractor.trailer_plate_number}).`);
+    }
+
+    // La remorque est archivée d'abord : sa plaque se libère pour le tracteur.
+    await t(TABLE)
+      .where({ id: trailerId })
+      .whereNull('deleted_at')
+      .update({ deleted_at: t.raw('CURRENT_TIMESTAMP'), driver_id: null });
+    try {
+      const [updated] = await t(TABLE)
+        .where({ id: tractorId })
+        .whereNull('deleted_at')
+        .update({ trailer_plate_number: trailer.plate_number })
+        .returning('*');
+      return { tractor: updated, trailer, previous_driver_id: trailer.driver_id ?? null };
+    } catch (err) {
+      throw translateUniqueViolation(err, tractor.plate_number, trailer.plate_number);
+    }
+  });
+}
+
+/**
+ * Ligne telle qu'en base, relevée pour le journal d'audit (avant / après une modification, avant
+ * une suppression), avec son auteur : celui de son entrée de création au journal (null pour un
+ * enregistrement importé). null si absente.
+ */
+async function findForAudit(id, trx = db) {
+  const row = await trx(TABLE).where({ id }).whereNull('deleted_at').first();
+  if (!row) return null;
+  const creator = await auditLogModel.findCreator('vehicles', id, trx);
+  return { ...row, created_by: creator?.user_id ?? null };
+}
+
 module.exports = {
+  findForAudit,
+  endMission,
+  startMaintenance,
+  endMaintenance,
+  attachToTractor,
   findAll,
   findById,
   findByPlateNumber,

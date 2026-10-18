@@ -23,6 +23,7 @@ const { CONTAINER_NUMBER_PATTERN } = require('../utils/containerNumber');
 const { normalizePlateNumber } = require('../utils/plateNumber');
 const { CONTAINER_TYPES } = require('../constants/containers');
 const { DEFAULT_CLIENT_TYPE } = require('../constants/clientTypes');
+const { TRACTOR_SEMI_TYPE } = require('../constants/vehicles');
 
 // Africa/Douala : UTC+1 toute l'année (pas d'heure d'été).
 const DOUALA_OFFSET = '+01:00';
@@ -388,7 +389,8 @@ function createWriter(dryRun, existingContainers, userId = null) {
     createClient: (data) => (dryRun ? simulate(data) : clientModel.create(data)),
     updateClient: (client, data) => (dryRun ? { ...client, ...data } : clientModel.update(client.id, data)),
     createBooking: (data) => (dryRun ? simulate({ deleted_at: null, ...data }) : bookingModel.create(data)),
-    createVehicle: (data) => (dryRun ? simulate(data) : vehicleModel.create(data)),
+    // Un tracteur importé sans semi-remorque connue reste créé : l'écran demandera de la compléter.
+    createVehicle: (data) => (dryRun ? simulate(data) : vehicleModel.create(data, undefined, { allowMissingTrailer: true })),
     async findContainer(number) {
       return containers.get(number) ?? null;
     },
@@ -473,6 +475,8 @@ function createResolvers(report, writer, existing, phonesByClient) {
   // Préchargés pour toutes les clés du fichier : une clé absente n'existe pas en base.
   const bookingsByNumber = new Map(existing.bookings);
   const vehiclesByPlate = new Map(existing.vehicles);
+  // Semi-remorques déjà portées par un tracteur (enregistrés ou créés par cet import).
+  const trailersInUse = new Set([...vehiclesByPlate.values()].map((v) => v?.trailer_plate_number).filter(Boolean));
   let lastClientCode = 0;
 
   async function init() {
@@ -569,15 +573,31 @@ function createResolvers(report, writer, existing, phonesByClient) {
     return created;
   }
 
-  async function vehicle(plate, type) {
-    if (!plate) return null;
+  /**
+   * Tracteur + semi-remorque de la ligne (IM_TRAC, IM_REMORQUE) : un seul véhicule, à deux
+   * immatriculations. Un tracteur déjà enregistré est repris tel quel (jamais modifié en silence) ;
+   * une semi-remorque sans tracteur, ou dont la plaque appartient déjà à un autre véhicule, n'est pas
+   * enregistrée (avertissement).
+   */
+  async function vehicle(plate, trailerPlate, excelRow) {
+    if (!plate) {
+      if (trailerPlate) report.warnings.push(`Ligne ${excelRow} : semi-remorque ${trailerPlate} sans tracteur (IM_TRAC vide), non enregistrée.`);
+      return null;
+    }
     if (vehiclesByPlate.has(plate)) return vehiclesByPlate.get(plate);
 
-    const payload = { plate_number: plate, type };
+    let trailer = trailerPlate && trailerPlate !== plate ? trailerPlate : null;
+    if (trailer && (vehiclesByPlate.has(trailer) || trailersInUse.has(trailer))) {
+      report.warnings.push(`Ligne ${excelRow} : la semi-remorque ${trailer} est déjà enregistrée ailleurs ; ${plate} est créé sans semi-remorque.`);
+      trailer = null;
+    }
+    const payload = { plate_number: plate, type: TRACTOR_SEMI_TYPE, trailer_plate_number: trailer };
     assertValid(vehicleValidation.create, payload);
     const created = await writer.createVehicle(payload);
     vehiclesByPlate.set(plate, created);
-    report.created[type === 'TRACTEUR' ? 'tractors' : 'trailers'] += 1;
+    if (trailer) trailersInUse.add(trailer);
+    report.created.tractors += 1;
+    if (trailer) report.created.trailers += 1;
     return created;
   }
 
@@ -659,8 +679,7 @@ async function importRows(rows, { log = () => {}, onProgress = () => {}, dryRun 
         clientId: client.id,
         startDate: bookingStartDates.get(data.bookingNumber),
       });
-      const tractor = await resolve.vehicle(data.tractorPlate, 'TRACTEUR');
-      await resolve.vehicle(data.trailerPlate, 'REMORQUE');
+      const tractor = await resolve.vehicle(data.tractorPlate, data.trailerPlate, raw.excelRow);
 
       let container = existingContainer;
       let action;

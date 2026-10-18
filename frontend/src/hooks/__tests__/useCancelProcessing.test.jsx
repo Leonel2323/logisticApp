@@ -58,6 +58,8 @@ describe('useCancelContainerProcessing', () => {
     expect(showToast).toHaveBeenCalledWith('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
     expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
       ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['booking-list-stats'], ['container-list-stats'], ['container', '7'],
+      // La mission née du traitement est annulée : véhicules et chauffeurs rafraîchis.
+      ['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver'],
     ]);
   });
 

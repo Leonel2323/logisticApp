@@ -100,7 +100,7 @@ describe('Excel — récapitulatif et tableau', () => {
 
     expect(result.fields.booking_number).toBe('ZU1400003');
     expect(result.containers_listed).toBe(2);
-    expect(result.warnings[0]).toBe('Le fichier contient 2 bookings : seul « ZU1400003 » est repris. Pour tous les enregistrer, utilisez la page Import Excel.');
+    expect(result.warnings[0]).toBe('Le fichier contient 2 bookings : seul « ZU1400003 » est repris. Pour tous les enregistrer, utilisez la page Import de fichiers.');
   });
 
   it('never attributes an unnumbered summary to one of several bookings of the table (real template case)', async () => {

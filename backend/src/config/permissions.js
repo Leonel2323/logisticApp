@@ -59,6 +59,9 @@ const PERMISSIONS = Object.freeze({
   ...managed('vehicles'),
   // Affectation / retrait du chauffeur d'un véhicule, tracés au journal d'audit.
   'vehicles:assign': MANAGERS,
+  // Fin d'une mission : la mission naît du traitement d'un conteneur (containers:process), celui
+  // qui traite sur le terrain la clôt aussi. Maintenance et rattachement : vehicles:update.
+  'vehicles:end_mission': STAFF,
   ...managed('drivers'),
   // Affectation / retrait du véhicule d'un chauffeur, tracés au journal d'audit.
   'drivers:assign': MANAGERS,

@@ -159,6 +159,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Clients (`clients:*`) | CRUD | CRU | R | R |
 | Véhicules (`vehicles:*`) | CRUD | CRU | R | R |
 | Affecter / retirer un chauffeur (`vehicles:assign`) | ✓ | ✓ | — | — |
+| Terminer la mission d'un véhicule (`vehicles:end_mission`) | ✓ | ✓ | ✓ | — |
 | Chauffeurs (`drivers:*`) | CRUD | CRU | R | R |
 | Affecter / retirer un véhicule (`drivers:assign`) | ✓ | ✓ | — | — |
 | Carburant (`fuel:*`) | CRUD | CRU | CR | R |
@@ -195,6 +196,8 @@ Exceptions : `POST /containers/:id/mark-processed` → `containers:process` ;
 `POST /containers/:id/cancel-processing` → `containers:unprocess` ;
 `PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update` ;
 `POST /vehicles/:id/assign-driver` et `POST /vehicles/:id/unassign-driver` → `vehicles:assign` ;
+`POST /vehicles/:id/end-mission` → `vehicles:end_mission` ;
+`POST /vehicles/:id/maintenance`, `/end-maintenance` et `/attach-to-tractor` → `vehicles:update` ;
 `POST /drivers/:id/assign-vehicle` et `POST /drivers/:id/unassign-vehicle` → `drivers:assign` ;
 `GET /fuel/anomalies` → `fuel:anomalies`.
 
@@ -354,9 +357,22 @@ Un compte renvoyé par l'API a cette forme (jamais de `password_hash`) :
 ### `GET /users`
 
 Rôles : `admin`, `supervisor`. Filtres facultatifs : `role`, `is_active` (`true` ou `false`),
-`page`, `limit`. Tri par nom.
+`must_change_password` (`true` : mot de passe temporaire à changer), `search` (nom ou adresse
+e-mail, casse ignorée, 100 caractères au plus), `page`, `limit` (10 par défaut, 100 au plus).
+Tri par nom.
 
-**200** `{ "users": [ … ], "pagination": { "page": 1, "limit": 20, "total": 7, "totalPages": 1 } }`
+**200** `{ "users": [ … ], "pagination": { "page": 1, "limit": 10, "total": 7, "totalPages": 1 } }`
+
+### `GET /users/stats`
+
+Rôles : `admin`, `supervisor`. Indicateurs de la page Comptes, sur tous les comptes :
+
+```json
+{ "total": 5, "active": 3, "inactive": 2, "temporary_password": 0, "import_delegated": 1,
+  "by_role": { "admin": 2, "supervisor": 1, "operator": 1, "viewer": 1 } }
+```
+
+Chaque rôle figure, même à zéro.
 
 ### `GET /users/:id`
 
@@ -1110,8 +1126,13 @@ ou un auteur envoyés par le client sont ignorés.
 
 | Champ | Type | Règle |
 |---|---|---|
-| `vehicle_id` | entier ou `null` | facultatif, véhicule existant et non supprimé |
-| `driver_id` | entier ou `null` | facultatif, chauffeur existant |
+| `vehicle_id` | entier ou `null` | facultatif, véhicule existant, non supprimé et **disponible** |
+| `driver_id` | entier ou `null` | facultatif, chauffeur existant ; à défaut, le chauffeur affecté au véhicule |
+
+Avec un véhicule, le traitement ouvre sa **mission** (table `vehicle_missions`) et le véhicule passe
+`en_mission` ; elle se termine par [`end-mission`](#post-vehiclesidend-mission). Un véhicule ne
+porte qu'**une mission à la fois** (index unique partiel en base). Un camion porteur (`PORTEUR`)
+ne transporte que des conteneurs `20FT` ou `10FT`.
 
 **200** : le conteneur, avec `"is_processed": true` et `departure_datetime` renseignée.
 
@@ -1120,6 +1141,10 @@ Les stats du booking (`QTE_ENL`, `SOLDE`, statut) en tiennent compte immédiatem
 **Erreurs**
 - **409** `"Ce conteneur est déjà marqué comme traité."`, y compris si deux requêtes arrivent en même
   temps : un seul mouvement `IN` actif peut exister par conteneur (garanti aussi par la base).
+- **409** `"Le véhicule TRSRLT0018 est déjà en mission : terminez-la avant de lui confier un autre conteneur."` ;
+  `"Le véhicule TRSRLT0018 est en maintenance : il ne peut pas partir en mission."` ;
+  `"Le camion porteur CMSRLT0001 transporte des conteneurs de 20 pieds au plus : ce conteneur est un 40FT. Choisissez un tracteur + semi-remorque."` ;
+  `"SRCE0007 est une remorque seule (ancien type) : choisissez le tracteur qui la tire, ou un camion porteur."`
 - **404** `"Conteneur introuvable."`, `"Le véhicule #7 n'existe pas."`, `"Le chauffeur #8 n'existe pas."`
 - **403**
 
@@ -1134,7 +1159,11 @@ reculent aussitôt, et le conteneur peut être traité de nouveau.
 |---|---|---|
 | `reason` | string | requis, 3 à 500 caractères |
 
-**200** : le conteneur, avec `cancelled_movement_id` (le mouvement annulé).
+La mission née de ce traitement est annulée ; si elle était en cours, le véhicule redevient
+`disponible`.
+
+**200** : le conteneur, avec `cancelled_movement_id` (le mouvement annulé) et `freed_vehicle_id`
+(le véhicule libéré, sinon `null`).
 
 **Erreurs**
 - **400** `"Le motif de l'annulation est requis."`
@@ -1177,9 +1206,10 @@ au plus ancien. Chaque mouvement porte les mêmes noms que l'historique d'un con
 
 | Champ | Valeurs |
 |---|---|
-| `plate_number` | immatriculation, enregistrée en majuscules sans espace ni tiret (`trsr lt-0018` → `TRSRLT0018`) ; 4 à 50 lettres et chiffres ; unique parmi les véhicules actifs |
-| `type` | `TRACTEUR`, `REMORQUE`, `CAMION` |
-| `status` | `disponible` (par défaut), `en_mission`, `maintenance` |
+| `plate_number` | immatriculation (du tracteur pour un tracteur + semi-remorque), enregistrée en majuscules sans espace ni tiret (`trsr lt-0018` → `TRSRLT0018`) ; 4 à 50 lettres et chiffres |
+| `trailer_plate_number` | immatriculation de la semi-remorque : **obligatoire** pour `TRACTEUR_SEMI`, **interdite** pour `PORTEUR` ; même format, différente de `plate_number` |
+| `type` | `TRACTEUR_SEMI` (tracteur + semi-remorque), `PORTEUR` (camion porteur, conteneurs de 20 pieds au plus) ; `REMORQUE` = ancien type, en lecture seule |
+| `status` | `disponible`, `en_mission`, `maintenance` — **jamais saisi** : il suit les missions et la maintenance (création : `disponible`) |
 | `brand`, `model` | texte facultatif, 100 caractères au plus |
 | `year` | année de mise en circulation, de 1950 à l'année prochaine (heure de Douala), facultative |
 | `mileage` | kilométrage, entier positif ou nul, facultatif |
@@ -1187,20 +1217,29 @@ au plus ancien. Chaque mouvement porte les mêmes noms que l'historique d'un con
 
 **Suppression logique** : un véhicule supprimé garde sa ligne (`deleted_at`) pour que l'historique
 des missions conserve sa plaque. Il disparaît de toutes les routes (404), libère son chauffeur, et sa
-plaque peut être réutilisée. Une **mission** est un mouvement de conteneur non annulé
-(`container_movements.vehicle_id`).
+plaque peut être réutilisée. Une plaque (de tracteur ou de semi-remorque) n'appartient qu'à **un**
+véhicule actif : les deux colonnes sont vérifiées l'une contre l'autre.
+
+**Mission** (`vehicle_missions`) : ouverte par le traitement d'un conteneur avec ce véhicule
+(`en_cours`), terminée par [`end-mission`](#post-vehiclesidend-mission) (`terminee`), annulée avec
+le traitement (`annulee`). Une seule mission en cours par véhicule.
+
+**Ancien type `REMORQUE`** : une remorque seule n'est plus créée ni affectée à une mission ; elle se
+rattache au tracteur qui la tire ([`attach-to-tractor`](#post-vehiclesidattach-to-tractor)).
 
 ### `GET /vehicles`
 
-Paramètres de query, tous facultatifs : `type`, `status`, `driver_id`, `has_driver` (`true` : avec
-chauffeur, `false` : sans chauffeur), `search` (100 caractères au plus : plaque — espaces et tirets
-ignorés —, marque, modèle ou nom du chauffeur, sans tenir compte de la casse), `page`, `limit`
+Paramètres de query, tous facultatifs : `type` (`TRACTEUR_SEMI`, `PORTEUR` ou `REMORQUE`), `status`,
+`driver_id`, `has_driver` (`true` : avec chauffeur, `false` : sans chauffeur), `search` (100
+caractères au plus : plaque du tracteur ou de la semi-remorque — espaces et tirets ignorés —,
+marque, modèle ou nom du chauffeur, sans tenir compte de la casse), `page`, `limit`
 (10 par défaut, 100 au maximum). Les véhicules les plus récents sont renvoyés en premier
 (départage par `id`, pour des pages stables).
 
 Chaque ligne ajoute `driver` (`id`, `first_name`, `last_name`, `full_name`, `phone` au format
-E.164, jamais tronqué ; `null` sans chauffeur), `missions_count`, `last_mission_at`,
-`has_movements` et `has_fuel_transactions` (`true` : la suppression sera refusée).
+E.164, jamais tronqué ; `null` sans chauffeur), `missions_count` (missions non annulées),
+`last_mission_at`, `open_mission_id` (la mission en cours, sinon `null`), `has_movements` et
+`has_fuel_transactions` (`true` : la suppression sera refusée).
 
 **200**
 
@@ -1212,7 +1251,8 @@ E.164, jamais tronqué ; `null` sans chauffeur), `missions_count`, `last_mission
       {
         "id": 7,
         "plate_number": "TRSRLT0018",
-        "type": "TRACTEUR",
+        "trailer_plate_number": "SRCE0122",
+        "type": "TRACTEUR_SEMI",
         "status": "disponible",
         "brand": "Mercedes",
         "model": "Actros",
@@ -1225,6 +1265,7 @@ E.164, jamais tronqué ; `null` sans chauffeur), `missions_count`, `last_mission
         "driver": { "id": 12, "first_name": "Jean", "last_name": "Mbarga", "full_name": "Jean Mbarga", "phone": "+237699001122" },
         "missions_count": 3,
         "last_mission_at": "2026-10-01T08:00:00.000Z",
+        "open_mission_id": null,
         "has_movements": true,
         "has_fuel_transactions": false
       }
@@ -1246,7 +1287,7 @@ Indicateurs des véhicules actifs, calculés à la demande.
   "success": true,
   "data": {
     "total": 37,
-    "by_type": { "TRACTEUR": 22, "REMORQUE": 8, "CAMION": 7 },
+    "by_type": { "TRACTEUR_SEMI": 22, "PORTEUR": 7, "REMORQUE": 8 },
     "by_status": { "disponible": 22, "en_mission": 7, "maintenance": 8 },
     "available": 22,
     "in_mission": 7,
@@ -1254,7 +1295,7 @@ Indicateurs des véhicules actifs, calculés à la demande.
     "with_driver": 20,
     "without_driver": 17,
     "top_vehicles": [
-      { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR", "status": "disponible", "missions_count": 9, "last_mission_at": "2026-10-01T08:00:00.000Z" }
+      { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR_SEMI", "status": "disponible", "missions_count": 9, "last_mission_at": "2026-10-01T08:00:00.000Z" }
     ]
   },
   "error": null
@@ -1262,7 +1303,8 @@ Indicateurs des véhicules actifs, calculés à la demande.
 ```
 
 `top_vehicles` : les 5 véhicules ayant le plus de missions (puis par plaque), sans ceux qui n'en
-ont aucune. Chaque type et chaque statut figure, même à zéro.
+ont aucune. Chaque statut et les types `TRACTEUR_SEMI` et `PORTEUR` figurent, même à zéro ;
+`REMORQUE` seulement s'il reste d'anciennes remorques.
 
 ### `GET /vehicles/:id`
 
@@ -1274,8 +1316,8 @@ missions (même format que [`GET /vehicles/:id/missions`](#get-vehiclesidmission
 
 ### `GET /vehicles/:id/missions`
 
-Historique du véhicule, du plus récent au plus ancien, annulations comprises. Query : `page`,
-`limit` (10 par défaut).
+Missions du véhicule, annulées comprises. Query : `order` (`desc` par défaut : les plus récentes
+d'abord ; `asc` : ordre chronologique), `page`, `limit` (10 par défaut).
 
 ```json
 {
@@ -1284,16 +1326,17 @@ Historique du véhicule, du plus récent au plus ancien, annulations comprises. 
     "missions": [
       {
         "id": 40,
-        "movement_type": "IN",
-        "movement_datetime": "2026-10-01T08:00:00.000Z",
-        "is_cancelled": false,
+        "status": "terminee",
+        "started_at": "2026-10-01T08:00:00.000Z",
+        "ended_at": "2026-10-01T15:30:00.000Z",
         "cancelled_at": null,
         "cancel_reason": null,
         "container": { "id": 5, "container_number": "MSCU1234567", "type": "40HC", "state": "PLEIN" },
         "booking": { "id": 3, "booking_number": "ZU1400003", "is_deleted": false },
         "client": { "id": 9, "name": "TRANSIT SARL" },
         "driver": { "id": 12, "full_name": "Jean Mbarga" },
-        "recorded_by": "Awa Ndiaye"
+        "recorded_by": "Awa Ndiaye",
+        "ended_by": "Paul Etoa"
       }
     ],
     "pagination": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 }
@@ -1302,21 +1345,30 @@ Historique du véhicule, du plus récent au plus ancien, annulations comprises. 
 }
 ```
 
-`client` : client **effectif** (celui du conteneur, sinon celui du booking). `recorded_by` : nom de
-l'utilisateur qui a enregistré le mouvement.
+`status` : `en_cours`, `terminee` ou `annulee` (l'annulation prime). `client` : client **effectif**
+(celui du conteneur, sinon celui du booking). `recorded_by` : qui a traité le conteneur (ouverture
+de la mission) ; `ended_by` : qui l'a terminée. `cancel_reason` : motif de l'annulation du traitement.
+Les missions d'avant le suivi (traitements historiques) sont terminées à leur date de traitement.
 
 ### `POST /vehicles`
 
-Rôles : `admin`, `supervisor`. Corps : `plate_number` et `type` obligatoires ; `status`, `brand`,
-`model`, `year`, `mileage`, `driver_id` facultatifs. Les autres champs sont ignorés.
+Rôles : `admin`, `supervisor`. Corps : `plate_number` et `type` obligatoires ;
+`trailer_plate_number` obligatoire pour `TRACTEUR_SEMI` ; `brand`, `model`, `year`, `mileage`,
+`driver_id` facultatifs. Les autres champs sont ignorés ; `status` est refusé. Le véhicule est créé
+`disponible`.
 
 **201** : le véhicule créé. Journal d'audit : `vehicle.create`.
 
 **Erreurs**
 - **400** données invalides, tous les messages à la suite
-  (`"L'immatriculation doit contenir au moins 4 lettres ou chiffres. Le type de véhicule est requis."`)
+  (`"L'immatriculation doit contenir au moins 4 lettres ou chiffres. Le type de véhicule est requis."`) ;
+  `"Le statut ne se saisit pas : il change par les missions et la maintenance du véhicule."` ;
+  `"L'immatriculation de la semi-remorque est obligatoire pour un tracteur + semi-remorque."` ;
+  `"Un camion porteur n'a qu'une immatriculation : retirez celle de la semi-remorque."` ;
+  `"Les immatriculations du tracteur et de la semi-remorque doivent être différentes."`
 - **404** `"Le chauffeur #12 n'existe pas."`
 - **409** `"L'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule."` ;
+  `"L'immatriculation de semi-remorque « SRCE0122 » est déjà utilisée par un autre véhicule."` ;
   `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. Retirez-le de ce véhicule avant de l'affecter ici."`
   — y compris si deux requêtes arrivent en même temps (index uniques en base).
 
@@ -1324,7 +1376,8 @@ Rôles : `admin`, `supervisor`. Corps : `plate_number` et `type` obligatoires ; 
 
 Rôles : `admin`, `supervisor`. Modification partielle : seuls les champs envoyés sont écrits
 (`"Aucune modification à enregistrer."` pour un corps vide). L'unicité de la plaque n'est vérifiée
-que si elle change. Le chauffeur ne change **pas** ici : un `driver_id` différent répond **400**
+que si elle change ; les règles du type s'appliquent à l'état obtenu (passer en `PORTEUR` impose
+`trailer_plate_number: null`). Le statut ne change pas ici (**400**, voir plus haut). Le chauffeur ne change **pas** ici : un `driver_id` différent répond **400**
 `"Pour changer de chauffeur, utilisez « Affecter un chauffeur » : chaque changement est tracé."`
 
 **200** : le véhicule. Journal d'audit : `vehicle.update`. **404** `"Véhicule introuvable."`
@@ -1336,7 +1389,7 @@ Rôle : `admin`. Suppression logique (voir plus haut) ; le chauffeur est libér�
 **204**. Journal d'audit : `vehicle.delete` (plaque, chauffeur libéré).
 
 **Erreurs**
-- **409** `"Ce véhicule est en mission : passez-le en « disponible » ou « maintenance » avant de le supprimer."`
+- **409** `"Ce véhicule est en mission : terminez la mission avant de le supprimer."`
 - **409** `"Impossible de supprimer ce véhicule : il figure dans 3 mouvement(s) de conteneur, dont l'historique doit être conservé."`
 - **409** `"Impossible de supprimer ce véhicule : il a 2 transaction(s) de carburant enregistrée(s)."`
 - **404** `"Véhicule introuvable."`
@@ -1355,6 +1408,7 @@ d'audit enregistrées ensemble.
 - **400** `"Le chauffeur est requis."`
 - **404** `"Véhicule introuvable."`, `"Le chauffeur #12 n'existe pas."`
 - **409** `"Jean Mbarga est déjà affecté à ce véhicule."` ; `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. …"` ;
+  `"Une remorque seule (ancien type) ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire."` ;
   `"Ce véhicule est en mission : son chauffeur ne peut pas être remplacé avant la fin de la mission."`
 
 ### `POST /vehicles/:id/unassign-driver`
@@ -1368,6 +1422,58 @@ d'audit : `vehicle.unassign_driver`.
 - **404** `"Véhicule introuvable."`
 - **409** `"Aucun chauffeur n'est affecté à ce véhicule."` ;
   `"Ce véhicule est en mission : son chauffeur ne peut pas être retiré avant la fin de la mission."`
+
+### `POST /vehicles/:id/end-mission`
+
+Rôles : `admin`, `supervisor`, `operator` (`vehicles:end_mission`). Corps facultatif : `mission_id`
+(la mission que l'écran affichait : refus si une autre est en cours), `reason` (note, 500 caractères
+au plus). Transaction, véhicule verrouillé : la mission reçoit sa date de fin (`ended_at`, heure du
+serveur) et son auteur (`ended_by`), et le véhicule redevient `disponible`.
+
+**200** `{ "vehicle": { … "status": "disponible" }, "mission": { "id": 40, "ended_at": "…", "ended_by": 3, … } }`
+(`mission` vaut `null` pour un véhicule passé « en mission » avant le suivi des missions). Journal
+d'audit : `vehicle.end_mission`.
+
+**Erreurs**
+- **404** `"Véhicule introuvable."`
+- **409** `"Ce véhicule n'est pas en mission."` ; `"Cette mission n'est plus en cours : actualisez la page."`
+- **403** pour le `viewer`.
+
+### `POST /vehicles/:id/maintenance`
+
+Rôles : `admin`, `supervisor` (`vehicles:update`). Corps facultatif : `reason`. Le véhicule
+`disponible` passe `maintenance`.
+
+**200** : le véhicule. Journal d'audit : `vehicle.maintenance_start`.
+
+**Erreurs** : **409** `"Ce véhicule est déjà en maintenance."` ;
+`"Ce véhicule est en mission : terminez la mission avant de le mettre en maintenance."` ; **404**.
+
+### `POST /vehicles/:id/end-maintenance`
+
+Rôles : `admin`, `supervisor` (`vehicles:update`). Corps facultatif : `reason`. Fin de maintenance
+confirmée : le véhicule redevient `disponible`.
+
+**200** : le véhicule. Journal d'audit : `vehicle.maintenance_end`.
+
+**Erreurs** : **409** `"Ce véhicule n'est pas en maintenance."` ; **404**.
+
+### `POST /vehicles/:id/attach-to-tractor`
+
+Rôles : `admin`, `supervisor` (`vehicles:update`). Pour une ancienne remorque (`REMORQUE`). Corps :
+`tractor_id` (obligatoire), `reason` (facultatif). Sa plaque devient la semi-remorque du tracteur,
+puis la remorque est archivée (suppression logique, chauffeur libéré) : rien n'est effacé.
+
+**200** `{ "tractor": { … "trailer_plate_number": "SRCE0007" }, "trailer": { … }, "previous_driver_id": 12 }`.
+Journal d'audit : `vehicle.attach_trailer`.
+
+**Erreurs**
+- **400** `"Le tracteur est requis."`
+- **404** `"Véhicule introuvable."` (la remorque) ; `"Le tracteur #4 n'existe pas."`
+- **409** `"Seule une remorque (ancien type) peut être rattachée à un tracteur."` ;
+  `"TRSRLT0004 n'est pas un tracteur + semi-remorque : choisissez un tracteur."` ;
+  `"Le tracteur TRSRLT0004 a déjà une semi-remorque (SRCE0122)."` ;
+  `"Cette remorque est marquée en mission : terminez la mission avant de la rattacher."`
 
 ## Chauffeurs
 
@@ -1488,7 +1594,8 @@ véhicule, note).
 - **409** `"Jean Mbarga est inactif : réactivez-le avant de lui affecter un véhicule."` ;
   `"Jean Mbarga est déjà affecté au véhicule TRSRLT0018."` ;
   `"Le véhicule TRSRLT0018 est déjà conduit par Paul Essomba. …"` ;
-  `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. …"`
+  `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. …"` ;
+  `"Une remorque seule (ancien type) ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire."`
 
 ### `POST /drivers/:id/unassign-vehicle`
 
@@ -1528,7 +1635,7 @@ mais sa ligne reste (une dépense ne s'efface jamais).
   "cost_per_liter": 830,
   "cost_per_km": 249,
   "consumption_l_per_100km": 30,
-  "vehicle": { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR", "brand": "Mercedes", "model": "Actros", "is_deleted": false },
+  "vehicle": { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR_SEMI", "brand": "Mercedes", "model": "Actros", "is_deleted": false },
   "recorded_by": "Awa Ndiaye",
   "anomalies": []
 }
@@ -1680,6 +1787,108 @@ Le champ `rows[].status` vaut `new`, `existing` ou `error`.
 - **400** : `"Seuls les fichiers Excel .xlsx sont acceptés."`, `"Fichier trop volumineux (5 Mo maximum)."`, `"Aucune ligne de données sous l'en-tête."`, `"Trop de lignes (…)"`, `"Le mode doit être « preview » ou « commit »."`
 - **403** : ni `admin`, ni `supervisor` avec délégation.
 - **409** `"Un import est déjà en cours. Réessayez dans quelques instants."` : un seul `commit` à la fois. Les aperçus restent possibles.
+
+## Import de fichiers (historique)
+
+Rôles : `admin`, ou un `supervisor` avec import délégué (`imports:create`), pour **toutes** ces
+routes. La page d'import accepte le fichier de suivi Excel (`.xlsx`, même lecture que
+[`POST /imports/excel`](#post-importsexcelmodepreviewcommit)) et le **PDF de confirmation de
+booking** généré par la compagnie (même lecture que `POST /bookings/import-document`). Chaque
+fichier analysé est **conservé** (table `import_files`, 5 Mo au plus) : l'import se fait ensuite
+depuis cette copie, sans second envoi.
+
+**Visibilité** : chacun voit ses fichiers et ceux qu'on lui a partagés ; l'admin voit tous les
+fichiers. Un fichier qu'on ne voit pas répond **404** (jamais 403, qui révélerait qu'il existe).
+**Aucune donnée métier ne référence un fichier** : télécharger, partager ou supprimer un fichier ne
+touche jamais aux bookings, conteneurs, clients ou véhicules déjà importés.
+
+Un fichier : `id`, `file_name`, `kind` (`excel` ou `pdf`), `mime_type`, `size_bytes`, `status`
+(`analysed` : aperçu fait, rien d'importé ; `imported` ; `failed` : illisible, avec `error`),
+`result` (résumé de l'import), `uploaded_by`, `uploaded_by_name`, `imported_by`,
+`imported_by_name`, `imported_at`, `created_at`, `shares` (`[{ user_id, full_name, email,
+shared_by, created_at }]`), `can_manage` (auteur ou admin : peut partager et supprimer),
+`shared_with_me`. Le contenu n'est jamais renvoyé, sauf par le téléchargement.
+
+### `POST /imports/files`
+
+Corps `multipart/form-data`, un unique fichier `.xlsx` ou `.pdf` dans `file` (nom, type et
+signature vérifiés : un PDF renommé en `.xlsx` est refusé). Le fichier est analysé **sans écriture
+métier**, puis conservé :
+
+- Excel : `preview` = `{ file: { name, sheetName, headerRow, endRow, ignoredBelow }, report }`
+  (même rapport que l'aperçu de `POST /imports/excel`), 100 lignes au plus ;
+- PDF : `preview` = `{ document: { fields, client, missing, warnings, existing_booking } }` ;
+- illisible (en-tête introuvable, PDF scanné, aucun booking reconnu…) : conservé avec
+  `status: "failed"` et la raison dans `error` (l'historique dit ce qui a été tenté).
+
+**201** : le fichier, avec `preview`. Journal : `import_file.upload`.
+**400** `"Seuls les fichiers Excel (.xlsx) et PDF sont acceptés."` ;
+`"Le contenu du fichier ne correspond pas à un classeur .xlsx ou à un PDF valide."` ;
+`"Fichier trop volumineux (5 Mo maximum)."`
+
+### `POST /imports/files/:id/import`
+
+Importe un fichier `analysed`, depuis sa copie :
+
+- Excel : import réel des lignes (un seul import réel à la fois, toutes routes confondues) ;
+  `result` = `{ file, report }`. Journal : `import.commit`.
+- PDF : le document est relu (client ou booking créés entre-temps compris) ; s'il est complet, le
+  booking est créé (même validation que `POST /bookings`, `created_by` = le compte) et le fichier
+  marqué importé **dans la même transaction** ; `result` = `{ booking: { id, booking_number } }`.
+  Journal : `booking.create` (avec `import_file_id`).
+
+**200** : le fichier, `status: "imported"`.
+**409** `"Ce fichier a déjà été importé le 14/10/2026 à 10:00."` ;
+`"Ce fichier n’a pas pu être lu : il ne peut pas être importé."` ;
+`"Un import est déjà en cours. Réessayez dans quelques instants."` ;
+`"Le booking « ZU1425001 » est déjà enregistré : rien à créer."`
+**422** `"Informations manquantes dans le PDF : Date de fin, Client. Complétez-les dans le formulaire du booking."`
+**404** `"Fichier introuvable."`
+
+### `GET /imports/files`
+
+Query : `scope` (`mine` : les siens ; `shared` : partagés avec moi), `status`, `search` (nom du
+fichier, 100 caractères au plus), `page`, `limit` (10 par défaut, 100 au plus). Les plus récents
+d'abord. **200** `{ "files": [ … ], "pagination": { … } }` (sans `preview`).
+
+### `GET /imports/files/stats`
+
+Compteurs des fichiers visibles : `{ "total", "imported", "analysed", "failed", "shared_with_me" }`.
+
+### `GET /imports/files/:id`
+
+Le fichier avec son `preview` (reprendre un import interrompu). **404** s'il n'est pas visible.
+
+### `GET /imports/files/:id/download`
+
+Le fichier tel qu'il a été téléversé (`Content-Type` du type, `Content-Disposition: attachment`
+avec le nom exact en UTF-8, `Cache-Control: private, no-store`). Journal : `import_file.download`.
+
+### `GET /imports/recipients`
+
+Comptes avec qui partager : actifs, ayant accès à l'import (admins, superviseurs avec import
+délégué), sauf soi ; query `search` (nom ou e-mail). 50 au plus.
+
+### `POST /imports/files/:id/shares`
+
+Auteur du fichier ou admin. Corps : `{ "user_ids": [5, 7] }` (1 à 20, sans doublon). Chaque compte
+doit avoir accès à l'import et être actif (sinon **400**, rien n'est partagé) ; un partage déjà
+présent est ignoré, l'auteur n'est jamais ajouté. Le destinataire est notifié
+(`fichier_partage`). **200** : le fichier avec ses `shares`. Journal : `import_file.share`.
+**403** `"Seul l’auteur du fichier ou un administrateur peut le partager."`
+
+### `DELETE /imports/files/:id/shares/:userId`
+
+L'auteur ou l'admin retire n'importe quel destinataire ; un destinataire retire le fichier de **sa
+propre** liste. **204**. Journal : `import_file.unshare`.
+**403** `"Vous ne pouvez retirer que votre propre accès à ce fichier."` ;
+**404** `"Ce fichier n’est pas partagé avec ce compte."`
+
+### `DELETE /imports/files/:id`
+
+Auteur du fichier ou admin. Supprime le fichier et ses partages, **pour tout le monde** ; les
+données importées restent. **204**. Journal : `import_file.delete` (nom, type, état, auteur).
+**403** `"Seul l’auteur du fichier ou un administrateur peut le supprimer."`
 
 ## Caisse
 
@@ -1862,6 +2071,24 @@ synchroniser) ; chaque source n'est interrogée que pour qui a le droit de la vo
 | `booking_retard` | `warning` | statut calculé « retard » | `bookings:read` |
 | `carburant_suspect` | `warning` | anomalies des 30 derniers jours | `fuel:anomalies` |
 | `compte` | `warning` / `info` | journal d'audit : mot de passe réinitialisé, rôle ou délégation modifiés **par un autre** | le titulaire |
+| `booking_modifie` | `info` | journal : booking modifié **par un autre compte** | son auteur (sans auteur connu : chaque compte), avec `bookings:read` |
+| `conteneur_modifie`, `client_modifie`, `vehicule_modifie`, `chauffeur_modifie`, `plein_modifie` | `info` | journal : enregistrement modifié **par un autre compte** (champ, ancienne → nouvelle valeur, auteur, date) | son auteur (sans auteur connu : chaque compte), avec la lecture du module |
+| `conteneur_supprime`, `client_supprime`, `vehicule_supprime`, `chauffeur_supprime`, `plein_supprime`, `booking_supprime` | `warning` | journal : enregistrement supprimé **par un autre compte** | son auteur (sans auteur connu : chaque compte), avec la lecture du module |
+| `traitement_annule` | `warning` | journal : traitement d'un conteneur annulé par un autre compte (motif) | son auteur, avec `containers:read` |
+| `fichier_partage` | `info` | fichier d'import partagé avec le compte (30 derniers jours ; regroupés au-delà de 3) | le destinataire, avec `imports:create` |
+
+**Modifications par un autre compte.** L'auteur d'un enregistrement est sa colonne `created_by`
+(bookings, conteneurs, pleins) ou, pour les clients, véhicules et chauffeurs, l'auteur de son entrée
+`*.create` au journal. **Sans auteur connu** (enregistrement importé ou initial), chaque compte qui
+peut lire le module est prévenu, sauf celui qui a fait le changement ; le message ne dit alors pas
+« vous l'aviez enregistré », et un groupe s'intitule « 4 conteneurs ont été modifiés ». Une entrée
+du journal antérieure à ce suivi (sans `created_by`) n'est pas reprise. Chaque
+modification garde dans le journal (`details`) : `label` (numéro, plaque, nom), `created_by` et
+`diff` (`{ champ: { from, to } }` sur les champs importants seulement ; `changes` pour un plein).
+Ses propres actions ne sont jamais signalées. Plusieurs modifications d'un même enregistrement font
+**une** notification (première valeur → dernière ; rien si tout est revenu) ; supprimé, il n'a plus
+que sa notification de suppression (qui mène à la liste). Les liens vers un autre enregistrement
+(booking, client) sont dits « changé », sans identifiant. Fenêtre : 30 jours.
 
 Au-delà de 3 alertes d'un même type, une seule notification les regroupe (`count`) et mène à la
 liste filtrée. Ordre : critiques, puis à surveiller, puis informations. Chaque notification porte
@@ -1927,6 +2154,7 @@ Marque comme lues toutes les notifications actuelles du compte. **200** : le nou
 | POST | `/auth/logout` | connecté | 200 |
 | POST | `/auth/change-password` | connecté | 200 |
 | GET | `/users` | admin, supervisor | 200 |
+| GET | `/users/stats` | admin, supervisor | 200 |
 | GET | `/users/:id` | admin, supervisor | 200 |
 | POST | `/users` | admin | 201 |
 | PATCH | `/users/:id` | admin | 200 |
@@ -1993,6 +2221,16 @@ Marque comme lues toutes les notifications actuelles du compte. **200** : le nou
 | PUT | `/fuel/:id` | admin, supervisor | 200 |
 | DELETE | `/fuel/:id` | admin | 204 |
 | POST | `/imports/excel` | admin, supervisor délégué | 200 |
+| POST | `/imports/files` | admin, supervisor délégué | 201 |
+| GET | `/imports/files` | admin, supervisor délégué | 200 |
+| GET | `/imports/files/stats` | admin, supervisor délégué | 200 |
+| GET | `/imports/files/:id` | admin, supervisor délégué | 200 |
+| GET | `/imports/files/:id/download` | admin, supervisor délégué | 200 |
+| POST | `/imports/files/:id/import` | admin, supervisor délégué | 200 |
+| GET | `/imports/recipients` | admin, supervisor délégué | 200 |
+| POST | `/imports/files/:id/shares` | auteur ou admin | 200 |
+| DELETE | `/imports/files/:id/shares/:userId` | auteur, admin, ou le destinataire lui-même | 204 |
+| DELETE | `/imports/files/:id` | auteur ou admin | 204 |
 
 Les autres ressources (mouvements, ventes, dépenses,
 plan comptable, embeddings) relèvent de la Phase 3 et ne sont pas encore documentées ici ; leurs

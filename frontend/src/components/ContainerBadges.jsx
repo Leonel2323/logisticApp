@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import OriginLink from './OriginLink';
 import StatusBadge from './StatusBadge';
 import {
   CONTAINER_CATEGORY_COLORS,
@@ -58,11 +58,11 @@ export function BookingRef({ id, number, deleted, className = '' }) {
     );
   }
   return (
-    <Link
+    <OriginLink
       to={`/bookings/${id}`}
       className={`inline-flex min-h-6 items-center rounded font-mono text-sm font-medium text-slate-900 hover:underline ${FOCUS_RING} ${className}`}
     >
       {number}
-    </Link>
+    </OriginLink>
   );
 }

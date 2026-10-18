@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useDeleteVehicle, useVehicle, useVehicleMissions } from '../hooks/useVehicles';
-import { useHereAsReturn } from '../hooks/useReturnTo';
+import {
+  useDeleteVehicle,
+  useEndMaintenance,
+  useEndMission,
+  useStartMaintenance,
+  useVehicle,
+  useVehicleMissions,
+} from '../hooks/useVehicles';
+import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
+import OriginLink from '../components/OriginLink';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -9,10 +17,13 @@ import CopyButton from '../components/CopyButton';
 import NotFound from '../components/NotFound';
 import MissionHistory, { MISSIONS_PER_PAGE } from '../components/MissionHistory';
 import AssignDriverDialog from '../components/AssignDriverDialog';
+import { AttachTrailerDialog, VehicleActionDialog } from '../components/VehicleStateDialogs';
 import { VehicleStatusBadge, VehicleTypeBadge } from '../components/VehicleBadges';
 import {
+  AlertIcon,
   ArrowLeftIcon,
   CalendarIcon,
+  CheckCircleIcon,
   GaugeIcon,
   LockIcon,
   PencilIcon,
@@ -23,9 +34,18 @@ import {
   TruckIcon,
   UserIcon,
   UserPlusIcon,
+  WrenchIcon,
 } from '../components/icons';
-import { VEHICLE_TYPE_LABELS, formatMileage, vehicleLabel } from '../utils/vehicleTypes';
-import { canAssignDriver, canEditVehicle, deleteBlockedReason, driverChangeBlockedReason } from '../utils/vehicleAccess';
+import { LEGACY_TRAILER_TYPE, TRACTOR_SEMI_TYPE, VEHICLE_TYPE_LABELS, formatMileage, vehicleLabel, vehicleTypeText } from '../utils/vehicleTypes';
+import {
+  canAssignDriver,
+  canEditVehicle,
+  canEndMission,
+  canManageMaintenance,
+  deleteBlockedReason,
+  driverChangeBlockedReason,
+  maintenanceBlockedReason,
+} from '../utils/vehicleAccess';
 import { permitValidity } from '../utils/driverPermit';
 import { formatDateTime } from '../utils/date';
 import { formatPhone, phoneHref } from '../utils/phone';
@@ -40,24 +60,58 @@ const PRIMARY = `${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 
 const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Africa/Douala' });
 const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
-/** Liste d'origine transmise par la liste (filtres compris) ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/vehicles';
-}
-
 /** Page de l'historique lue dans l'URL (?page=), nettoyée. */
 function readPage(searchParams) {
   const page = Number(searchParams.get('page'));
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
+/** Ordre de l'historique lu dans l'URL (?order=asc : chronologique), sinon les plus récentes d'abord. */
+function readOrder(searchParams) {
+  return searchParams.get('order') === 'asc' ? 'asc' : 'desc';
+}
+
+/** Mission en cours du véhicule, parmi ses dernières missions (null si aucune ou hors de la fiche). */
+function openMission(vehicle) {
+  const missions = vehicle.recent_missions ?? [];
+  return missions.find((mission) => mission.id === vehicle.open_mission_id) ?? missions.find((mission) => mission.status === 'en_cours') ?? null;
+}
+
+// Changements d'état confirmés depuis la fiche : texte de la fenêtre et message de réussite.
+const STATE_ACTIONS = {
+  'end-mission': {
+    title: 'Terminer la mission ?',
+    confirmLabel: 'Terminer la mission',
+    pendingLabel: 'Enregistrement…',
+    notePlaceholder: 'Ex. conteneur livré, retour au parc…',
+    description: (plate) => `La mission se termine maintenant. Le véhicule ${plate} redevient disponible pour une autre mission.`,
+    success: (plate) => `Mission terminée : ${plate} est de nouveau disponible.`,
+  },
+  maintenance: {
+    title: 'Mettre en maintenance ?',
+    confirmLabel: 'Mettre en maintenance',
+    pendingLabel: 'Enregistrement…',
+    notePlaceholder: 'Ex. vidange, pneus, freins…',
+    description: (plate) => `Le véhicule ${plate} ne pourra plus partir en mission jusqu’à la fin de la maintenance.`,
+    success: (plate) => `${plate} est en maintenance.`,
+  },
+  'end-maintenance': {
+    title: 'Terminer la maintenance ?',
+    confirmLabel: 'Terminer la maintenance',
+    pendingLabel: 'Enregistrement…',
+    notePlaceholder: 'Ex. réparation terminée, contrôle effectué…',
+    description: (plate) => `Confirmez que la maintenance est terminée : le véhicule ${plate} redevient disponible pour une mission.`,
+    success: (plate) => `Maintenance terminée : ${plate} est de nouveau disponible.`,
+  },
+};
+
 export default function VehicleDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const backTo = listOrigin(location.state?.from);
-  const backState = location.state?.fromState ?? null;
+  // Retour à la page d'origine (liste filtrée, autre fiche, notifications…), sinon à la liste.
+  const origin = useOrigin('/vehicles');
   const validId = readId(id);
   // Formulaire ouvert d'ici (Modifier) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -66,16 +120,27 @@ export default function VehicleDetail() {
   const { showToast } = useToast();
   const { data: vehicle, isLoading, isError, error, refetch } = useVehicle(validId);
   const missionsPage = readPage(searchParams);
-  const missions = useVehicleMissions(vehicle ? validId : null, { page: missionsPage, limit: MISSIONS_PER_PAGE });
+  const missionsOrder = readOrder(searchParams);
+  const missions = useVehicleMissions(vehicle ? validId : null, {
+    page: missionsPage,
+    limit: MISSIONS_PER_PAGE,
+    ...(missionsOrder === 'asc' && { order: 'asc' }),
+  });
   const deleteVehicle = useDeleteVehicle();
+  const endMission = useEndMission();
+  const startMaintenance = useStartMaintenance();
+  const endMaintenance = useEndMaintenance();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [assignOpen, setAssignOpen] = useState(false);
+  // Fenêtre de changement d'état ouverte : 'end-mission', 'maintenance', 'end-maintenance' ou 'attach'.
+  const [stateDialog, setStateDialog] = useState(null);
+  const [stateError, setStateError] = useState(null);
 
   const backLink = (
-    <Link to={backTo} state={backState} className={`${OUTLINE} col-span-2`}>
+    <Link to={origin.to} state={origin.state} className={`${OUTLINE} col-span-2`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      Retour à la liste
+      {origin.label}
     </Link>
   );
 
@@ -107,18 +172,46 @@ export default function VehicleDetail() {
   const plate = vehicle.plate_number;
   const label = vehicleLabel(vehicle);
   const canEdit = canEditVehicle(can);
-  const canAssign = canAssignDriver(can);
+  // Une remorque seule (ancien type) ne reçoit pas de chauffeur : le serveur la refuse (409).
+  const canAssign = canAssignDriver(can) && vehicle.type !== LEGACY_TRAILER_TYPE;
   const canDelete = can('vehicles:delete');
   // Le serveur refusera (409) : on le dit avant, bouton désactivé et raison écrite.
   const deleteReason = deleteBlockedReason(vehicle);
+  const current = openMission(vehicle);
+  const tractor = vehicle.type === TRACTOR_SEMI_TYPE;
+  const legacyTrailer = vehicle.type === LEGACY_TRAILER_TYPE;
+  const stateMutations = { 'end-mission': endMission, maintenance: startMaintenance, 'end-maintenance': endMaintenance };
+  const stateAction = STATE_ACTIONS[stateDialog] ?? null;
+
+  function openState(action) {
+    setStateError(null);
+    setStateDialog(action);
+  }
+
+  function confirmState(note) {
+    const action = stateDialog;
+    setStateError(null);
+    const variables = { id: vehicle.id, reason: note, ...(action === 'end-mission' && current && { missionId: current.id }) };
+    stateMutations[action].mutate(variables, {
+      onSuccess: () => {
+        showToast(STATE_ACTIONS[action].success(plate));
+        setStateDialog(null);
+      },
+      onError: (err) => setStateError(err?.message || 'Opération impossible. Réessayez.'),
+    });
+  }
+
+  function historyParams({ page = 1, order = missionsOrder }) {
+    return { ...(page > 1 && { page: String(page) }), ...(order === 'asc' && { order: 'asc' }) };
+  }
 
   function confirmDeletion() {
     setDeleteError(null);
     deleteVehicle.mutate(vehicle.id, {
       onSuccess: () => {
         showToast(`Véhicule « ${plate} » supprimé.`);
-        // Retour à la liste d'origine (filtres compris) ; elle ne le montre plus.
-        navigate(backTo, { replace: true, state: backState });
+        // Retour à la page d'origine (filtres compris) ; elle ne le montre plus.
+        navigate(origin.to, { replace: true, state: origin.state });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -127,7 +220,7 @@ export default function VehicleDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={backTo} state={backState} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Véhicules
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">
@@ -151,6 +244,16 @@ export default function VehicleDetail() {
               <h1 className="break-all font-mono text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{plate}</h1>
               <CopyButton compact text={plate} label={`Copier l'immatriculation ${plate}`} />
             </div>
+            {tractor && (
+              <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-slate-600">
+                Semi-remorque
+                {vehicle.trailer_plate_number ? (
+                  <span className="break-all font-mono font-medium text-slate-900">{vehicle.trailer_plate_number}</span>
+                ) : (
+                  <span className="font-medium text-amber-800">non renseignée</span>
+                )}
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <VehicleTypeBadge type={vehicle.type} />
               <VehicleStatusBadge status={vehicle.status} />
@@ -204,12 +307,25 @@ export default function VehicleDetail() {
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-3">
         <InfoCard vehicle={vehicle} />
         <div className="min-w-0 space-y-6 lg:col-span-2">
-          <DriverSection vehicle={vehicle} canAssign={canAssign} onAssign={() => setAssignOpen(true)} />
+          {legacyTrailer ? (
+            <LegacyTrailerPanel vehicle={vehicle} canAttach={canManageMaintenance(can)} onAttach={() => openState('attach')} />
+          ) : (
+            <StatePanel
+              vehicle={vehicle}
+              mission={current}
+              canEnd={canEndMission(can)}
+              canMaintain={canManageMaintenance(can)}
+              onAction={openState}
+            />
+          )}
+          <DriverSection vehicle={vehicle} canAssign={canAssign} legacy={legacyTrailer} onAssign={() => setAssignOpen(true)} />
           <MissionHistory
             perspective="vehicle"
             query={missions}
             page={missionsPage}
-            onPageChange={(page) => setSearchParams(page > 1 ? { page: String(page) } : {}, { state: location.state })}
+            order={missionsOrder}
+            onOrderChange={(order) => setSearchParams(historyParams({ order }), { state: location.state })}
+            onPageChange={(page) => setSearchParams(historyParams({ page }), { state: location.state })}
           />
         </div>
       </div>
@@ -217,7 +333,7 @@ export default function VehicleDetail() {
       <ConfirmDialog
         open={confirmDelete}
         title="Supprimer ce véhicule ?"
-        message={`Le véhicule « ${plate} » (${VEHICLE_TYPE_LABELS[vehicle.type] ?? vehicle.type}) sera retiré de la flotte${
+        message={`Le véhicule « ${plate} » (${vehicleTypeText(vehicle.type)}) sera retiré de la flotte${
           vehicle.driver ? ` et ${vehicle.driver.full_name} sera libéré` : ''
         }. Sa plaque pourra être réutilisée.`}
         confirmLabel="Supprimer"
@@ -228,7 +344,176 @@ export default function VehicleDetail() {
       />
 
       <AssignDriverDialog open={assignOpen} vehicle={vehicle} onClose={() => setAssignOpen(false)} />
+
+      <VehicleActionDialog
+        open={Boolean(stateAction)}
+        title={stateAction?.title ?? ''}
+        description={stateAction?.description(plate)}
+        confirmLabel={stateAction?.confirmLabel ?? ''}
+        pendingLabel={stateAction?.pendingLabel ?? ''}
+        notePlaceholder={stateAction?.notePlaceholder}
+        pending={Boolean(stateAction) && stateMutations[stateDialog].isPending}
+        error={stateError}
+        onConfirm={confirmState}
+        onClose={() => setStateDialog(null)}
+      >
+        {stateDialog === 'end-mission' && current && <MissionSummary mission={current} />}
+      </VehicleActionDialog>
+
+      {legacyTrailer && (
+        <AttachTrailerDialog
+          open={stateDialog === 'attach'}
+          trailer={vehicle}
+          onClose={() => setStateDialog(null)}
+          onAttached={({ tractor: target }) => {
+            showToast(`Remorque ${plate} rattachée au tracteur ${target.plate_number}.`);
+            // La remorque est archivée : sa fiche n'existe plus, celle du tracteur la montre.
+            navigate(`/vehicles/${target.id}`, { replace: true, state: { from: origin.to, fromState: origin.state } });
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+const PANEL_TONES = {
+  disponible: { icon: CheckCircleIcon, className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  en_mission: { icon: TruckIcon, className: 'bg-blue-50 text-blue-700 ring-blue-200' },
+  maintenance: { icon: WrenchIcon, className: 'bg-amber-50 text-amber-800 ring-amber-200' },
+};
+
+/** Conteneur, booking et chauffeur d'une mission, en une ligne (fenêtre de fin de mission, état). */
+function MissionSummary({ mission }) {
+  return (
+    <dl className="grid gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-inset ring-slate-200 sm:grid-cols-[auto_1fr]">
+      <dt className="text-slate-500">Conteneur</dt>
+      <dd className="font-mono font-medium text-slate-900">
+        {mission.container?.container_number}
+        {mission.container?.type && <span className="ml-2 font-sans text-xs font-normal text-slate-600">{mission.container.type}</span>}
+      </dd>
+      {mission.booking && (
+        <>
+          <dt className="text-slate-500">Booking</dt>
+          <dd className="font-mono text-slate-900">{mission.booking.booking_number}</dd>
+        </>
+      )}
+      <dt className="text-slate-500">Début</dt>
+      <dd className="tabular-nums text-slate-900">
+        <time dateTime={mission.started_at}>{formatDateTime(mission.started_at)}</time>
+      </dd>
+      {mission.driver && (
+        <>
+          <dt className="text-slate-500">Chauffeur</dt>
+          <dd className="text-slate-900">{mission.driver.full_name}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+/**
+ * État du véhicule et l'action qui le fait avancer : terminer la mission en cours, mettre en
+ * maintenance, ou terminer la maintenance. Le statut ne se saisit jamais à la main.
+ */
+function StatePanel({ vehicle, mission, canEnd, canMaintain, onAction }) {
+  const tone = PANEL_TONES[vehicle.status] ?? PANEL_TONES.disponible;
+  const Icon = tone.icon;
+  const maintenanceBlocked = maintenanceBlockedReason(vehicle);
+  let text;
+  let action = null;
+  let restricted = null;
+  if (vehicle.status === 'en_mission') {
+    text = mission ? (
+      <>
+        En mission depuis le <time dateTime={mission.started_at} className="tabular-nums">{formatDateTime(mission.started_at)}</time>, avec le conteneur{' '}
+        <OriginLink to={`/containers/${mission.container.id}`} className={`rounded font-mono font-medium text-slate-900 hover:underline ${FOCUS_RING}`}>
+          {mission.container.container_number}
+        </OriginLink>
+        .
+      </>
+    ) : (
+      'En mission. Terminez-la au retour du véhicule.'
+    );
+    if (canEnd) {
+      action = (
+        <button type="button" onClick={() => onAction('end-mission')} className={PRIMARY}>
+          <CheckCircleIcon className="h-4 w-4" />
+          Terminer la mission
+        </button>
+      );
+    } else restricted = 'Un opérateur, un superviseur ou un administrateur termine la mission.';
+  } else if (vehicle.status === 'maintenance') {
+    text = 'En maintenance : il ne part pas en mission tant que la maintenance n’est pas terminée.';
+    if (canMaintain) {
+      action = (
+        <button type="button" onClick={() => onAction('end-maintenance')} className={PRIMARY}>
+          <CheckCircleIcon className="h-4 w-4" />
+          Terminer la maintenance
+        </button>
+      );
+    } else restricted = 'Un superviseur ou un administrateur termine la maintenance.';
+  } else {
+    text = 'Disponible : il peut partir en mission au traitement d’un conteneur.';
+    if (canMaintain && !maintenanceBlocked) {
+      action = (
+        <button type="button" onClick={() => onAction('maintenance')} className={OUTLINE}>
+          <WrenchIcon className="h-4 w-4 text-amber-700" />
+          Mettre en maintenance
+        </button>
+      );
+    }
+  }
+  return (
+    <section aria-labelledby="state-title" className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+        <h2 id="state-title" className="text-base font-semibold text-slate-900">
+          État du véhicule
+        </h2>
+        <VehicleStatusBadge status={vehicle.status} />
+      </div>
+      <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ${tone.className}`} aria-hidden="true">
+          <Icon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1 text-sm text-slate-700">
+          <p>{text}</p>
+          {mission?.driver && vehicle.status === 'en_mission' && <p className="mt-0.5 text-slate-600">Chauffeur : {mission.driver.full_name}</p>}
+          {restricted && <p className="mt-1 text-xs text-slate-500">{restricted}</p>}
+        </div>
+        {action && <div className="grid sm:shrink-0">{action}</div>}
+      </div>
+    </section>
+  );
+}
+
+/** Ancienne remorque seule : elle se rattache au tracteur qui la tire, puis est archivée. */
+function LegacyTrailerPanel({ vehicle, canAttach, onAttach }) {
+  return (
+    <section aria-labelledby="legacy-title" className="rounded-xl border border-amber-200 bg-amber-50/70 shadow-sm">
+      <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-amber-700 ring-1 ring-inset ring-amber-200" aria-hidden="true">
+          <AlertIcon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1 text-sm">
+          <h2 id="legacy-title" className="font-semibold text-amber-950">
+            Remorque seule (ancien type)
+          </h2>
+          <p className="mt-0.5 text-amber-900">
+            Une remorque s’enregistre désormais avec son tracteur (« Tracteur + semi-remorque »). Rattachez{' '}
+            <span className="font-mono font-medium">{vehicle.plate_number}</span> au tracteur qui la tire : elle ne peut pas partir seule en mission.
+          </p>
+          {!canAttach && <p className="mt-1 text-xs text-amber-900">Un superviseur ou un administrateur peut la rattacher.</p>}
+        </div>
+        {canAttach && (
+          <div className="grid sm:shrink-0">
+            <button type="button" onClick={onAttach} className={PRIMARY}>
+              <TruckIcon className="h-4 w-4" />
+              Rattacher à un tracteur
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -241,6 +526,24 @@ function InfoCard({ vehicle }) {
         Informations
       </h2>
       <dl className="divide-y divide-slate-100">
+        <InfoRow icon={<TruckIcon className="h-4 w-4" />} label={vehicle.type === TRACTOR_SEMI_TYPE ? 'Immatriculations' : 'Immatriculation'}>
+          {vehicle.type === TRACTOR_SEMI_TYPE ? (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              <dt className="text-slate-600">Tracteur</dt>
+              <dd className="break-all font-mono font-medium text-slate-900">{vehicle.plate_number}</dd>
+              <dt className="text-slate-600">Semi-remorque</dt>
+              <dd className="min-w-0">
+                {vehicle.trailer_plate_number ? (
+                  <span className="break-all font-mono font-medium text-slate-900">{vehicle.trailer_plate_number}</span>
+                ) : (
+                  <span className="text-amber-800">Non renseignée — à compléter</span>
+                )}
+              </dd>
+            </dl>
+          ) : (
+            <span className="break-all font-mono font-medium text-slate-900">{vehicle.plate_number}</span>
+          )}
+        </InfoRow>
         <InfoRow icon={<TruckIcon className="h-4 w-4" />} label="Marque et modèle">
           {label ? <span className="break-words font-medium text-slate-900">{label}</span> : <Missing>Non renseignés</Missing>}
           <span className="block text-slate-600">{VEHICLE_TYPE_LABELS[vehicle.type] ?? vehicle.type}</span>
@@ -288,7 +591,7 @@ const PERMIT_TONES = {
   expired: 'bg-red-50 text-red-700 ring-red-600/20',
 };
 
-function DriverSection({ vehicle, canAssign, onAssign }) {
+function DriverSection({ vehicle, canAssign, legacy, onAssign }) {
   const driver = vehicle.driver;
   const blocked = driverChangeBlockedReason(vehicle);
   const validity = permitValidity(driver?.permit_expiry ?? null);
@@ -368,7 +671,9 @@ function DriverSection({ vehicle, canAssign, onAssign }) {
               Affecter un chauffeur
             </button>
           ) : (
-            <p className="mt-1 text-sm text-slate-500">Un administrateur ou un superviseur peut en affecter un.</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {legacy ? 'Une remorque seule ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire.' : 'Un administrateur ou un superviseur peut en affecter un.'}
+            </p>
           )}
         </div>
       )}

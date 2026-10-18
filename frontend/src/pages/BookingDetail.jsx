@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useBookingStats, useDeleteBooking } from '../hooks/useBookings';
-import { useCancelContainerProcessing, useContainers, useMarkContainerProcessed } from '../hooks/useContainers';
+import { useCancelContainerProcessing, useContainers } from '../hooks/useContainers';
+import ProcessContainerDialog from '../components/ProcessContainerDialog';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { ArrowLeftIcon, DocumentIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon, UndoIcon } from '../components/icons';
+import { ArrowLeftIcon, CheckIcon, ClockIcon, ContainerIcon, DocumentIcon, EyeIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon, UndoIcon } from '../components/icons';
+import CardAction from '../components/CardAction';
+import CardRow from '../components/CardRow';
+import { ContainerCategoryBadge, ContainerStateLabel, ContainerTypeTag, ProcessingBadge } from '../components/ContainerBadges';
 import ReasonDialog from '../components/ReasonDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import NotFound from '../components/NotFound';
@@ -13,15 +17,14 @@ import StatCard from '../components/StatCard';
 import StatusBadge from '../components/StatusBadge';
 import Table from '../components/Table';
 import Loader from '../components/Loader';
-import { formatDate } from '../utils/date';
+import { formatDate, formatDateTime } from '../utils/date';
 import { readId } from '../utils/listParams';
-import { useHereAsReturn } from '../hooks/useReturnTo';
+import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
+import OriginLink from '../components/OriginLink';
 import { useListParams } from '../hooks/useListParams';
 import {
   CONTAINER_STATE_OPTIONS,
   CONTAINER_TYPE_OPTIONS,
-  PROCESSING_STATUS_COLORS,
-  PROCESSING_STATUS_LABELS,
   PROCESSING_STATUS_OPTIONS,
 } from '../utils/containerTypes';
 
@@ -105,8 +108,8 @@ export default function BookingDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  // Retour à la liste d'origine (filtres et page compris), sinon à la liste complète.
-  const backTo = typeof location.state?.from === 'string' ? location.state.from : '/bookings';
+  // Retour à la page d'origine (liste filtrée, fiche client, notifications…), sinon à la liste.
+  const origin = useOrigin('/bookings');
   const validId = readId(id);
   // Formulaires ouverts d'ici (Modifier, Ajouter un conteneur) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -123,9 +126,9 @@ export default function BookingDetail() {
   const { showToast } = useToast();
 
   const backLink = (
-    <Link to={backTo} className={`${BUTTON} col-span-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
+    <Link to={origin.to} state={origin.state} className={`${BUTTON} col-span-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      Retour à la liste
+      {origin.label}
     </Link>
   );
 
@@ -170,7 +173,7 @@ export default function BookingDetail() {
     deleteBooking.mutate(booking.id, {
       onSuccess: () => {
         showToast(`Booking « ${booking.booking_number} » supprimé.`);
-        navigate(backTo, { replace: true });
+        navigate(origin.to, { replace: true, state: origin.state });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -179,7 +182,7 @@ export default function BookingDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={backTo} className={`rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Bookings
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">
@@ -212,9 +215,9 @@ export default function BookingDetail() {
                 <dt className="text-slate-500">Client</dt>
                 <dd>
                   {booking.client ? (
-                    <Link to={`/clients/${booking.client.id}`} className={`rounded font-medium text-slate-900 hover:underline ${FOCUS_RING}`}>
+                    <OriginLink to={`/clients/${booking.client.id}`} className={`inline-flex min-h-6 items-center rounded font-medium text-slate-900 hover:underline ${FOCUS_RING}`}>
                       {booking.client.name}
-                    </Link>
+                    </OriginLink>
                   ) : (
                     <span className="text-slate-500">Sans client</span>
                   )}
@@ -252,7 +255,7 @@ export default function BookingDetail() {
             {canUpdate && (
               <Link
                 to={`/bookings/${booking.id}/edit`}
-                state={{ from: location.state?.from, returnTo: here }}
+                state={{ from: location.state?.from, fromState: location.state?.fromState, returnTo: here }}
                 className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 ${canDelete ? '' : 'col-span-2'}`}
               >
                 <PencilIcon className="h-4 w-4" />
@@ -345,9 +348,10 @@ function BookingContainers({ bookingId }) {
     page,
     limit: CONTAINERS_PAGE_SIZE,
   });
-  const markProcessed = useMarkContainerProcessed();
   const cancelProcessing = useCancelContainerProcessing();
   const [cancelTarget, setCancelTarget] = useState(null);
+  // « Marquer traité » : choix du véhicule et du chauffeur dans une fenêtre.
+  const [processTarget, setProcessTarget] = useState(null);
   const { can } = useAuth();
   const canProcess = can('containers:process');
   const canUnprocess = can('containers:unprocess');
@@ -385,15 +389,9 @@ function BookingContainers({ bookingId }) {
         </Link>
       ),
     },
-    { key: 'type', label: 'Type' },
-    { key: 'state', label: 'État' },
-    {
-      key: 'is_processed',
-      label: 'Statut',
-      render: (row) => (
-        <StatusBadge status={row.is_processed ? 'traite' : 'en_attente'} colorMap={PROCESSING_STATUS_COLORS} labelMap={PROCESSING_STATUS_LABELS} />
-      ),
-    },
+    { key: 'type', label: 'Type', render: (row) => <ContainerTypeTag type={row.type} /> },
+    { key: 'state', label: 'État', render: (row) => <ContainerStateLabel state={row.state} /> },
+    { key: 'is_processed', label: 'Statut', render: (row) => <ProcessingBadge container={row} /> },
   ];
 
   // Colonne d'actions seulement pour qui peut agir ; le lecteur consulte un tableau sans boutons.
@@ -417,15 +415,14 @@ function BookingContainers({ bookingId }) {
           );
         }
         if (!canProcess) return null;
-        const pendingRow = markProcessed.isPending && markProcessed.variables?.id === row.id;
         return (
           <button
             type="button"
-            onClick={() => markProcessed.mutate({ id: row.id, data: {}, bookingId, type: row.type })}
-            disabled={markProcessed.isPending}
-            className={`min-h-11 cursor-pointer rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+            onClick={() => setProcessTarget(row)}
+            aria-label={`Marquer traité ${row.container_number}`}
+            className={`min-h-11 cursor-pointer rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 ${FOCUS_RING}`}
           >
-            {pendingRow ? 'Traitement...' : 'Marquer traité'}
+            Marquer traité
           </button>
         );
       },
@@ -483,8 +480,29 @@ function BookingContainers({ bookingId }) {
                   Effacer les filtres
                 </button>
               </div>
+            ) : containers.length === 0 ? (
+              <p className="px-2 py-8 text-center text-sm text-slate-500">Aucun conteneur pour ce booking.</p>
             ) : (
-              <Table columns={columns} data={containers} emptyMessage="Aucun conteneur pour ce booking." />
+              <>
+                {/* Tablette et ordinateur : tableau ; téléphone : une carte par conteneur (modèle Chauffeurs). */}
+                <div className="hidden md:block">
+                  <Table columns={columns} data={containers} emptyMessage="Aucun conteneur pour ce booking." />
+                </div>
+                <ul aria-label="Conteneurs du booking" className="space-y-3 md:hidden">
+                  {containers.map((row) => (
+                    <li key={row.id}>
+                      <BookingContainerCard
+                        container={row}
+                        linkState={{ from: here.to, fromState: here.state }}
+                        canProcess={canProcess}
+                        canUnprocess={canUnprocess}
+                        onProcess={() => setProcessTarget(row)}
+                        onUnprocess={() => openCancelDialog(row)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             {total > CONTAINERS_PAGE_SIZE && <Pagination page={page} limit={CONTAINERS_PAGE_SIZE} total={total} onPageChange={setPage} />}
           </div>
@@ -496,7 +514,7 @@ function BookingContainers({ bookingId }) {
         title="Annuler le traitement ?"
         description={
           cancelTarget
-            ? `Le conteneur ${cancelTarget.container_number} redeviendra « à traiter ». Son mouvement d’entrée sera marqué annulé et restera dans l’historique.`
+            ? `Le conteneur ${cancelTarget.container_number} redeviendra « à traiter ». Son mouvement d’entrée sera marqué annulé et restera dans l’historique ; la mission du véhicule, s’il y en a une, est annulée.`
             : ''
         }
         label="Motif de l’annulation"
@@ -506,6 +524,8 @@ function BookingContainers({ bookingId }) {
         onConfirm={confirmCancel}
         onCancel={() => setCancelTarget(null)}
       />
+
+      <ProcessContainerDialog open={Boolean(processTarget)} container={processTarget} bookingId={bookingId} onClose={() => setProcessTarget(null)} />
     </section>
   );
 }
@@ -536,5 +556,60 @@ function DetailSkeleton() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Conteneur d'un booking sur téléphone : numéro (lien vers sa fiche), traitement, type, état et
+ * catégorie, arrivée, puis les actions sur deux colonnes (cibles 44 px), comme les cartes Chauffeurs.
+ */
+function BookingContainerCard({ container, linkState, canProcess, canUnprocess, onProcess, onUnprocess }) {
+  const number = container.container_number;
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start gap-3">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 ring-1 ring-inset ring-slate-300/60"
+          aria-hidden="true"
+        >
+          <ContainerIcon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <Link
+              to={`/containers/${container.id}`}
+              state={linkState}
+              className={`inline-flex min-h-11 items-center break-all rounded font-mono font-semibold text-slate-900 hover:underline ${FOCUS_RING}`}
+            >
+              {number}
+            </Link>
+            <ProcessingBadge container={container} />
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <ContainerTypeTag type={container.type} />
+            <ContainerStateLabel state={container.state} />
+            {container.category && <ContainerCategoryBadge category={container.category} />}
+          </div>
+        </div>
+      </div>
+      <dl className="mt-3 space-y-2 text-sm">
+        <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Arrivée">
+          {container.arrival_datetime ? (
+            <span className="tabular-nums text-slate-700">Arrivé le {formatDateTime(container.arrival_datetime)}</span>
+          ) : (
+            <span className="text-slate-500">Arrivée non renseignée</span>
+          )}
+        </CardRow>
+      </dl>
+      <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+        <CardAction to={`/containers/${container.id}`} state={linkState} tone="view" label={`Voir ${number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
+        {!container.is_processed && canProcess && (
+          <CardAction onClick={onProcess} tone="assign" label={`Marquer traité ${number}`} text="Traité" icon={<CheckIcon className="h-4 w-4" />} />
+        )}
+        {container.is_processed && canUnprocess && (
+          <CardAction onClick={onUnprocess} tone="warning" label={`Annuler le traitement de ${number}`} text="Annuler" icon={<UndoIcon className="h-4 w-4" />} />
+        )}
+      </div>
+    </article>
   );
 }

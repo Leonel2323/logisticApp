@@ -180,7 +180,14 @@ async function update(req, res, next) {
         action: 'fuel.update',
         resource: RESOURCE,
         resourceId: id,
-        details: ({ transaction, changes }) => ({ plate_number: transaction.vehicle?.plate_number ?? null, changes }),
+        // label et created_by : la notification à l'auteur du plein quand un autre compte le modifie.
+        details: ({ transaction, changes, createdBy }) => ({
+          plate_number: transaction.vehicle?.plate_number ?? null,
+          changes,
+          label: transaction.vehicle?.plate_number ?? null,
+          transaction_date: transaction.transaction_date,
+          created_by: createdBy,
+        }),
         // Aucune valeur changée : rien n'a été écrit, rien à journaliser.
         skip: ({ changes }) => Object.keys(changes).length === 0,
       },
@@ -189,7 +196,7 @@ async function update(req, res, next) {
         if (!before) return null;
         const transaction = await fuelModel.update(id, req.body, trx);
         if (!transaction) return null;
-        return { transaction, changes: changesBetween(before, transaction) };
+        return { transaction, changes: changesBetween(before, transaction), createdBy: before.created_by ?? null };
       }
     );
     if (!result) return failure(res, NOT_FOUND, 404);
@@ -215,6 +222,8 @@ async function remove(req, res, next) {
           mileage: t.mileage,
           station: t.station ?? null,
           transaction_date: t.transaction_date,
+          label: t.vehicle?.plate_number ?? null,
+          created_by: t.created_by ?? null,
         }),
       },
       (trx) => fuelModel.remove(id, trx)

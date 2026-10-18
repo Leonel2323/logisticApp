@@ -20,6 +20,7 @@ jest.mock('../models/driverModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
   assignVehicle: jest.fn(),
   unassignVehicle: jest.fn(),
   getMissions: jest.fn(),

@@ -3,6 +3,38 @@ const bookingModel = require('./bookingModel');
 const containerMovementModel = require('./containerMovementModel');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
 const { CONTAINER_STATES } = require('../constants/containers');
+const { LEGACY_TRAILER_TYPE, PORTEUR_TYPE, PORTEUR_CONTAINER_TYPES } = require('../constants/vehicles');
+
+// Une seule mission ouverte par véhicule (index unique partiel, migration 20261023000001).
+const ONE_OPEN_MISSION = 'vehicle_missions_one_open_per_vehicle';
+
+/**
+ * Véhicule apte à cette mission, sinon 404 / 409 avec la raison (vérifié avant toute écriture).
+ * `live` : traitement du moment (le véhicule part en mission) ; un traitement historique (import)
+ * ne fait qu'inscrire une mission déjà terminée.
+ */
+function assertVehicleFits(vehicle, container, { live }) {
+  if (vehicle.type === LEGACY_TRAILER_TYPE) {
+    throw conflictError(
+      `${vehicle.plate_number} est une remorque seule (ancien type) : choisissez le tracteur qui la tire, ou un camion porteur.`
+    );
+  }
+  if (vehicle.type === PORTEUR_TYPE && !PORTEUR_CONTAINER_TYPES.includes(container.type)) {
+    throw conflictError(
+      `Le camion porteur ${vehicle.plate_number} transporte des conteneurs de 20 pieds au plus : ` +
+        `ce conteneur est un ${container.type}. Choisissez un tracteur + semi-remorque.`
+    );
+  }
+  if (!live) return;
+  if (vehicle.status === 'maintenance') {
+    throw conflictError(`Le véhicule ${vehicle.plate_number} est en maintenance : il ne peut pas partir en mission.`);
+  }
+  if (vehicle.status === 'en_mission') {
+    throw conflictError(
+      `Le véhicule ${vehicle.plate_number} est déjà en mission : terminez-la avant de lui confier un autre conteneur.`
+    );
+  }
+}
 
 const TABLE = 'containers';
 
@@ -232,11 +264,18 @@ async function markAsProcessed(id, { vehicle_id, driver_id, processed_at, user_i
     if (container.is_processed) throw alreadyProcessed();
 
     // FK vérifiées avant d'écrire : un message précis plutôt que l'erreur de la base.
-    // Un véhicule supprimé (deleted_at) ne prend plus de mission.
-    if (vehicle_id && !(await t('vehicles').where({ id: vehicle_id }).whereNull('deleted_at').first())) {
-      throw notFound('Le véhicule', vehicle_id);
+    // Un véhicule supprimé (deleted_at) ne prend plus de mission ; sa ligne est verrouillée :
+    // deux traitements simultanés ne l'envoient pas deux fois en mission.
+    const live = !processed_at;
+    let vehicle = null;
+    if (vehicle_id) {
+      vehicle = await t('vehicles').where({ id: vehicle_id }).whereNull('deleted_at').forUpdate().first();
+      if (!vehicle) throw notFound('Le véhicule', vehicle_id);
+      assertVehicleFits(vehicle, container, { live });
     }
     if (driver_id && !(await t('drivers').where({ id: driver_id }).first())) throw notFound('Le chauffeur', driver_id);
+    // Sans chauffeur désigné, celui du véhicule conduit la mission.
+    const missionDriverId = driver_id || vehicle?.driver_id || null;
 
     const now = processed_at || t.fn.now();
     // Mise à jour conditionnelle : si une autre requête l'a traité entre-temps, aucune
@@ -247,14 +286,38 @@ async function markAsProcessed(id, { vehicle_id, driver_id, processed_at, user_i
       .returning('*');
     if (!updated) throw alreadyProcessed();
 
-    await t('container_movements').insert({
-      container_id: id,
-      movement_type: 'IN',
-      movement_datetime: now,
-      vehicle_id: vehicle_id || null,
-      driver_id: driver_id || null,
-      user_id: user_id || null,
-    });
+    const [movement] = await t('container_movements')
+      .insert({
+        container_id: id,
+        movement_type: 'IN',
+        movement_datetime: now,
+        vehicle_id: vehicle_id || null,
+        driver_id: missionDriverId,
+        user_id: user_id || null,
+      })
+      .returning(['id', 'movement_datetime']);
+
+    // Mission du véhicule : ouverte (et véhicule « en mission ») pour un traitement du moment,
+    // déjà terminée pour un traitement historique (import).
+    if (vehicle) {
+      try {
+        await t('vehicle_missions').insert({
+          vehicle_id: vehicle.id,
+          container_id: id,
+          movement_id: movement?.id ?? null,
+          driver_id: missionDriverId,
+          started_at: movement?.movement_datetime ?? now,
+          ended_at: live ? null : movement?.movement_datetime ?? now,
+          created_by: user_id || null,
+        });
+      } catch (err) {
+        if (err?.code === '23505' && err.constraint === ONE_OPEN_MISSION) {
+          throw conflictError(`Le véhicule ${vehicle.plate_number} vient de partir en mission : actualisez la page, puis choisissez-en un autre.`);
+        }
+        throw err;
+      }
+      if (live) await t('vehicles').where({ id: vehicle.id }).update({ status: 'en_mission' });
+    }
 
     return updated;
   }
@@ -292,7 +355,25 @@ async function cancelProcessing(id, { reason, userId }, trx = null) {
       .update({ cancelled_at: t.fn.now(), cancelled_by: userId, cancel_reason: reason })
       .returning(['id']);
 
-    return { ...updated, cancelled_movement_id: movement?.id ?? null };
+    // La mission née de ce traitement est annulée ; si elle était en cours, le véhicule redevient
+    // « disponible » (une seule mission à la fois : aucune autre n'est ouverte).
+    let freedVehicleId = null;
+    if (movement) {
+      const [mission] = await t('vehicle_missions')
+        .where({ movement_id: movement.id })
+        .whereNull('cancelled_at')
+        .update({ cancelled_at: t.fn.now() })
+        .returning(['vehicle_id', 'ended_at']);
+      if (mission && !mission.ended_at) {
+        const [freed] = await t('vehicles')
+          .where({ id: mission.vehicle_id, status: 'en_mission' })
+          .update({ status: 'disponible' })
+          .returning(['id']);
+        freedVehicleId = freed?.id ?? null;
+      }
+    }
+
+    return { ...updated, cancelled_movement_id: movement?.id ?? null, freed_vehicle_id: freedVehicleId };
   }
 
   return trx ? run(trx) : db.transaction(run);
@@ -325,7 +406,16 @@ async function getListStats() {
   return { total, by_state: byState, pending };
 }
 
+/**
+ * Ligne telle qu'en base, avec son auteur (`created_by`), relevée pour le journal d'audit
+ * (avant / après une modification, avant une suppression). null si absente.
+ */
+async function findForAudit(id, trx = db) {
+  return (await trx(TABLE).where({ id }).first()) ?? null;
+}
+
 module.exports = {
+  findForAudit,
   findAll,
   getListStats,
   findById,

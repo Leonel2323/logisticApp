@@ -15,7 +15,7 @@ export function getVehicleById(id) {
   return unwrapResponse(api.get(`/vehicles/${id}`));
 }
 
-/** Page de missions du véhicule : { missions, pagination }. */
+/** Page de missions du véhicule : { missions, pagination } ; params.order : desc (défaut) ou asc. */
 export function getVehicleMissions(id, params = {}) {
   return unwrapResponse(api.get(`/vehicles/${id}/missions`, { params }));
 }
@@ -39,4 +39,29 @@ export function assignDriver(id, { driver_id, reason }) {
 
 export function unassignDriver(id, { reason } = {}) {
   return unwrapResponse(api.post(`/vehicles/${id}/unassign-driver`, reason ? { reason } : {}));
+}
+
+const withReason = (reason) => (reason ? { reason } : {});
+
+/**
+ * Termine la mission en cours (admin, supervisor, operator) : le véhicule redevient disponible.
+ * `missionId` : la mission affichée (refus 409 si une autre est en cours). → { vehicle, mission }
+ */
+export function endMission(id, { missionId, reason } = {}) {
+  return unwrapResponse(api.post(`/vehicles/${id}/end-mission`, { ...(missionId ? { mission_id: missionId } : {}), ...withReason(reason) }));
+}
+
+/** Met en maintenance un véhicule disponible (admin, supervisor). */
+export function startMaintenance(id, { reason } = {}) {
+  return unwrapResponse(api.post(`/vehicles/${id}/maintenance`, withReason(reason)));
+}
+
+/** Fin de maintenance confirmée : le véhicule redevient disponible. */
+export function endMaintenance(id, { reason } = {}) {
+  return unwrapResponse(api.post(`/vehicles/${id}/end-maintenance`, withReason(reason)));
+}
+
+/** Rattache une ancienne remorque à un tracteur ; elle est ensuite archivée. → { tractor, trailer, previous_driver_id } */
+export function attachToTractor(id, { tractorId, reason } = {}) {
+  return unwrapResponse(api.post(`/vehicles/${id}/attach-to-tractor`, { tractor_id: tractorId, ...withReason(reason) }));
 }

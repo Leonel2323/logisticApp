@@ -1,6 +1,8 @@
 const vehicleModel = require('../models/vehicleModel');
 const audit = require('../services/auditService');
 const { success, failure } = require('../utils/apiResponse');
+const { changeTrail } = require('../utils/changes');
+const { TRACKED_FIELDS } = require('../constants/trackedChanges');
 
 const NOT_FOUND = 'Véhicule introuvable.';
 
@@ -62,18 +64,26 @@ async function create(req, res, next) {
   }
 }
 
+// Le journal garde l'écart (avant → après) et l'auteur du véhicule : la notification « modifié
+// par un autre compte » en est tirée (notificationService).
 async function update(req, res, next) {
   try {
     const id = vehicleId(req);
+    let snapshots = null;
     const vehicle = await audit.record(
       req,
       {
         action: 'vehicle.update',
         resource: 'vehicles',
         resourceId: id,
-        details: (v) => ({ plate_number: v.plate_number, changes: req.body }),
+        details: (v) => ({ plate_number: v.plate_number, changes: req.body, ...changeTrail(snapshots, TRACKED_FIELDS.vehicles, v.plate_number) }),
       },
-      (trx) => vehicleModel.update(id, req.body, trx)
+      async (trx) => {
+        const before = await vehicleModel.findForAudit(id, trx);
+        const updated = await vehicleModel.update(id, req.body, trx);
+        if (updated && before) snapshots = { before, after: await vehicleModel.findForAudit(id, trx) };
+        return updated;
+      }
     );
     if (!vehicle) return failure(res, NOT_FOUND, 404);
     return success(res, vehicle);
@@ -85,15 +95,20 @@ async function update(req, res, next) {
 async function remove(req, res, next) {
   try {
     const id = vehicleId(req);
+    let creator = null;
     const vehicle = await audit.record(
       req,
       {
         action: 'vehicle.delete',
         resource: 'vehicles',
         resourceId: id,
-        details: (v) => ({ plate_number: v.plate_number, previous_driver_id: v.previous_driver_id ?? null }),
+        details: (v) => ({ plate_number: v.plate_number, previous_driver_id: v.previous_driver_id ?? null, label: v.plate_number, created_by: creator }),
       },
-      (trx) => vehicleModel.remove(id, trx)
+      async (trx) => {
+        // Auteur relevé avant la suppression : la notification lui est destinée.
+        creator = (await vehicleModel.findForAudit(id, trx))?.created_by ?? null;
+        return vehicleModel.remove(id, trx);
+      }
     );
     if (!vehicle) return failure(res, NOT_FOUND, 404);
     return success(res, null, 204);
@@ -154,4 +169,69 @@ async function unassignDriver(req, res, next) {
   }
 }
 
-module.exports = { list, stats, getOne, missions, create, update, remove, assignDriver, unassignDriver };
+// ---------------------------------------------------------------------------
+// Statut : missions et maintenance, rattachement d'une ancienne remorque (tracés au journal)
+// ---------------------------------------------------------------------------
+
+/** Action d'état tracée : même forme pour la fin de mission, la maintenance et le rattachement. */
+function stateAction(action, run, details) {
+  return async (req, res, next) => {
+    try {
+      const id = vehicleId(req);
+      const result = await audit.record(
+        req,
+        { action, resource: 'vehicles', resourceId: id, details: (r) => ({ ...details(r, req), reason: req.body.reason ?? null }) },
+        (trx) => run(id, req, trx)
+      );
+      if (!result) return failure(res, NOT_FOUND, 404);
+      return success(res, result);
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+
+const endMission = stateAction(
+  'vehicle.end_mission',
+  (id, req, trx) => vehicleModel.endMission(id, { missionId: req.body.mission_id ?? null, userId: req.user.id }, trx),
+  (r) => ({ plate_number: r.vehicle.plate_number, mission_id: r.mission?.id ?? null, status: r.vehicle.status })
+);
+
+const startMaintenance = stateAction(
+  'vehicle.maintenance_start',
+  (id, req, trx) => vehicleModel.startMaintenance(id, trx),
+  (v) => ({ plate_number: v.plate_number, status: v.status })
+);
+
+const endMaintenance = stateAction(
+  'vehicle.maintenance_end',
+  (id, req, trx) => vehicleModel.endMaintenance(id, trx),
+  (v) => ({ plate_number: v.plate_number, status: v.status })
+);
+
+const attachToTractor = stateAction(
+  'vehicle.attach_trailer',
+  (id, req, trx) => vehicleModel.attachToTractor(id, req.body.tractor_id, trx),
+  (r) => ({
+    trailer_plate_number: r.trailer.plate_number,
+    tractor_id: r.tractor.id,
+    tractor_plate_number: r.tractor.plate_number,
+    previous_driver_id: r.previous_driver_id,
+  })
+);
+
+module.exports = {
+  list,
+  stats,
+  getOne,
+  missions,
+  create,
+  update,
+  remove,
+  assignDriver,
+  unassignDriver,
+  endMission,
+  startMaintenance,
+  endMaintenance,
+  attachToTractor,
+};

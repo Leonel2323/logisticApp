@@ -1,5 +1,6 @@
 const { readWorkbook, importRows } = require('../services/excelImportService');
 const audit = require('../services/auditService');
+const importLock = require('../services/importLock');
 const { success, failure } = require('../utils/apiResponse');
 
 // Une ligne nouvelle coûte ~1,8 s (une dizaine d'allers-retours Supabase via les
@@ -7,21 +8,16 @@ const { success, failure } = require('../utils/apiResponse');
 // Au-delà, le script CLI (sans délai) est la voie prévue.
 const MAX_IMPORT_ROWS = 100;
 
-// Un seul import réel à la fois : deux imports simultanés du même fichier
-// pourraient créer deux fois le même client ou booking. Les aperçus
-// n'écrivent rien et restent possibles pendant un import.
-let commitInProgress = false;
-
 /**
  * POST /api/imports/excel?mode=preview|commit (multipart, champ "file").
  * preview : contrôles et compteurs sans écriture ; commit : import réel.
  */
 async function excel(req, res, next) {
   const dryRun = req.query.mode !== 'commit';
-  if (!dryRun && commitInProgress) {
+  // Un seul import réel à la fois (verrou partagé avec l'historique des fichiers).
+  if (!dryRun && !importLock.acquire()) {
     return failure(res, 'Un import est déjà en cours. Réessayez dans quelques instants.', 409);
   }
-  if (!dryRun) commitInProgress = true;
 
   try {
     const { rows, ...sheet } = await readWorkbook(req.file.buffer);
@@ -55,7 +51,7 @@ async function excel(req, res, next) {
   } catch (err) {
     return next(err);
   } finally {
-    if (!dryRun) commitInProgress = false;
+    if (!dryRun) importLock.release();
   }
 }
 

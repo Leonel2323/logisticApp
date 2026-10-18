@@ -49,13 +49,13 @@ describe('Profile — identité', () => {
     expect(within(identity).getByText('Awa Ndjock')).toBeInTheDocument();
     expect(within(identity).getByText('superviseur@example.com')).toBeInTheDocument();
     expect(within(identity).getByText('Superviseur')).toBeInTheDocument();
-    expect(within(identity).getByText('Import Excel délégué')).toBeInTheDocument();
+    expect(within(identity).getByText('Import délégué')).toBeInTheDocument();
   });
 
   it('does not mention a delegation the user does not have', () => {
     renderPage({ ...SUPERVISOR, can_import: false });
 
-    expect(screen.queryByText('Import Excel délégué')).not.toBeInTheDocument();
+    expect(screen.queryByText('Import délégué')).not.toBeInTheDocument();
   });
 });
 
@@ -254,7 +254,7 @@ describe('Profile — accès', () => {
     const bookings = within(access).getByText('Bookings').closest('li');
     expect(within(bookings).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['consulter', 'créer']);
     expect(within(access).getByText('Conteneurs').closest('li')).toHaveTextContent('marquer traité');
-    expect(within(access).getByText('Import Excel')).toBeInTheDocument();
+    expect(within(access).getByText('Import de fichiers')).toBeInTheDocument();
     expect(within(access).queryByText('Caisse')).not.toBeInTheDocument();
     // Trois modules seulement : rien à replier.
     expect(within(access).queryByRole('button', { name: /Voir/ })).not.toBeInTheDocument();
@@ -266,7 +266,7 @@ describe('Profile — accès', () => {
 
     const access = screen.getByRole('tabpanel', { name: /Accès/ });
     const modules = () => within(access).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-    expect(modules()).toEqual(['Bookings', 'Conteneurs', 'Import Excel', 'Clients']);
+    expect(modules()).toEqual(['Bookings', 'Conteneurs', 'Import de fichiers', 'Clients']);
 
     const more = within(access).getByRole('button', { name: 'Voir les 5 autres accès' });
     expect(more).toHaveAttribute('aria-expanded', 'false');

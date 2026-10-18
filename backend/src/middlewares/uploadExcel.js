@@ -81,4 +81,15 @@ const uploadBookingDocument = createUpload({
   },
 });
 
-module.exports = { uploadExcel, uploadBookingDocument, MAX_FILE_SIZE };
+/** Page d'import : fichier de suivi Excel (.xlsx) ou PDF de confirmation de booking. */
+const uploadImportFile = createUpload({
+  accepts: [XLSX, PDF],
+  messages: {
+    type: 'Seuls les fichiers Excel (.xlsx) et PDF sont acceptés.',
+    missing: 'Aucun fichier reçu : joignez un fichier .xlsx ou .pdf dans le champ « file ».',
+    invalid: 'Le contenu du fichier ne correspond pas à un classeur .xlsx ou à un PDF valide.',
+    count: 'Envoyez un seul fichier (.xlsx ou .pdf) dans le champ « file ».',
+  },
+});
+
+module.exports = { uploadExcel, uploadBookingDocument, uploadImportFile, MAX_FILE_SIZE };

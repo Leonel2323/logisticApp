@@ -6,6 +6,18 @@ import { useToast } from '../context/ToastContext';
 // Les refus du serveur (e-mail déjà utilisé, dernier admin…) ne déclenchent pas de toast :
 // la boîte de dialogue concernée les affiche, au plus près de l'action.
 
+export const USER_STATS_KEY = ['user-stats'];
+
+// Une écriture change la liste (toutes pages et filtres) et les cartes.
+function invalidateUsers(queryClient) {
+  queryClient.invalidateQueries({ queryKey: ['users'] });
+  queryClient.invalidateQueries({ queryKey: USER_STATS_KEY });
+}
+
+export function useUserStats() {
+  return useQuery({ queryKey: USER_STATS_KEY, queryFn: userService.getUserStats });
+}
+
 export function useUsers(filters = {}) {
   return useQuery({
     queryKey: ['users', filters],
@@ -22,7 +34,7 @@ export function useCreateUser() {
   return useMutation({
     mutationFn: (data) => userService.createUser(data),
     onSuccess: (user) => {
-      queryClient.invalidateQueries({ queryKey: ['users'] });
+      invalidateUsers(queryClient);
       showToast(`Compte « ${user.full_name} » créé.`, 'success');
     },
   });
@@ -37,7 +49,7 @@ export function useUpdateUser() {
   return useMutation({
     mutationFn: ({ id, data }) => userService.updateUser(id, data),
     onSuccess: async (_user, { id, successMessage }) => {
-      queryClient.invalidateQueries({ queryKey: ['users'] });
+      invalidateUsers(queryClient);
       if (id === currentUser?.id) await refreshUser();
       showToast(successMessage ?? 'Compte mis à jour.', 'success');
     },
@@ -45,11 +57,14 @@ export function useUpdateUser() {
 }
 
 export function useResetUserPassword() {
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
 
   return useMutation({
     mutationFn: ({ id, temporaryPassword }) => userService.resetUserPassword(id, temporaryPassword),
     onSuccess: (user) => {
+      // Le compte passe en « mot de passe temporaire » : liste et cartes à jour.
+      invalidateUsers(queryClient);
       showToast(`Mot de passe réinitialisé : « ${user.full_name} » devra le changer à sa prochaine connexion.`, 'success');
     },
   });

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import OriginLink from './OriginLink';
 import StatusBadge from './StatusBadge';
 import { AlertIcon, CheckCircleIcon, ClockIcon, ShieldIcon } from './icons';
 import { DRIVER_STATUS_COLORS, DRIVER_STATUS_DOTS, DRIVER_STATUS_LABELS, driverFullName } from '../utils/driverTypes';
@@ -82,12 +82,12 @@ export function DriverAvatar({ driver, size = 'md' }) {
 /** Nom complet : lien vers la fiche du chauffeur. */
 export function DriverLink({ driver, state, className = '' }) {
   return (
-    <Link
+    <OriginLink
       to={`/drivers/${driver.id}`}
       state={state}
       className={`inline-flex min-h-6 items-center rounded font-semibold text-slate-900 hover:text-slate-700 hover:underline ${FOCUS_RING} ${className}`}
     >
       {driverFullName(driver)}
-    </Link>
+    </OriginLink>
   );
 }

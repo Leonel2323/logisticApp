@@ -34,7 +34,8 @@ const DRIVERS = [
 const VEHICLE = {
   id: 7,
   plate_number: 'TRSRLT0018',
-  type: 'TRACTEUR',
+  trailer_plate_number: 'SRCE0122',
+  type: 'TRACTEUR_SEMI',
   status: 'disponible',
   brand: 'Mercedes',
   model: 'Actros',
@@ -72,6 +73,11 @@ function renderAt(path, state) {
 
 const location = () => screen.getByTestId('location').textContent;
 const field = (name) => screen.getByLabelText(name, { exact: false });
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const typeChoice = (name) => screen.getByRole('radio', { name: new RegExp(`^${escape(name)}`) });
+// Plaque du véhicule (« Immatriculation » ou « … du tracteur »), pas celle de la semi-remorque ni
+// les descriptions des types (« Deux immatriculations… »).
+const plateField = () => screen.getByRole('textbox', { name: /^Immatriculation(?! de la)/ });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -85,12 +91,15 @@ beforeEach(() => {
 });
 
 describe('VehicleNew', () => {
-  it('starts on the plate, with the default status and the breadcrumb', () => {
+  it('starts on the type, never asks for a status, and shows the breadcrumb', () => {
     renderAt('/vehicles/new');
 
     expect(screen.getByRole('heading', { level: 1, name: 'Nouveau véhicule' })).toBeInTheDocument();
-    expect(field('Immatriculation')).toHaveFocus();
-    expect(field('Statut')).toHaveValue('disponible');
+    const types = screen.getByRole('radiogroup', { name: /Type de véhicule/ });
+    expect(within(types).getAllByRole('radio').map((radio) => radio.value)).toEqual(['TRACTEUR_SEMI', 'PORTEUR']);
+    expect(typeChoice('Tracteur + semi-remorque')).toHaveFocus();
+    expect(screen.queryByLabelText('Statut', { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByText(/Le véhicule est créé/)).toHaveTextContent('Le véhicule est créé Disponible.');
     expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Véhicules' })).toHaveAttribute(
       'href',
       '/vehicles'
@@ -107,10 +116,28 @@ describe('VehicleNew', () => {
     expect(screen.getByText('Le type de véhicule est requis.', { selector: 'p' })).toBeInTheDocument();
   });
 
+  it('asks for the semi-trailer plate only for a tractor, different from the tractor plate', async () => {
+    renderAt('/vehicles/new');
+
+    await userEvent.click(typeChoice('Camion porteur'));
+    expect(screen.queryByLabelText('Immatriculation de la semi-remorque', { exact: false })).not.toBeInTheDocument();
+    expect(plateField()).toBeInTheDocument();
+
+    await userEvent.click(typeChoice('Tracteur + semi-remorque'));
+    await userEvent.type(plateField(), 'TRSRLT0040');
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
+    expect(await screen.findByText("L'immatriculation de la semi-remorque est requise.", { selector: 'p' })).toBeInTheDocument();
+
+    await userEvent.type(field('Immatriculation de la semi-remorque'), 'trsr-lt0040');
+    await userEvent.tab();
+    expect(await screen.findByText('Les immatriculations du tracteur et de la semi-remorque doivent être différentes.', { selector: 'p' })).toBeInTheDocument();
+    expect(h.createMutateAsync).not.toHaveBeenCalled();
+  });
+
   it('previews the plate and the mileage as they will be saved', async () => {
     renderAt('/vehicles/new');
 
-    await userEvent.type(field('Immatriculation'), 'trsr lt-0040');
+    await userEvent.type(plateField(), 'trsr lt-0040');
     await userEvent.type(field('Kilométrage'), '250 000');
 
     expect(screen.getByText('TRSRLT0040')).toBeInTheDocument();
@@ -148,8 +175,9 @@ describe('VehicleNew', () => {
   it('creates the vehicle with a normalized payload and a free driver, then opens its detail', async () => {
     renderAt('/vehicles/new', { returnTo: { to: '/vehicles?status=disponible', state: null } });
 
-    await userEvent.type(field('Immatriculation'), 'trsr lt-0040');
-    await userEvent.selectOptions(field('Type'), 'TRACTEUR');
+    await userEvent.click(typeChoice('Tracteur + semi-remorque'));
+    await userEvent.type(plateField(), 'trsr lt-0040');
+    await userEvent.type(field('Immatriculation de la semi-remorque'), 'sr-ce 0140');
     await userEvent.type(field('Marque'), '  Volvo ');
     await userEvent.type(field('Année de mise en circulation'), '2021');
     await userEvent.type(field('Kilométrage'), '120 500');
@@ -163,9 +191,9 @@ describe('VehicleNew', () => {
 
     await waitFor(() => expect(location()).toBe('/vehicles/40'));
     expect(h.createMutateAsync).toHaveBeenCalledWith({
+      type: 'TRACTEUR_SEMI',
       plate_number: 'TRSRLT0040',
-      type: 'TRACTEUR',
-      status: 'disponible',
+      trailer_plate_number: 'SRCE0140',
       brand: 'Volvo',
       year: 2021,
       mileage: 120500,
@@ -179,20 +207,34 @@ describe('VehicleNew', () => {
     h.createMutateAsync.mockRejectedValue(new Error("L'immatriculation « TRSRLT0040 » est déjà utilisée par un autre véhicule."));
     renderAt('/vehicles/new');
 
-    await userEvent.type(field('Immatriculation'), 'TRSRLT0040');
-    await userEvent.selectOptions(field('Type'), 'CAMION');
+    await userEvent.click(typeChoice('Camion porteur'));
+    await userEvent.type(plateField(), 'TRSRLT0040');
     await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
 
     const error = await screen.findByText("L'immatriculation « TRSRLT0040 » est déjà utilisée par un autre véhicule.", { selector: 'p' });
-    expect(field('Immatriculation')).toHaveAttribute('aria-describedby', error.id);
+    expect(plateField()).toHaveAttribute('aria-describedby', error.id);
+    expect(h.createMutateAsync).toHaveBeenCalledWith({ type: 'PORTEUR', plate_number: 'TRSRLT0040' });
+  });
+
+  it('places a semi-trailer plate refusal under the semi-trailer field', async () => {
+    h.createMutateAsync.mockRejectedValue(new Error("L'immatriculation de semi-remorque « SRCE0140 » est déjà utilisée par un autre véhicule."));
+    renderAt('/vehicles/new');
+
+    await userEvent.click(typeChoice('Tracteur + semi-remorque'));
+    await userEvent.type(plateField(), 'TRSRLT0040');
+    await userEvent.type(field('Immatriculation de la semi-remorque'), 'SRCE0140');
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
+
+    const error = await screen.findByText("L'immatriculation de semi-remorque « SRCE0140 » est déjà utilisée par un autre véhicule.", { selector: 'p' });
+    expect(field('Immatriculation de la semi-remorque')).toHaveAttribute('aria-describedby', error.id);
   });
 
   it('goes back to the page it came from on cancel', async () => {
-    renderAt('/vehicles/new', { returnTo: { to: '/vehicles?type=CAMION', state: null } });
+    renderAt('/vehicles/new', { returnTo: { to: '/vehicles?type=PORTEUR', state: null } });
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0]);
 
-    expect(location()).toBe('/vehicles?type=CAMION');
+    expect(location()).toBe('/vehicles?type=PORTEUR');
   });
 });
 
@@ -201,8 +243,9 @@ describe('VehicleEdit', () => {
     renderAt('/vehicles/7/edit');
 
     expect(screen.getByRole('heading', { level: 1, name: 'Modifier TRSRLT0018' })).toBeInTheDocument();
-    expect(field('Immatriculation')).toHaveValue('TRSRLT0018');
-    expect(field('Type')).toHaveValue('TRACTEUR');
+    expect(plateField()).toHaveValue('TRSRLT0018');
+    expect(field('Immatriculation de la semi-remorque')).toHaveValue('SRCE0122');
+    expect(typeChoice('Tracteur + semi-remorque')).toBeChecked();
     expect(field('Kilométrage')).toHaveValue('250000');
     expect(screen.queryByRole('combobox', { name: 'Chauffeur' })).not.toBeInTheDocument();
   });
@@ -224,8 +267,8 @@ describe('VehicleEdit', () => {
   it('sends nothing when the input comes back to the saved values', async () => {
     renderAt('/vehicles/7/edit');
 
-    await userEvent.clear(field('Immatriculation'));
-    await userEvent.type(field('Immatriculation'), 'trsr lt-0018');
+    await userEvent.clear(plateField());
+    await userEvent.type(plateField(), 'trsr lt-0018');
     await userEvent.clear(field('Kilométrage'));
     await userEvent.type(field('Kilométrage'), '250 000');
     await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
@@ -233,6 +276,27 @@ describe('VehicleEdit', () => {
     await waitFor(() => expect(location()).toBe('/vehicles/7'));
     expect(h.updateMutateAsync).not.toHaveBeenCalled();
     expect(h.showToast).not.toHaveBeenCalled();
+  });
+
+  it('a tractor turned into a porteur loses its semi-trailer plate', async () => {
+    renderAt('/vehicles/7/edit');
+
+    await userEvent.click(typeChoice('Camion porteur'));
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    await waitFor(() => expect(h.updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { type: 'PORTEUR', trailer_plate_number: null } }));
+  });
+
+  it('keeps a former trailer as it is, and says where to attach it', async () => {
+    mockVehicle({ ...VEHICLE, type: 'REMORQUE', trailer_plate_number: null, plate_number: 'SRCE0007' });
+    renderAt('/vehicles/7/edit');
+
+    expect(typeChoice('Remorque (ancien type)')).toBeChecked();
+    expect(screen.getByText('Ancien type : rattachez cette remorque à son tracteur depuis la fiche.')).toBeInTheDocument();
+    await userEvent.clear(field('Kilométrage'));
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    await waitFor(() => expect(h.updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { mileage: null } }));
   });
 
   it('waits for fresh data before filling the form', () => {

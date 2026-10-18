@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const auditLogModel = require('./auditLogModel');
 const { toE164, PHONE_EXAMPLES } = require('../utils/phone');
 const { normalizePermitNumber } = require('../utils/permitNumber');
 const { pageOf, pagination, escapeLike, fullName } = require('../utils/pagination');
@@ -15,6 +16,7 @@ const {
   isRealDate,
   permitStatus,
 } = require('../constants/drivers');
+const { LEGACY_TRAILER_TYPE } = require('../constants/vehicles');
 
 const TABLE = 'drivers';
 
@@ -592,6 +594,10 @@ async function assignVehicle(id, vehicleId, trx = null) {
 
     const vehicle = await t('vehicles').where({ id: vehicleId }).whereNull('deleted_at').forUpdate().first();
     if (!vehicle) throw vehicleNotFound(vehicleId);
+    // Une ancienne remorque se rattache à son tracteur ; elle ne se conduit pas (comme vehicleModel).
+    if (vehicle.type === LEGACY_TRAILER_TYPE) {
+      throw httpError(409, 'Une remorque seule (ancien type) ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire.');
+    }
     const driver = await activeDriver(t, id, { lock: true });
     if (!driver) return null;
     const name = fullName(driver.first_name, driver.last_name);
@@ -651,7 +657,20 @@ async function unassignVehicle(id, trx = null) {
   });
 }
 
+/**
+ * Ligne telle qu'en base, relevée pour le journal d'audit (avant / après une modification, avant
+ * une suppression), avec son auteur : celui de son entrée de création au journal (null pour un
+ * enregistrement importé). null si absente.
+ */
+async function findForAudit(id, trx = db) {
+  const row = await trx(TABLE).where({ id }).whereNull('deleted_at').first();
+  if (!row) return null;
+  const creator = await auditLogModel.findCreator('drivers', id, trx);
+  return { ...row, created_by: creator?.user_id ?? null };
+}
+
 module.exports = {
+  findForAudit,
   findAll,
   findPage,
   findById,

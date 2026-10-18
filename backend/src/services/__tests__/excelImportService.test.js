@@ -75,8 +75,9 @@ function createStore({ clients = [], bookings = [], vehicles = [], containers = 
   vehicleModel.findByPlateNumber.mockImplementation(async (plate) =>
     store.vehicles.find((v) => v.plate_number === plate)
   );
+  // Comme le modèle : un tracteur est aussi trouvé par la plaque de sa semi-remorque.
   vehicleModel.findByPlateNumbers.mockImplementation(async (plates) =>
-    store.vehicles.filter((v) => plates.includes(v.plate_number))
+    store.vehicles.filter((v) => plates.includes(v.plate_number) || plates.includes(v.trailer_plate_number))
   );
   vehicleModel.create.mockImplementation(async (data) => {
     const vehicle = { id: (nextId += 1), ...data };
@@ -274,10 +275,12 @@ describe('importRows', () => {
       start_date: '2026-04-01',
     });
 
+    // Un seul véhicule à deux immatriculations : tracteur (IM_TRAC) + semi-remorque (IM_REMORQUE).
     expect(store.vehicles).toEqual([
-      expect.objectContaining({ plate_number: 'LT123AB', type: 'TRACTEUR' }),
-      expect.objectContaining({ plate_number: 'LT456CD', type: 'REMORQUE' }),
+      expect.objectContaining({ plate_number: 'LT123AB', trailer_plate_number: 'LT456CD', type: 'TRACTEUR_SEMI' }),
     ]);
+    // Un tracteur importé sans semi-remorque connue reste créé (l'écran demandera de la compléter).
+    expect(vehicleModel.create).toHaveBeenCalledWith(expect.any(Object), undefined, { allowMissingTrailer: true });
 
     expect(store.containers[0]).toMatchObject({
       container_number: 'MSCU1234567',
@@ -311,9 +314,29 @@ describe('importRows', () => {
     expect(second.skipped).toBe(2);
     expect(store.clients).toHaveLength(1);
     expect(store.bookings).toHaveLength(1);
-    expect(store.vehicles).toHaveLength(2);
+    expect(store.vehicles).toHaveLength(1);
     expect(store.containers).toHaveLength(2);
     expect(store.movements).toHaveLength(1);
+  });
+
+  it('never registers a semi-trailer without its tractor, and says so', async () => {
+    const store = createStore();
+
+    const report = await importRows([row(2, { tractor: '', in: 0 })]);
+
+    expect(store.vehicles).toHaveLength(0);
+    expect(report.warnings).toContain('Ligne 2 : semi-remorque LT456CD sans tracteur (IM_TRAC vide), non enregistrée.');
+  });
+
+  it('creates the tractor without semi-trailer when that plate is already carried by another tractor', async () => {
+    const store = createStore();
+    store.vehicles.push({ id: 500, plate_number: 'LT999ZZ', trailer_plate_number: 'LT456CD', type: 'TRACTEUR_SEMI' });
+
+    const report = await importRows([row(2, { in: 0 })]);
+
+    expect(store.vehicles.at(-1)).toMatchObject({ plate_number: 'LT123AB', trailer_plate_number: null, type: 'TRACTEUR_SEMI' });
+    expect(report.created).toMatchObject({ tractors: 1, trailers: 0 });
+    expect(report.warnings).toContain('Ligne 2 : la semi-remorque LT456CD est déjà enregistrée ailleurs ; LT123AB est créé sans semi-remorque.');
   });
 
   it('reuses rows repeated inside the same file without duplicating them', async () => {

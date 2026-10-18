@@ -74,7 +74,42 @@ describe('findAll', () => {
     const result = await userModel.findAll();
 
     expect(countQuery.where).not.toHaveBeenCalled();
-    expect(result.pagination).toEqual({ page: 1, limit: 20, total: 0, totalPages: 0 });
+    expect(result.pagination).toEqual({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  });
+
+  it('searches the name or the e-mail, case aside, and filters the temporary passwords', async () => {
+    const countQuery = chain({ first: { count: '1' } });
+    db.mockReturnValueOnce(countQuery).mockReturnValueOnce(chain());
+
+    await userModel.findAll({ search: 'awa_%', must_change_password: true });
+
+    expect(countQuery.where).toHaveBeenCalledWith('must_change_password', true);
+    const group = countQuery.where.mock.calls.find(([arg]) => typeof arg === 'function')[0];
+    const qb = { whereRaw: jest.fn(() => qb), orWhereRaw: jest.fn(() => qb) };
+    group(qb);
+    // Caractères spéciaux de LIKE échappés : « awa_% » est cherché tel quel.
+    expect(qb.whereRaw).toHaveBeenCalledWith('full_name ILIKE ?', ['%awa\\_\\%%']);
+    expect(qb.orWhereRaw).toHaveBeenCalledWith('email ILIKE ?', ['%awa\\_\\%%']);
+  });
+});
+
+describe('getStats', () => {
+  it('counts the accounts by status, temporary password, delegated import and role (every role, even at zero)', async () => {
+    db.raw = jest.fn((sql) => sql);
+    const totals = chain({ first: { total: 9, active: 8, inactive: 1, temporary_password: 2, import_delegated: 1 } });
+    totals.groupBy = jest.fn(() => totals);
+    const roles = chain({ rows: [{ role: 'admin', count: 2 }, { role: 'operator', count: 6 }, { role: 'viewer', count: 1 }] });
+    roles.groupBy = jest.fn(() => roles);
+    db.mockReturnValueOnce(totals).mockReturnValueOnce(roles);
+
+    await expect(userModel.getStats()).resolves.toEqual({
+      total: 9,
+      active: 8,
+      inactive: 1,
+      temporary_password: 2,
+      import_delegated: 1,
+      by_role: { admin: 2, supervisor: 0, operator: 6, viewer: 1 },
+    });
   });
 });
 

@@ -94,6 +94,29 @@ describe('useMarkContainerProcessed — mise à jour immédiate', () => {
     ]);
   });
 
+  it('also refreshes the vehicles when a vehicle leaves on the mission', async () => {
+    markContainerProcessed.mockResolvedValue({ id: 7, is_processed: true });
+    const { queryClient, result } = setup();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    await act(async () => result.current.mutateAsync({ ...VARIABLES, data: { vehicle_id: 4, driver_id: 12 } }));
+
+    expect(markContainerProcessed).toHaveBeenCalledWith(7, { vehicle_id: 4, driver_id: 12 });
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey).slice(-5)).toEqual([
+      ['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver'],
+    ]);
+  });
+
+  it('lets the processing dialog show the refusal itself (no duplicate toast)', async () => {
+    markContainerProcessed.mockRejectedValue(new Error('Le véhicule TRSRLT0018 est déjà en mission.'));
+    const { queryClient, result } = setup();
+
+    await expect(act(async () => result.current.mutateAsync({ ...VARIABLES, inlineError: true }))).rejects.toThrow('déjà en mission');
+
+    expect(showToast).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(STATS_KEY)).toEqual(STATS);
+  });
+
   it('still works without stats to update (other pages)', async () => {
     const server = deferred();
     markContainerProcessed.mockReturnValue(server.promise);

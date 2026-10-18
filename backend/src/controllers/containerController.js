@@ -2,6 +2,8 @@ const containerModel = require('../models/containerModel');
 const audit = require('../services/auditService');
 const containerService = require('../services/containerService');
 const { success, failure } = require('../utils/apiResponse');
+const { changeTrail } = require('../utils/changes');
+const { TRACKED_FIELDS } = require('../constants/trackedChanges');
 
 async function list(req, res, next) {
   try {
@@ -35,12 +37,25 @@ async function create(req, res, next) {
   }
 }
 
+// Le journal garde l'écart (avant → après) et l'auteur du conteneur : la notification « modifié
+// par un autre compte » en est tirée (notificationService).
 async function update(req, res, next) {
   try {
+    let snapshots = null;
     const container = await audit.record(
       req,
-      { action: 'container.update', resource: 'containers', resourceId: req.params.id, details: () => ({ changes: req.body }) },
-      (trx) => containerService.updateContainer(req.user, Number(req.params.id), req.body, trx)
+      {
+        action: 'container.update',
+        resource: 'containers',
+        resourceId: req.params.id,
+        details: (c) => ({ changes: req.body, ...changeTrail(snapshots, TRACKED_FIELDS.containers, c.container_number) }),
+      },
+      async (trx) => {
+        const before = await containerModel.findForAudit(req.params.id, trx);
+        const updated = await containerService.updateContainer(req.user, Number(req.params.id), req.body, trx);
+        if (updated && before) snapshots = { before, after: await containerModel.findForAudit(req.params.id, trx) };
+        return updated;
+      }
     );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
     return success(res, container);
@@ -53,7 +68,12 @@ async function remove(req, res, next) {
   try {
     const container = await audit.record(
       req,
-      { action: 'container.delete', resource: 'containers', resourceId: req.params.id, details: (c) => ({ container_number: c.container_number }) },
+      {
+        action: 'container.delete',
+        resource: 'containers',
+        resourceId: req.params.id,
+        details: (c) => ({ container_number: c.container_number, label: c.container_number, created_by: c.created_by ?? null }),
+      },
       (trx) => containerModel.remove(req.params.id, trx)
     );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
@@ -90,7 +110,13 @@ async function cancelProcessing(req, res, next) {
         action: 'container.unprocess',
         resource: 'containers',
         resourceId: req.params.id,
-        details: (c) => ({ container_number: c.container_number, reason: req.body.reason, movement_id: c.cancelled_movement_id }),
+        details: (c) => ({
+          container_number: c.container_number,
+          reason: req.body.reason,
+          movement_id: c.cancelled_movement_id,
+          label: c.container_number,
+          created_by: c.created_by ?? null,
+        }),
       },
       (trx) => containerModel.cancelProcessing(req.params.id, { reason: req.body.reason, userId: req.user.id }, trx)
     );

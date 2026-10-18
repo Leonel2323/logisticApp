@@ -7,7 +7,7 @@ import { useFreeVehicles } from '../hooks/useVehicles';
 import { useToast } from '../context/ToastContext';
 import { assignBlockedReason, unassignBlockedReason } from '../utils/driverAccess';
 import { driverFullName } from '../utils/driverTypes';
-import { VEHICLE_STATUS_LABELS, VEHICLE_TYPE_LABELS, vehicleLabel } from '../utils/vehicleTypes';
+import { LEGACY_TRAILER_TYPE, VEHICLE_STATUS_LABELS, VEHICLE_TYPE_LABELS, vehicleLabel } from '../utils/vehicleTypes';
 
 const NOTE_MAX = 500;
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -67,7 +67,9 @@ export default function AssignVehicleDialog({ open, driver, onClose }) {
   if (!driver) return null;
 
   const name = driverFullName(driver);
-  const options = free.vehicles.map((vehicle) => ({
+  // Une remorque seule (ancien type) ne reçoit pas de chauffeur : le serveur la refuse (409).
+  const drivable = free.vehicles.filter((vehicle) => vehicle.type !== LEGACY_TRAILER_TYPE);
+  const options = drivable.map((vehicle) => ({
     value: String(vehicle.id),
     label: vehicle.plate_number,
     hint: [VEHICLE_TYPE_LABELS[vehicle.type] ?? vehicle.type, vehicleLabel(vehicle), VEHICLE_STATUS_LABELS[vehicle.status]].filter(Boolean).join(' · '),
@@ -82,7 +84,7 @@ export default function AssignVehicleDialog({ open, driver, onClose }) {
   function handlePick(value) {
     setVehicleId(value);
     setFieldError(null);
-    const vehicle = free.vehicles.find((item) => String(item.id) === value);
+    const vehicle = drivable.find((item) => String(item.id) === value);
     // Gardé à part : une nouvelle recherche peut retirer ce véhicule de la liste affichée.
     setChosen(vehicle ? { id: vehicle.id, plate: vehicle.plate_number } : null);
   }

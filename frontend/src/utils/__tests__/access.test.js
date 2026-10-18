@@ -26,7 +26,7 @@ describe('describeAccess', () => {
     ).toEqual([
       { resource: 'bookings', label: 'Bookings', actions: ['consulter'] },
       { resource: 'containers', label: 'Conteneurs', actions: ['consulter', 'créer', 'marquer traité'] },
-      { resource: 'imports', label: 'Import Excel', actions: ['importer'] },
+      { resource: 'imports', label: 'Import de fichiers', actions: ['importer'] },
       { resource: 'cash', label: 'Caisse', actions: ['consulter'] },
     ]);
   });

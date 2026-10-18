@@ -61,15 +61,16 @@ const BOOKING_CHANGES_LIMIT = 200;
 
 /**
  * Modifications faites par d'autres comptes, depuis le jour `since` (Douala), sur les bookings
- * que `userId` a créés, de la plus ancienne à la plus récente (fusion par booking dans
- * notificationService). Auteur : son nom seulement.
+ * que `userId` a créés ou sans auteur connu (importés : chaque compte qui peut les lire est
+ * prévenu), de la plus ancienne à la plus récente (fusion par booking dans notificationService).
+ * Auteur : son nom seulement.
  */
-async function findBookingChanges(userId, since) {
+function findBookingChanges(userId, since) {
   return db(`${TABLE} as a`)
     .join('bookings as b', 'a.resource_id', db.raw('b.id::text'))
     .leftJoin('users as u', 'u.id', 'a.user_id')
     .where('a.action', 'booking.update')
-    .where('b.created_by', userId)
+    .where((qb) => qb.where('b.created_by', userId).orWhereNull('b.created_by'))
     .where('a.user_id', '<>', userId)
     .whereRaw("a.created_at >= (?::date)::timestamp AT TIME ZONE 'Africa/Douala'", [since])
     .select('a.id', 'a.details', 'a.created_at', 'u.full_name as actor_name', 'b.id as booking_id', 'b.booking_number')
@@ -80,5 +81,63 @@ async function findBookingChanges(userId, since) {
     .limit(BOOKING_CHANGES_LIMIT);
 }
 
+// Action de création de chaque ressource sans colonne « created_by » : son auteur est celui de
+// cette entrée du journal (un enregistrement importé n'en a pas : pas d'auteur connu).
+const CREATE_ACTIONS = { clients: 'client.create', vehicles: 'vehicle.create', drivers: 'driver.create' };
+
+/**
+ * Auteur d'un enregistrement d'après le journal (sa première entrée de création), dans la
+ * transaction de l'action. → { user_id } ou undefined.
+ */
+function findCreator(resource, resourceId, trx = db) {
+  return trx(TABLE)
+    .select('user_id')
+    .where({ resource, resource_id: String(resourceId), action: CREATE_ACTIONS[resource] })
+    .orderBy('id', 'asc')
+    .first();
+}
+
+// Changements signalés à l'auteur d'un enregistrement quand un autre compte les fait (les
+// modifications de booking ont leur propre lecture, findBookingChanges).
+const RECORD_EVENTS = [
+  'container.update',
+  'container.delete',
+  'container.unprocess',
+  'client.update',
+  'client.delete',
+  'vehicle.update',
+  'vehicle.delete',
+  'driver.update',
+  'driver.delete',
+  'fuel.update',
+  'fuel.delete',
+  'booking.delete',
+];
+const RECORD_EVENTS_LIMIT = 300;
+
+/**
+ * Ce que d'autres comptes ont fait, depuis le jour `since` (Douala), sur les enregistrements
+ * créés par `userId` (auteur noté dans l'entrée : `details.created_by`) ou sans auteur connu
+ * (`created_by: null` : importés, prévenant chaque compte qui peut les lire), du plus ancien au
+ * plus récent (fusion par enregistrement dans notificationService). Une entrée antérieure au suivi
+ * (sans `created_by`) n'est pas reprise. Auteur : son nom seulement.
+ */
+function findRecordEvents(userId, since) {
+  return db(`${TABLE} as a`)
+    .leftJoin('users as u', 'u.id', 'a.user_id')
+    .whereIn('a.action', RECORD_EVENTS)
+    .where((qb) =>
+      qb.where(db.raw("a.details->>'created_by'"), String(userId)).orWhereRaw("jsonb_typeof(a.details->'created_by') = 'null'")
+    )
+    .where('a.user_id', '<>', userId)
+    .whereRaw("a.created_at >= (?::date)::timestamp AT TIME ZONE 'Africa/Douala'", [since])
+    .select('a.id', 'a.action', 'a.resource', 'a.resource_id', 'a.details', 'a.created_at', 'u.full_name as actor_name')
+    .orderBy([
+      { column: 'a.created_at', order: 'asc' },
+      { column: 'a.id', order: 'asc' },
+    ])
+    .limit(RECORD_EVENTS_LIMIT);
+}
+
 // Ni modification ni suppression : le journal est en ajout seul (triggers en base).
-module.exports = { insert, findAll, findAccountEvents, findBookingChanges };
+module.exports = { insert, findAll, findAccountEvents, findBookingChanges, findCreator, findRecordEvents };

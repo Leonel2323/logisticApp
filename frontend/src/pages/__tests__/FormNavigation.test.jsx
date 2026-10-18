@@ -210,3 +210,52 @@ describe('Modification réussie → fiche de l’élément, origine de liste con
     expect(fromState()).toBe('/bookings?status=retard');
   });
 });
+
+describe('Modification ouverte depuis une fiche elle-même ouverte d’ailleurs : toute l’origine est gardée', () => {
+  // Booking 9 ouvert depuis la fiche du client 7 (elle-même ouverte depuis la liste filtrée), puis « Modifier ».
+  const FROM_CLIENT_DETAIL = {
+    pathname: '/bookings/9/edit',
+    state: {
+      from: '/clients/7',
+      fromState: { from: '/clients?type=imp_exp' },
+      returnTo: { to: '/bookings/9', state: { from: '/clients/7', fromState: { from: '/clients?type=imp_exp' } } },
+    },
+  };
+
+  it('saved → the detail still knows it comes from the client (and the client from its list)', async () => {
+    renderForm('/bookings/:id/edit', <BookingEdit />, FROM_CLIENT_DETAIL);
+
+    await userEvent.clear(screen.getByLabelText(/^Date de fin/));
+    await userEvent.type(screen.getByLabelText(/^Date de fin/), '2026-10-31');
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    expect(await location()).toBe('/bookings/9');
+    expect(fromState()).toBe('/clients/7');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/clients?type=imp_exp' });
+  });
+
+  it('the breadcrumb: the module list (never the client page), and the detail with its origin', async () => {
+    renderForm('/bookings/:id/edit', <BookingEdit />, FROM_CLIENT_DETAIL);
+    const breadcrumb = screen.getByRole('navigation', { name: "Fil d'Ariane" });
+
+    expect(within(breadcrumb).getByRole('link', { name: 'Bookings' })).toHaveAttribute('href', '/bookings');
+    await userEvent.click(within(breadcrumb).getByRole('link', { name: 'BK0009' }));
+
+    expect(await location()).toBe('/bookings/9');
+    expect(fromState()).toBe('/clients/7');
+  });
+
+  it('same for a client edited from a booking', async () => {
+    renderForm('/clients/:id/edit', <ClientEdit />, {
+      pathname: '/clients/7/edit',
+      state: { from: '/bookings/9', fromState: { from: '/bookings?status=retard' }, returnTo: { to: '/clients/7', state: null } },
+    });
+
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Clients' })).toHaveAttribute('href', '/clients');
+    await userEvent.click(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'PULLMAN' }));
+
+    expect(await location()).toBe('/clients/7');
+    expect(fromState()).toBe('/bookings/9');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/bookings?status=retard' });
+  });
+});

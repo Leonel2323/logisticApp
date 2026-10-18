@@ -7,7 +7,9 @@ const bookingModel = require('../models/bookingModel');
 const fuelModel = require('../models/fuelModel');
 const auditLogModel = require('../models/auditLogModel');
 const readModel = require('../models/notificationReadModel');
+const importFileModel = require('../models/importFileModel');
 const { hasPermission } = require('../config/permissions');
+const { formatPhone } = require('../utils/phone');
 const { EXPIRY_WARNING_DAYS, doualaToday, addDays, daysBetween } = require('../constants/drivers');
 const { NOTIFICATION_READ_RETENTION_DAYS } = require('../constants/notifications');
 
@@ -243,10 +245,10 @@ function accountEvents(events) {
       result.push({
         ...base(event, 'import'),
         severity: 'info',
-        title: after.can_import ? 'Import Excel délégué' : 'Délégation de l’import Excel retirée',
+        title: after.can_import ? 'Import délégué' : 'Délégation de l’import retirée',
         message: after.can_import
-          ? `Vous pouvez désormais importer des fichiers Excel, depuis le ${when}.`
-          : `Vous ne pouvez plus importer de fichiers Excel, depuis le ${when}.`,
+          ? `Vous pouvez désormais importer des fichiers (Excel de suivi, PDF de booking), depuis le ${when}.`
+          : `Vous ne pouvez plus importer de fichiers, depuis le ${when}.`,
         link: access,
       });
     }
@@ -321,6 +323,310 @@ function bookingChanges(entries) {
 }
 
 // ---------------------------------------------------------------------------
+// Enregistrements modifiés, supprimés ou annulés par un autre compte
+// ---------------------------------------------------------------------------
+
+const NUMBER = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const withUnit = (value, unit) => `${NUMBER.format(Number(value))}\u00a0${unit}`;
+
+const ENUMS = {
+  containerState: { PLEIN: 'Plein', VIDE: 'Vide' },
+  containerCategory: { standard: 'Standard', reefer: 'Frigorifique (reefer)', open_top: 'Open top', flat_rack: 'Flat rack', conteneur_citerne: 'Citerne' },
+  clientType: { intermediaire: 'Intermédiaire', imp_exp: 'IMP/EXP', hinterland: 'Hinterland', particulier: 'Particulier' },
+  vehicleType: { TRACTEUR_SEMI: 'Tracteur + semi-remorque', PORTEUR: 'Camion porteur', REMORQUE: 'Remorque (ancien type)' },
+  driverStatus: { actif: 'Actif', inactif: 'Inactif' },
+};
+
+// Libellé, forme de la valeur et genre (« non renseigné(e) ») de chaque champ suivi, dans
+// l'ordre du message. kind : text, date, datetime, ref (changé, sans identifiant), enum, km, l, fcfa,
+// phone (groupé comme à l'écran).
+const field = (key, label, kind = 'text', { feminine = false, values } = {}) => ({ key, label, kind, feminine, values });
+const RECORD_FIELDS = {
+  containers: [
+    field('container_number', 'Numéro'),
+    field('type', 'Type'),
+    field('state', 'État', 'enum', { values: ENUMS.containerState }),
+    field('category', 'Catégorie', 'enum', { feminine: true, values: ENUMS.containerCategory }),
+    field('booking_id', 'Booking', 'ref'),
+    field('client_id', 'Expéditeur', 'ref'),
+    field('consignee_client_id', 'Destinataire', 'ref'),
+    field('merchandise', 'Marchandise', 'text', { feminine: true }),
+    field('arrival_datetime', 'Arrivée', 'datetime', { feminine: true }),
+  ],
+  clients: [
+    field('name', 'Nom'),
+    field('code', 'Code'),
+    field('type', 'Catégorie', 'enum', { feminine: true, values: ENUMS.clientType }),
+    field('phone', 'Téléphone', 'phone'),
+    field('phone_2', 'Second téléphone', 'phone'),
+    field('email', 'E-mail'),
+    field('country', 'Pays'),
+    field('region', 'Région', 'text', { feminine: true }),
+    field('city', 'Ville', 'text', { feminine: true }),
+    field('street', 'Rue', 'text', { feminine: true }),
+  ],
+  vehicles: [
+    field('plate_number', 'Immatriculation', 'text', { feminine: true }),
+    field('trailer_plate_number', 'Semi-remorque', 'text', { feminine: true }),
+    field('type', 'Type', 'enum', { values: ENUMS.vehicleType }),
+    field('brand', 'Marque', 'text', { feminine: true }),
+    field('model', 'Modèle'),
+    field('year', 'Année', 'text', { feminine: true }),
+    field('mileage', 'Kilométrage', 'km'),
+  ],
+  drivers: [
+    field('first_name', 'Prénom'),
+    field('last_name', 'Nom'),
+    field('phone', 'Téléphone', 'phone'),
+    field('email', 'E-mail'),
+    field('permit_number', 'Permis'),
+    field('permit_category', 'Catégorie du permis', 'text', { feminine: true }),
+    field('permit_expiry', 'Expiration du permis', 'date', { feminine: true }),
+    field('status', 'Statut', 'enum', { values: ENUMS.driverStatus }),
+  ],
+  fuel_transactions: [
+    field('vehicle_id', 'Véhicule', 'plate'),
+    field('transaction_date', 'Date du plein', 'date', { feminine: true }),
+    field('quantity_liters', 'Quantité', 'l', { feminine: true }),
+    field('amount', 'Montant', 'fcfa'),
+    field('mileage', 'Kilométrage', 'km'),
+    field('station', 'Station', 'text', { feminine: true }),
+  ],
+};
+
+// Chaque sorte d'enregistrement : droit de lecture, catégorie, mots et chemins de l'écran.
+const RECORDS = {
+  containers: { permission: 'containers:read', category: 'conteneurs', slug: 'conteneur', noun: 'Conteneur', plural: 'conteneurs', path: '/containers' },
+  clients: { permission: 'clients:read', category: 'clients', slug: 'client', noun: 'Client', plural: 'clients', path: '/clients' },
+  vehicles: { permission: 'vehicles:read', category: 'vehicules', slug: 'vehicule', noun: 'Véhicule', plural: 'véhicules', path: '/vehicles' },
+  drivers: { permission: 'drivers:read', category: 'chauffeurs', slug: 'chauffeur', noun: 'Chauffeur', plural: 'chauffeurs', path: '/drivers' },
+  fuel_transactions: { permission: 'fuel:read', category: 'carburant', slug: 'plein', noun: 'Plein', plural: 'pleins', path: '/fuel' },
+  bookings: { permission: 'bookings:read', category: 'bookings', slug: 'booking', noun: 'Booking', plural: 'bookings', path: '/bookings' },
+};
+
+/** Valeur lisible d'un champ (jamais d'identifiant technique). */
+function fieldValue(spec, value) {
+  if (value === null || value === undefined || value === '') return spec.feminine ? 'non renseignée' : 'non renseigné';
+  switch (spec.kind) {
+    case 'date':
+      return frDate(value);
+    case 'datetime':
+      return frDateTime(value);
+    case 'enum':
+      return spec.values[value] ?? String(value);
+    case 'km':
+      return withUnit(value, 'km');
+    case 'l':
+      return withUnit(value, 'L');
+    case 'fcfa':
+      return withUnit(value, 'FCFA');
+    case 'phone':
+      return formatPhone(value);
+    default:
+      return String(value);
+  }
+}
+
+/** « Type : 20FT → 40HC », ou « Destinataire : changé » pour un lien vers un autre enregistrement. */
+function describeChange(spec, change) {
+  if (spec.kind === 'ref') return `${spec.label} : changé`;
+  if (spec.kind === 'plate') {
+    const from = change.from_plate_number ?? (change.from == null ? null : 'un autre véhicule');
+    const to = change.to_plate_number ?? (change.to == null ? null : 'un autre véhicule');
+    return `${spec.label} : ${fieldValue(spec, from)} → ${fieldValue(spec, to)}`;
+  }
+  return `${spec.label} : ${fieldValue(spec, change.from)} → ${fieldValue(spec, change.to)}`;
+}
+
+/** Ce qui nomme l'enregistrement : son numéro, sa plaque, son nom ; un plein par sa date. */
+function recordName(resource, details) {
+  if (resource === 'fuel_transactions') {
+    const plate = details.label ? ` (${details.label})` : '';
+    return details.transaction_date ? `du ${frDate(details.transaction_date)}${plate}` : plate.trim();
+  }
+  return details.label ?? '';
+}
+
+const titled = (record, name, rest) => [record.noun, name, rest].filter(Boolean).join(' ');
+
+/**
+ * Événements de ses enregistrements par d'autres comptes (`entries` : du plus ancien au plus
+ * récent), pour les seules sortes qu'il peut lire. Par enregistrement : une modification fusionnée
+ * (première valeur → dernière ; rien si tout est revenu), ou sa suppression (qui remplace la
+ * modification : le lien mènerait à « introuvable »), et chaque annulation de traitement. Au-delà
+ * de 3 enregistrements d'une même sorte : une notification de groupe vers la liste.
+ */
+function recordEvents(entries, can, userId) {
+  // Son enregistrement, ou un enregistrement sans auteur connu (importé) que l'on peut lire.
+  const isOwn = (entry) => String(entry.details?.created_by ?? '') === String(userId);
+  const updates = new Map();
+  const deletions = new Map();
+  const unprocessed = [];
+  entries.forEach((entry) => {
+    const record = RECORDS[entry.resource];
+    if (!record || !can(record.permission)) return;
+    const key = `${entry.resource}:${entry.resource_id}`;
+    const details = entry.details ?? {};
+    if (entry.action.endsWith('.delete')) {
+      deletions.set(key, entry);
+      return;
+    }
+    if (entry.action === 'container.unprocess') {
+      unprocessed.push(entry);
+      return;
+    }
+    const diff = entry.resource === 'fuel_transactions' ? details.changes : details.diff;
+    if (!diff || typeof diff !== 'object') return;
+    const current = updates.get(key) ?? { entry, from: {}, to: {}, actors: [], count: 0, own: isOwn(entry) };
+    Object.entries(diff).forEach(([name, change]) => {
+      if (!change || typeof change !== 'object') return;
+      if (!(name in current.from)) current.from[name] = change;
+      current.to[name] = change;
+    });
+    const actor = entry.actor_name ?? 'un compte supprimé';
+    if (!current.actors.includes(actor)) current.actors.push(actor);
+    updates.set(key, { ...current, entry, count: current.count + 1 });
+  });
+
+  const modified = {};
+  updates.forEach(({ entry, from, to, actors, count, own }, key) => {
+    if (deletions.has(key)) return;
+    const record = RECORDS[entry.resource];
+    const parts = (RECORD_FIELDS[entry.resource] ?? [])
+      .filter((spec) => spec.key in to)
+      .map((spec) => {
+        // Première valeur d'avant, dernière valeur d'après (mêmes clés pour la plaque d'un plein).
+        const change = { from: from[spec.key].from, to: to[spec.key].to, from_plate_number: from[spec.key].from_plate_number, to_plate_number: to[spec.key].to_plate_number };
+        return String(change.from ?? '') === String(change.to ?? '') ? null : describeChange(spec, change);
+      })
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    const when = frDateTime(entry.created_at);
+    const name = recordName(entry.resource, entry.details ?? {});
+    (modified[entry.resource] ??= []).push({
+      entry,
+      name,
+      actors,
+      own,
+      notification: notification({
+        id: `${record.slug}_modifie:${entry.resource_id}:${entry.id}`,
+        type: `${record.slug}_modifie`,
+        category: record.category,
+        severity: 'info',
+        title: titled(record, name, `modifié par ${joinNames(actors)}`),
+        message: `${parts.join(' · ')}. ${count > 1 ? `Dernière modification le ${when}` : `Le ${when}`}.`,
+        link: { to: `${record.path}/${entry.resource_id}`, label: `Voir le ${record.noun.toLowerCase()}` },
+        date: entry.created_at,
+      }),
+    });
+  });
+
+  const deleted = {};
+  deletions.forEach((entry) => {
+    const record = RECORDS[entry.resource];
+    const name = recordName(entry.resource, entry.details ?? {});
+    const actor = entry.actor_name ?? 'un compte supprimé';
+    const own = isOwn(entry);
+    (deleted[entry.resource] ??= []).push({
+      entry,
+      name,
+      actors: [actor],
+      own,
+      notification: notification({
+        id: `${record.slug}_supprime:${entry.resource_id}:${entry.id}`,
+        type: `${record.slug}_supprime`,
+        category: record.category,
+        severity: 'warning',
+        title: titled(record, name, `supprimé par ${actor}`),
+        message: `${own ? 'Vous l’aviez enregistré ; il' : 'Il'} n’apparaît plus dans la liste. Le ${frDateTime(entry.created_at)}.`,
+        link: { to: record.path, label: `Voir les ${record.plural}` },
+        date: entry.created_at,
+      }),
+    });
+  });
+
+  const cancelled = unprocessed
+    .filter((entry) => !deletions.has(`${entry.resource}:${entry.resource_id}`))
+    .map((entry) => {
+      const details = entry.details ?? {};
+      const reason = details.reason ? ` : « ${details.reason} »` : '';
+      return notification({
+        id: `traitement_annule:${entry.resource_id}:${entry.id}`,
+        type: 'traitement_annule',
+        category: 'conteneurs',
+        severity: 'warning',
+        title: `Traitement annulé : conteneur ${details.label ?? ''}`.trim(),
+        message: `Par ${entry.actor_name ?? 'un compte supprimé'} le ${frDateTime(entry.created_at)}${reason}. Le conteneur est de nouveau à traiter.`,
+        link: { to: `/containers/${entry.resource_id}`, label: 'Voir le conteneur' },
+        date: entry.created_at,
+      });
+    });
+
+  // Plus de 3 enregistrements d'une même sorte : une seule notification, vers la liste.
+  const grouped = (byResource, verb) =>
+    Object.entries(byResource).flatMap(([resource, items]) => {
+      const record = RECORDS[resource];
+      const type = `${record.slug}_${verb === 'modifiés' ? 'modifie' : 'supprime'}`;
+      return detailedOrGrouped(items, {
+        single: (item) => item.notification,
+        group: (all, total) => {
+          const actors = [...new Set(all.flatMap((item) => item.actors))];
+          const latest = all.reduce((last, item) => (new Date(item.entry.created_at) > new Date(last.entry.created_at) ? item : last));
+          return {
+            id: `${type}:groupe:${fingerprint(all.map((item) => item.notification.id))}`,
+            type,
+            category: record.category,
+            severity: verb === 'modifiés' ? 'info' : 'warning',
+            // « que vous avez enregistrés » seulement si chacun l'est (sinon : importés, partagés).
+            title: `${total} ${record.plural} ${all.every((item) => item.own) ? 'que vous avez enregistrés ' : ''}ont été ${verb}`,
+            message: `${preview(all.map((item) => item.name))}. Par ${joinNames(actors)}.`,
+            link: { to: record.path, label: `Voir les ${record.plural}` },
+            date: latest.entry.created_at,
+            count: total,
+          };
+        },
+      });
+    });
+
+  // Les plus récentes d'abord, à gravité égale (tri stable de computeFor).
+  const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
+  return [...grouped(deleted, 'supprimés'), ...cancelled, ...grouped(modified, 'modifiés')].sort(byDateDesc);
+}
+
+// ---------------------------------------------------------------------------
+// Fichiers d'import partagés avec le compte
+// ---------------------------------------------------------------------------
+
+function sharedFiles(rows) {
+  const type = 'fichier_partage';
+  const link = { to: '/import?partage=moi', label: 'Voir les fichiers partagés' };
+  return detailedOrGrouped(rows, {
+    single: (row) =>
+      notification({
+        id: `${type}:${row.file_id}`,
+        type,
+        category: 'imports',
+        severity: 'info',
+        title: `Fichier partagé avec vous : ${row.file_name}`,
+        message: `${row.shared_by_name ?? 'Un compte'} vous l’a partagé le ${frDateTime(row.created_at)}. Vous pouvez le télécharger ou reprendre son import.`,
+        link,
+        date: row.created_at,
+      }),
+    group: (all, total) => ({
+      id: `${type}:groupe:${fingerprint(all.map((row) => row.file_id))}`,
+      type,
+      category: 'imports',
+      severity: 'info',
+      title: `${total} fichiers partagés avec vous`,
+      message: `${preview(all.map((row) => row.file_name), total)}. Retrouvez-les dans l’historique de la page d’import.`,
+      link,
+      date: all[0].created_at,
+      count: total,
+    }),
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Assemblage
 // ---------------------------------------------------------------------------
 
@@ -342,6 +648,14 @@ async function computeFor(user) {
   if (can('bookings:read')) {
     sources.push(() => bookingModel.findLate().then((rows) => lateBookings(rows, today)));
     sources.push(() => auditLogModel.findBookingChanges(user.id, since).then(bookingChanges));
+  }
+  // Ce que d'autres ont fait sur ses enregistrements : seulement s'il peut en lire une sorte.
+  if (Object.values(RECORDS).some((record) => can(record.permission))) {
+    sources.push(() => auditLogModel.findRecordEvents(user.id, since).then((entries) => recordEvents(entries, can, user.id)));
+  }
+  // Fichiers partagés : seulement pour qui a accès à la page d'import (où ils se trouvent).
+  if (can('imports:create')) {
+    sources.push(() => importFileModel.findSharedWith(user.id, since).then(sharedFiles));
   }
   if (can('fuel:anomalies')) {
     sources.push(() => fuelModel.detectAnomalies(null, { date_from: since, page: 1, limit: FUEL_LIMIT }).then((page) => suspiciousRefuels(page, since)));

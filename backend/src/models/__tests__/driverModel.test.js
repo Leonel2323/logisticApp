@@ -866,6 +866,16 @@ describe('assignVehicle', () => {
     expect(db.fake.find(SELECT_VEHICLE)[0].sql).toContain('"deleted_at" is null');
   });
 
+  it('refuses a lone former trailer (409): it is attached to its tractor, not driven', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(SELECT_VEHICLE, [{ ...VEHICLE, type: 'REMORQUE' }]);
+
+    await expect(driverModel.assignVehicle(4, 7)).rejects.toMatchObject({
+      status: 409,
+      message: 'Une remorque seule (ancien type) ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
   it('refuses an inactive driver (409)', async () => {
     db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, status: 'inactif' }]).when(SELECT_VEHICLE, [VEHICLE]);
 

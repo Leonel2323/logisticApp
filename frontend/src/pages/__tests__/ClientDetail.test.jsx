@@ -440,3 +440,36 @@ describe('ClientDetail — formulaires ouverts d’ici : « Annuler » y ramène
     expect(screen.getByTestId('return-to')).toHaveTextContent('/clients/7');
   });
 });
+
+describe('ClientDetail — retour vers la page d’origine', () => {
+  function renderFrom(state) {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/clients/7', state }]}>
+        <Routes>
+          <Route path="/clients/:id" element={<ClientDetail />} />
+          <Route path="/bookings/:id" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('opened from a booking: « Retour au booking » with that booking’s own origin; the breadcrumb stays on the list', async () => {
+    renderFrom({ from: '/bookings/101', fromState: { from: '/bookings?status=retard' } });
+
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Clients' })).toHaveAttribute('href', '/clients');
+    await userEvent.click(screen.getByRole('link', { name: 'Retour au booking' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/bookings/101');
+    expect(screen.getByTestId('from')).toHaveTextContent('/bookings?status=retard');
+  });
+
+  it('a booking of the client brings back to this client', async () => {
+    renderFrom({ from: '/clients?type=imp_exp' });
+
+    await userEvent.click(within(bookingsTable()).getByRole('link', { name: 'BK9900001' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/bookings/101');
+    expect(screen.getByTestId('from')).toHaveTextContent('/clients/7');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/clients?type=imp_exp' });
+  });
+});

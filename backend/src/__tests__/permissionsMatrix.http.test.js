@@ -52,10 +52,14 @@ const MATRIX = {
     process: [A, ...SUPERVISORS, O],
     unprocess: [A, ...SUPERVISORS],
   },
-  '/imports': { create: [A, SI] },
+  // Page d'import (fichiers, historique, partage, suppression) : admin et superviseur avec
+  // import délégué, quelle que soit l'action.
+  '/imports': { read: [A, SI], create: [A, SI], delete: [A, SI] },
   '/clients': MANAGED,
-  // Affectation / retrait du chauffeur : admin et supervisor (journal d'audit).
-  '/vehicles': { ...MANAGED, assign: [A, ...SUPERVISORS] },
+  // Affectation / retrait du chauffeur : admin et supervisor (journal d'audit). Fin de mission :
+  // aussi l'operator, qui ouvre la mission en traitant le conteneur. Maintenance et rattachement
+  // d'une ancienne remorque : comme une modification (admin et supervisor).
+  '/vehicles': { ...MANAGED, assign: [A, ...SUPERVISORS], end_mission: [A, ...SUPERVISORS, O] },
   // Affectation / retrait du véhicule d'un chauffeur : admin et supervisor (journal d'audit).
   '/drivers': { ...MANAGED, assign: [A, ...SUPERVISORS] },
   '/sales': MANAGED,
@@ -82,6 +86,8 @@ function expectedProfiles({ method, path }) {
   if (path.endsWith('/reset-password')) action = 'update';
   if (/\/(un)?assign-(driver|vehicle)$/.test(path)) action = 'assign';
   if (path === '/fuel/anomalies') action = 'anomalies';
+  if (path.endsWith('/end-mission')) action = 'end_mission';
+  if (/\/(end-maintenance|maintenance|attach-to-tractor)$/.test(path)) action = 'update';
   const profiles = MATRIX[prefix][action];
   if (!profiles) throw new Error(`Action « ${action} » absente de la matrice pour ${prefix}`);
   return profiles;
@@ -172,15 +178,20 @@ describe('propriétés de la matrice', () => {
     expect(cash).toEqual([]);
   });
 
-  it('seul l\'admin supprime (hors caisse, où personne ne supprime)', () => {
-    const deleters = new Set(CASES.filter(([, , allowed, route]) => allowed && route.method === 'DELETE').map(([, profile]) => profile));
+  it('seul l\'admin supprime des données (hors caisse, où personne ne supprime)', () => {
+    // Exception voulue : un fichier téléversé sur la page d'import n'est pas une donnée métier ;
+    // son auteur (superviseur avec import délégué) peut le supprimer, les données importées restent.
+    const deleters = new Set(
+      CASES.filter(([, , allowed, route]) => allowed && route.method === 'DELETE' && !route.path.startsWith('/imports/')).map(([, profile]) => profile)
+    );
     expect([...deleters]).toEqual([A]);
   });
 
   it('la délégation de l\'import ne donne aucun autre droit que l\'import', () => {
     const extra = ROUTES.filter((route) => {
       const allowed = expectedProfiles(route);
-      return allowed.includes(SI) !== allowed.includes(S) && route.key !== 'POST /imports/excel';
+      // La page d'import (envoi, historique, partage, suppression de ses fichiers) est l'objet même de la délégation.
+      return allowed.includes(SI) !== allowed.includes(S) && !route.path.startsWith('/imports/');
     });
     expect(extra.map(({ key }) => key)).toEqual([]);
   });

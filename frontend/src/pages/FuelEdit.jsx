@@ -6,17 +6,12 @@ import { ArrowLeftIcon, LockIcon } from '../components/icons';
 import { useFuelTransaction, useUpdateFuelTransaction } from '../hooks/useFuel';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useReturnTo } from '../hooks/useReturnTo';
+import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { formatDate } from '../utils/date';
 import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
-
-/** Liste d'origine (filtres compris), sinon la liste complète ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && /^\/fuel(\?|$)/.test(from) ? from : '/fuel';
-}
 
 /** Nombre de l'API → texte d'un champ, à la française (120.5 → « 120,5 »). */
 const decimalText = (value) => (value == null ? '' : String(value).replace('.', ','));
@@ -44,7 +39,8 @@ export default function FuelEdit() {
   const updateTransaction = useUpdateFuelTransaction();
 
   const detailHref = `/fuel/${id}`;
-  const listHref = listOrigin(location.state?.from);
+  // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
+  const { listHref } = useOrigin('/fuel');
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
   const originState = { from: location.state?.from, fromState: location.state?.fromState };
@@ -108,7 +104,7 @@ export default function FuelEdit() {
       mode="edit"
       title={`Modifier le ravitaillement du ${date}`}
       description="Seuls les champs modifiés sont enregistrés. Le compteur est revérifié si le véhicule, la date ou le kilométrage change."
-      breadcrumb={[{ label: 'Carburant', to: listHref }, { label: `Ravitaillement du ${date}`, to: detailHref }, { label: 'Modifier' }]}
+      breadcrumb={[{ label: 'Carburant', to: listHref }, { label: `Ravitaillement du ${date}`, to: detailHref, state: originState }, { label: 'Modifier' }]}
       defaultValues={toFormValues(transaction)}
       initialVehicle={vehicle}
       previousMileage={transaction.previous_mileage ?? null}

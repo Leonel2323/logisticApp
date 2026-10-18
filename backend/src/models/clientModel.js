@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const auditLogModel = require('./auditLogModel');
 const { CLIENT_TYPES, DEFAULT_CLIENT_TYPE } = require('../constants/clientTypes');
 const { CLIENT_CODE_PREFIX, CLIENT_CODE_PATTERN, formatClientCode } = require('../utils/clientCode');
 const { toE164, PHONE_EXAMPLES } = require('../utils/phone');
@@ -243,7 +244,20 @@ async function getListStats() {
   return { total, by_type: byType };
 }
 
+/**
+ * Ligne telle qu'en base, relevée pour le journal d'audit (avant / après une modification, avant
+ * une suppression), avec son auteur : celui de son entrée de création au journal (null pour un
+ * enregistrement importé). null si absente.
+ */
+async function findForAudit(id, trx = db) {
+  const row = await trx(TABLE).where({ id }).first();
+  if (!row) return null;
+  const creator = await auditLogModel.findCreator('clients', id, trx);
+  return { ...row, created_by: creator?.user_id ?? null };
+}
+
 module.exports = {
+  findForAudit,
   findAll,
   getListStats,
   findById,

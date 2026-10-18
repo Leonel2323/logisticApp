@@ -55,8 +55,8 @@ const ITEMS = [
     type: 'compte',
     category: 'compte',
     severity: 'info',
-    title: 'Import Excel délégué',
-    message: 'Vous pouvez désormais importer des fichiers Excel, depuis le 13/10/2026 à 11:08.',
+    title: 'Import délégué',
+    message: 'Vous pouvez désormais importer des fichiers (Excel de suivi, PDF de booking), depuis le 13/10/2026 à 11:08.',
     link: { to: '/profil?section=acces', label: 'Voir mes accès' },
     date: '2026-10-13T10:08:40.881Z',
     count: 1,
@@ -94,7 +94,12 @@ function mockHook(overrides = {}) {
 
 function LocationProbe() {
   const location = useLocation();
-  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+  return (
+    <>
+      <output data-testid="location">{`${location.pathname}${location.search}`}</output>
+      <output data-testid="from">{location.state?.from ?? ''}</output>
+    </>
+  );
 }
 
 function renderPage(url = '/notifications') {
@@ -199,7 +204,7 @@ describe('Notifications — Nouveau, puis Plus tôt', () => {
     expect(titles(section('Nouveau'))).toEqual([
       'Non lue : Permis expiré : Jean Mbarga',
       'Non lue : Votre mot de passe a été réinitialisé',
-      'Non lue : Import Excel délégué',
+      'Non lue : Import délégué',
     ]);
     expect(titles(section('Plus tôt'))).toEqual(['44 bookings en retard']);
     const [nouveau, plusTot] = screen.getAllByRole('heading', { level: 2 });
@@ -289,6 +294,16 @@ describe('Notifications — une notification lue le reste', () => {
 
     expect(h.markRead).toHaveBeenCalledWith('permis_expire:12:2026-10-03');
     expect(screen.getByTestId('location')).toHaveTextContent('/drivers/12');
+  });
+
+  it('the opened page knows it comes from the notifications, filters included (« Retour aux notifications »)', async () => {
+    const user = userEvent.setup();
+    renderPage('/notifications?filtre=non-lues');
+
+    await user.click(within(items()[0]).getByRole('link', { name: 'Voir le chauffeur' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/drivers/12');
+    expect(screen.getByTestId('from')).toHaveTextContent('/notifications?filtre=non-lues');
   });
 
   it('opens a read one without sending a useless « mark as read »', async () => {
@@ -453,6 +468,41 @@ describe('Notifications — filtres', () => {
       ['Bookings1', 'false'],
       ['Compte2', 'false'],
     ]);
+  });
+
+  it('files the changes made by another account under the module of the record, in the menu order', async () => {
+    const user = userEvent.setup();
+    const changed = (id, category, title) => ({ ...ITEMS[3], id, type: `${category}_modifie`, category, severity: 'info', title });
+    mockHook({
+      notifications: [
+        changed('chauffeur_modifie:3:83', 'chauffeurs', 'Chauffeur Jean Mbarga modifié par Paul Superviseur'),
+        changed('conteneur_modifie:5:91', 'conteneurs', 'Conteneur MSCU1234567 modifié par Paul Superviseur'),
+        changed('vehicule_modifie:7:82', 'vehicules', 'Véhicule TRSRLT0018 modifié par Paul Superviseur'),
+        changed('client_modifie:12:81', 'clients', 'Client SOCAMAR modifié par Paul Superviseur'),
+      ],
+    });
+    renderPage();
+
+    const filters = within(screen.getByRole('group', { name: 'Filtrer les notifications' })).getAllByRole('button');
+    expect(filters.map((button) => button.textContent)).toEqual(['Toutes4', 'Non lues4', 'Conteneurs1', 'Clients1', 'Véhicules1', 'Chauffeurs1']);
+    await user.click(screen.getByRole('button', { name: /^Véhicules/ }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/notifications?filtre=vehicules');
+    expect(titles(items())).toEqual(['Non lue : Véhicule TRSRLT0018 modifié par Paul Superviseur']);
+    expect(items()[0]).toHaveTextContent('Véhicules');
+  });
+
+  it('files a shared import file under « Imports », with its link to the history', () => {
+    mockHook({
+      notifications: [
+        { ...ITEMS[3], id: 'fichier_partage:9', type: 'fichier_partage', category: 'imports', severity: 'info', title: 'Fichier partagé avec vous : suivi.xlsx', link: { to: '/import?partage=moi', label: 'Voir les fichiers partagés' } },
+      ],
+    });
+    renderPage();
+
+    const filters = within(screen.getByRole('group', { name: 'Filtrer les notifications' })).getAllByRole('button');
+    expect(filters.map((button) => button.textContent)).toEqual(['Toutes1', 'Non lues1', 'Imports1']);
+    expect(items()[0]).toHaveTextContent('Imports');
   });
 
   it('filters through the URL (shareable, back button)', async () => {

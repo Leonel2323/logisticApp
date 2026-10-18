@@ -18,6 +18,7 @@ jest.mock('../services/auditService', () => ({
 jest.mock('morgan', () => () => (req, res, next) => next());
 jest.mock('../models/userModel', () => ({
   findAll: jest.fn(),
+  getStats: jest.fn(),
   findById: jest.fn(),
   findByEmail: jest.fn(),
   findPasswordHash: jest.fn(),
@@ -113,7 +114,28 @@ describe('GET /users', () => {
 
     expect([admin.status, supervisor.status, operator.status]).toEqual([200, 200, 403]);
     expect(admin.body.data).toEqual({ users: [account(3, 'operator')], pagination: expect.any(Object) });
-    expect(userModel.findAll).toHaveBeenCalledWith({ role: 'operator', page: 1, limit: 20 });
+    expect(userModel.findAll).toHaveBeenCalledWith({ role: 'operator', page: 1, limit: 10 });
+  });
+
+  it('cherche un nom ou un e-mail et filtre les mots de passe temporaires', async () => {
+    userModel.findAll.mockResolvedValue({ data: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
+
+    const res = await request(app).get('/api/users?search=%20awa%20&must_change_password=true&limit=20').set('Authorization', asAdmin);
+
+    expect(res.status).toBe(200);
+    expect(userModel.findAll).toHaveBeenCalledWith({ search: 'awa', must_change_password: true, page: 1, limit: 20 });
+  });
+
+  it('GET /users/stats : indicateurs des cartes, pour qui lit les comptes (route avant /:id)', async () => {
+    const stats = { total: 9, active: 8, inactive: 1, temporary_password: 2, import_delegated: 1, by_role: { admin: 2, supervisor: 0, operator: 6, viewer: 1 } };
+    userModel.getStats.mockResolvedValue(stats);
+
+    const admin = await request(app).get('/api/users/stats').set('Authorization', asAdmin);
+    const operator = await request(app).get('/api/users/stats').set('Authorization', asOperator);
+
+    expect([admin.status, operator.status]).toEqual([200, 403]);
+    expect(admin.body.data).toEqual(stats);
+    expect(userModel.findById).not.toHaveBeenCalledWith('stats');
   });
 
   it('GET /users/:id : 404 pour un compte inconnu', async () => {

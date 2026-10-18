@@ -6,25 +6,19 @@ import { ArrowLeftIcon, LockIcon } from '../components/icons';
 import { useUpdateVehicle, useVehicle } from '../hooks/useVehicles';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useReturnTo } from '../hooks/useReturnTo';
+import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { canEditVehicle } from '../utils/vehicleAccess';
-import { DEFAULT_VEHICLE_STATUS } from '../utils/vehicleTypes';
 import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
 
-/** Liste des véhicules d'origine (filtres compris), sinon la liste complète ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && /^\/vehicles(\?|$)/.test(from) ? from : '/vehicles';
-}
-
 /** Véhicule de l'API → valeurs du formulaire : pas de null, nombres en texte. */
 function toFormValues(vehicle) {
   return {
-    plate_number: vehicle.plate_number ?? '',
     type: vehicle.type ?? '',
-    status: vehicle.status ?? DEFAULT_VEHICLE_STATUS,
+    plate_number: vehicle.plate_number ?? '',
+    trailer_plate_number: vehicle.trailer_plate_number ?? '',
     brand: vehicle.brand ?? '',
     model: vehicle.model ?? '',
     year: vehicle.year == null ? '' : String(vehicle.year),
@@ -44,7 +38,8 @@ export default function VehicleEdit() {
   const updateVehicle = useUpdateVehicle();
 
   const detailHref = `/vehicles/${id}`;
-  const listHref = listOrigin(location.state?.from);
+  // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
+  const { listHref } = useOrigin('/vehicles');
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
   const originState = { from: location.state?.from, fromState: location.state?.fromState };
@@ -106,8 +101,8 @@ export default function VehicleEdit() {
       key={vehicle.id}
       mode="edit"
       title={`Modifier ${plate}`}
-      description="Seuls les champs modifiés sont enregistrés. Le chauffeur se change depuis la fiche du véhicule."
-      breadcrumb={[{ label: 'Véhicules', to: listHref }, { label: plate, to: detailHref }, { label: 'Modifier' }]}
+      description="Seuls les champs modifiés sont enregistrés. Le chauffeur, la fin de mission et la maintenance se gèrent depuis la fiche du véhicule."
+      breadcrumb={[{ label: 'Véhicules', to: listHref }, { label: plate, to: detailHref, state: originState }, { label: 'Modifier' }]}
       defaultValues={toFormValues(vehicle)}
       save={(changes) => updateVehicle.mutateAsync({ id: vehicle.id, data: changes })}
       onSaved={(updated) => {

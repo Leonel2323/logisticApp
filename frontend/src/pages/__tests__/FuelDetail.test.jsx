@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FuelDetail from '../FuelDetail';
+import LocationProbe from '../../test/LocationProbe';
 
 const h = vi.hoisted(() => ({
   useFuelTransaction: vi.fn(),
@@ -45,7 +46,7 @@ const TRANSACTION = {
   vehicle: {
     id: 7,
     plate_number: 'TRSRLT0018',
-    type: 'TRACTEUR',
+    type: 'TRACTEUR_SEMI',
     brand: 'Mercedes',
     model: 'Actros',
     is_deleted: false,
@@ -157,7 +158,7 @@ describe('FuelDetail', () => {
     renderAt();
 
     const vehicle = screen.getByRole('region', { name: 'Véhicule' });
-    expect(vehicle).toHaveTextContent('Tracteur · Mercedes Actros');
+    expect(vehicle).toHaveTextContent('Tracteur + semi-remorque · Mercedes Actros');
     expect(vehicle).toHaveTextContent(plain(`102${NNBSP}000${NBSP}km`));
     expect(vehicle).toHaveTextContent('Jean Mbarga');
     expect(within(vehicle).getByRole('link', { name: /2376990011223344|\+237 6 99 00 11 22 33 44/ })).toHaveAttribute('href', 'tel:+2376990011223344');
@@ -241,5 +242,35 @@ describe('FuelDetail', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Impossible de joindre le serveur.');
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(h.refetch).toHaveBeenCalled();
+  });
+});
+
+describe('FuelDetail — retour vers la page d’origine', () => {
+  function renderFrom(state) {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/fuel/31', state }]}>
+        <Routes>
+          <Route path="/fuel/:id" element={<FuelDetail />} />
+          <Route path="/vehicles/:id" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('opened from a vehicle: « Retour au véhicule »; the breadcrumb stays on the list', () => {
+    renderFrom({ from: '/vehicles/7' });
+
+    expect(screen.getByRole('link', { name: 'Retour au véhicule' })).toHaveAttribute('href', '/vehicles/7');
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Carburant' })).toHaveAttribute('href', '/fuel');
+  });
+
+  it('the vehicle link brings back to this refuel, its origin kept', async () => {
+    renderFrom({ from: '/fuel?station=Total' });
+
+    await userEvent.click(screen.getAllByRole('link', { name: 'TRSRLT0018' })[0]);
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/vehicles/7');
+    expect(screen.getByTestId('from')).toHaveTextContent('/fuel/31');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/fuel?station=Total' });
   });
 });

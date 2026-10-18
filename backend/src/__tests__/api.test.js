@@ -20,6 +20,7 @@ jest.mock('../models/bookingModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
   getStats: jest.fn(),
   getListStats: jest.fn(),
   listShippingCompanies: jest.fn(),
@@ -32,6 +33,7 @@ jest.mock('../models/clientModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
 }));
 jest.mock('../models/containerModel', () => ({
   findAll: jest.fn(),
@@ -40,6 +42,7 @@ jest.mock('../models/containerModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
   markAsProcessed: jest.fn(),
   cancelProcessing: jest.fn(),
   lockById: jest.fn(),

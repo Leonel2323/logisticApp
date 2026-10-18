@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import UsersAdmin from '../UsersAdmin';
 const mocks = vi.hoisted(() => ({
   useAuth: vi.fn(),
   useUsers: vi.fn(),
+  useUserStats: vi.fn(),
   useCreateUser: vi.fn(),
   useUpdateUser: vi.fn(),
   useResetUserPassword: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('../../context/AuthContext', () => ({ useAuth: mocks.useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
 vi.mock('../../hooks/useUsers', () => ({
   useUsers: mocks.useUsers,
+  useUserStats: mocks.useUserStats,
   useCreateUser: mocks.useCreateUser,
   useUpdateUser: mocks.useUpdateUser,
   useResetUserPassword: mocks.useResetUserPassword,
@@ -49,8 +51,9 @@ function asUser(permissions = ['users:read', 'users:create', 'users:update'], id
 
 function mockList({ users = USERS, total = users.length, ...state } = {}) {
   mocks.useUsers.mockReturnValue({
-    data: { users, pagination: { page: 1, limit: 20, total, totalPages: Math.ceil(total / 20) } },
+    data: { users, pagination: { page: 1, limit: 10, total, totalPages: Math.ceil(total / 10) } },
     isLoading: false,
+    isFetching: false,
     isError: false,
     error: null,
     refetch: mocks.refetch,
@@ -81,6 +84,8 @@ function renderPage(path = '/admin/users') {
   );
 }
 
+const STATS = { total: 4, active: 3, inactive: 1, temporary_password: 1, import_delegated: 1, by_role: { admin: 1, supervisor: 1, operator: 1, viewer: 1 } };
+
 const row = (name) => screen.getAllByRole('row').find((r) => r.textContent.includes(name));
 const location = () => screen.getByTestId('location').textContent;
 
@@ -88,6 +93,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   asUser();
   mockList();
+  mocks.useUserStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: vi.fn() });
   mocks.useCreateUser.mockReturnValue({ mutateAsync: mocks.createUser, isPending: false });
   mocks.useUpdateUser.mockReturnValue({ mutateAsync: mocks.updateUser, mutate: mocks.updateUser, isPending: false });
   mocks.useResetUserPassword.mockReturnValue({ mutateAsync: mocks.resetPassword, isPending: false });
@@ -114,23 +120,32 @@ describe('UsersAdmin — liste', () => {
     expect(within(row('Paul Mbarga')).getByRole('button', { name: 'Désactiver le compte de Paul Mbarga' })).toBeInTheDocument();
   });
 
-  it('filters by role and status through the URL (shareable view), back to page 1', async () => {
+  it('filters by role through the URL (shareable view), back to page 1', async () => {
     const user = userEvent.setup();
     renderPage('/admin/users?page=3');
 
     await user.selectOptions(screen.getByLabelText('Rôle'), 'viewer');
-    expect(location()).toBe('/admin/users?page=1&role=viewer');
 
-    await user.selectOptions(screen.getByLabelText('Statut'), 'false');
-    expect(location()).toBe('/admin/users?page=1&role=viewer&is_active=false');
-    expect(mocks.useUsers).toHaveBeenLastCalledWith({ role: 'viewer', is_active: 'false', page: 1, limit: 20 });
+    expect(location()).toBe('/admin/users?role=viewer');
+    expect(mocks.useUsers).toHaveBeenLastCalledWith({ role: 'viewer', page: 1, limit: 10 });
+  });
+
+  it('searches a name or an e-mail', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(screen.getByLabelText('Recherche'), 'awa');
+
+    // Recherche envoyée 300 ms après la dernière frappe, comme dans les autres listes.
+    await waitFor(() => expect(location()).toBe('/admin/users?search=awa'));
+    expect(mocks.useUsers).toHaveBeenLastCalledWith({ search: 'awa', page: 1, limit: 10 });
   });
 
   it('shows an empty state and the API error with a retry button', async () => {
     const user = userEvent.setup();
     mockList({ users: [] });
     const { unmount } = renderPage('/admin/users?role=viewer');
-    expect(screen.getByText('Aucun compte ne correspond à ces filtres.')).toBeInTheDocument();
+    expect(screen.getByText('Aucun compte ne correspond à ces filtres. Essayez un autre nom, un autre rôle ou un autre statut.')).toBeInTheDocument();
     unmount();
 
     mockList({ isError: true, error: new Error('Erreur interne du serveur.') });
@@ -141,6 +156,52 @@ describe('UsersAdmin — liste', () => {
   });
 });
 
+describe('UsersAdmin — cartes de filtrage', () => {
+  const card = (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
+  it('shows the real counters of every account, with useful hints', () => {
+    renderPage();
+
+    const cards = within(screen.getByRole('region', { name: 'Indicateurs des comptes' }));
+    expect(cards.getByRole('button', { name: /^Total/ })).toHaveTextContent('41 avec import délégué');
+    expect(cards.getByRole('button', { name: /^Actifs/ })).toHaveTextContent('375 % des comptes');
+    expect(cards.getByRole('button', { name: /^Désactivés/ })).toHaveTextContent('1Ne peuvent plus se connecter');
+    expect(cards.getByRole('button', { name: /^Mot de passe temporaire/ })).toHaveTextContent('1À changer à la connexion');
+  });
+
+  it('filters by status from a card, combined with the temporary passwords and the role', async () => {
+    const user = userEvent.setup();
+    renderPage('/admin/users?role=operator');
+
+    await user.click(card('Actifs'));
+    await user.click(card('Mot de passe temporaire'));
+
+    expect(location()).toBe('/admin/users?role=operator&is_active=true&mot_de_passe=temporaire');
+    expect(mocks.useUsers).toHaveBeenLastCalledWith({ role: 'operator', is_active: 'true', must_change_password: true, page: 1, limit: 10 });
+    expect(card('Actifs')).toHaveAttribute('aria-pressed', 'true');
+    expect(card('Total')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('removes a card filter when pressed again, or every status with « Total »', async () => {
+    const user = userEvent.setup();
+    renderPage('/admin/users?is_active=false&mot_de_passe=temporaire&role=viewer');
+
+    await user.click(card('Désactivés'));
+    expect(location()).toBe('/admin/users?mot_de_passe=temporaire&role=viewer');
+
+    await user.click(card('Total'));
+    expect(location()).toBe('/admin/users?role=viewer');
+  });
+
+  it('keeps the list usable when the counters fail, with a retry', () => {
+    mocks.useUserStats.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: vi.fn() });
+    renderPage();
+
+    expect(screen.getByText('Indicateurs indisponibles pour le moment.')).toBeInTheDocument();
+    expect(row('Paul Mbarga')).toBeTruthy();
+  });
+});
+
 describe('UsersAdmin — superviseur (lecture seule)', () => {
   it('sees the list without any action', () => {
     asUser(['users:read'], 2);
@@ -148,7 +209,7 @@ describe('UsersAdmin — superviseur (lecture seule)', () => {
 
     expect(screen.queryByRole('button', { name: 'Nouveau compte' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Modifier|Désactiver|Réinitialiser/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Modifier le compte|Désactiver le compte|Réactiver le compte|Réinitialiser le mot de passe)/ })).not.toBeInTheDocument();
   });
 });
 
@@ -397,7 +458,7 @@ describe('UsersAdmin — mobile (cartes)', () => {
     renderPage();
 
     expect(screen.getByRole('status', { name: 'Chargement des comptes' })).toBeInTheDocument();
-    expect(screen.queryByText('Aucun compte ne correspond à ces filtres.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aucun compte ne correspond/)).not.toBeInTheDocument();
   });
 
   it('offers to clear the filters that hide every account', async () => {
@@ -413,9 +474,9 @@ describe('UsersAdmin — mobile (cartes)', () => {
 
 describe('UsersAdmin — URL nettoyée', () => {
   it('never sends a value that would cause a 400 (hand-edited URL)', () => {
-    renderPage('/admin/users?role=pirate&is_active=peut-etre&page=-3');
+    renderPage('/admin/users?role=pirate&is_active=peut-etre&mot_de_passe=oui&limit=7&page=-3');
 
-    expect(mocks.useUsers).toHaveBeenLastCalledWith({ page: 1, limit: 20 });
+    expect(mocks.useUsers).toHaveBeenLastCalledWith({ page: 1, limit: 10 });
     expect(screen.getByLabelText('Rôle')).toHaveValue('');
   });
 });

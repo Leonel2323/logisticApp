@@ -6,7 +6,7 @@ import { ArrowLeftIcon, LockIcon } from '../components/icons';
 import { useContainer, useUpdateContainer } from '../hooks/useContainers';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useReturnTo } from '../hooks/useReturnTo';
+import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { canEditContainer } from '../utils/containerAccess';
 import { DEFAULT_CONTAINER_CATEGORY } from '../utils/containerTypes';
 import { isoToDoualaLocal } from '../utils/date';
@@ -14,11 +14,6 @@ import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
-
-/** Liste des conteneurs d'origine (filtres compris), sinon la liste complète ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && /^\/containers(\?|$)/.test(from) ? from : '/containers';
-}
 
 /** Conteneur de l'API → valeurs du formulaire : pas de null, ids en texte, arrivée à l'heure de Douala. */
 function toFormValues(container) {
@@ -46,7 +41,8 @@ export default function ContainerEdit() {
   const updateContainer = useUpdateContainer();
 
   const detailHref = `/containers/${id}`;
-  const listHref = listOrigin(location.state?.from);
+  // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
+  const { listHref } = useOrigin('/containers');
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
   const originState = { from: location.state?.from, fromState: location.state?.fromState };
@@ -118,7 +114,7 @@ export default function ContainerEdit() {
       }
       breadcrumb={[
         { label: 'Conteneurs', to: listHref },
-        { label: number, to: detailHref },
+        { label: number, to: detailHref, state: originState },
         { label: 'Modifier' },
       ]}
       defaultValues={toFormValues(container)}

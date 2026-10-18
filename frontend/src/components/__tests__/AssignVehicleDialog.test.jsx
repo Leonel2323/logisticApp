@@ -19,12 +19,14 @@ vi.mock('../../hooks/useDrivers', () => ({ useAssignVehicle: h.useAssignVehicle,
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 
 const VEHICLES = [
-  { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', brand: 'Mercedes', model: 'Actros' },
-  { id: 8, plate_number: 'RMSRNO0006', type: 'REMORQUE', status: 'maintenance', brand: null, model: null },
+  { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible', brand: 'Mercedes', model: 'Actros' },
+  { id: 8, plate_number: 'CMSRNO0006', type: 'PORTEUR', status: 'maintenance', brand: null, model: null },
+  // Ancienne remorque seule : elle se rattache à son tracteur, elle ne se conduit pas.
+  { id: 9, plate_number: 'RMSRNO0009', type: 'REMORQUE', status: 'disponible', brand: null, model: null },
 ];
 
 const FREE_DRIVER = { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', status: 'actif', vehicle: null };
-const DRIVING_DRIVER = { ...FREE_DRIVER, vehicle: { id: 3, plate_number: 'CMSRLT0001', type: 'CAMION', status: 'disponible' } };
+const DRIVING_DRIVER = { ...FREE_DRIVER, vehicle: { id: 3, plate_number: 'CMSRLT0001', type: 'PORTEUR', status: 'disponible' } };
 
 function mockVehicles(overrides = {}) {
   h.useFreeVehicles.mockReturnValue({
@@ -64,14 +66,14 @@ describe('AssignVehicleDialog — affectation', () => {
     expect(h.useFreeVehicles).toHaveBeenCalledWith({ enabled: true });
   });
 
-  it('offers the free vehicles with their type, make and status', async () => {
+  it('offers the free vehicles with their type, make and status, never a lone former trailer', async () => {
     renderDialog();
 
     await userEvent.click(vehicleField());
 
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'TRSRLT0018Tracteur · Mercedes Actros · Disponible',
-      'RMSRNO0006Remorque · En maintenance',
+      'TRSRLT0018Tracteur + semi-remorque · Mercedes Actros · Disponible',
+      'CMSRNO0006Camion porteur · En maintenance',
     ]);
   });
 
@@ -147,7 +149,7 @@ describe('AssignVehicleDialog — affectation', () => {
     mockVehicles({ total: 120 });
     renderDialog();
 
-    expect(screen.getByText(/Les 2 premiers véhicules libres sont listés \(120 au total\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Les 3 premiers véhicules libres sont listés \(120 au total\)/)).toBeInTheDocument();
   });
 
   it('offers to retry when the vehicles cannot be loaded', async () => {
@@ -183,7 +185,7 @@ describe('AssignVehicleDialog — retrait', () => {
 
     expect(within(dialog).getByText('Véhicule actuel')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('CMSRLT0001');
-    expect(dialog).toHaveTextContent('Camion · Disponible');
+    expect(dialog).toHaveTextContent('Camion porteur · Disponible');
     expect(dialog).toHaveTextContent("Pour lui en affecter un autre, retirez d'abord celui-ci");
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(h.useFreeVehicles).toHaveBeenCalledWith({ enabled: false });

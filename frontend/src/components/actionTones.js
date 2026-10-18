@@ -1,7 +1,8 @@
 /**
  * Couleur propre à chaque type d'action, partagée par les icônes des tableaux (IconAction) et les
  * boutons des cartes (CardAction) : voir = bleu ciel, modifier = indigo, affecter = vert,
- * supprimer = rouge. Toutes les teintes de texte atteignent le contraste AA (≥ 4,5:1) sur blanc.
+ * annuler un traitement = ambre, supprimer = rouge. Toutes les teintes de texte atteignent le
+ * contraste AA (≥ 4,5:1) sur blanc.
  */
 export const ACTION_TONES = {
   view: {
@@ -20,6 +21,11 @@ export const ACTION_TONES = {
   neutral: {
     icon: 'text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-slate-400',
     card: 'border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:ring-slate-400',
+  },
+  // Retour en arrière réversible (ex. annuler un traitement) : ambre, comme son bouton de tableau.
+  warning: {
+    icon: 'text-amber-700 hover:bg-amber-50 hover:text-amber-800 focus-visible:ring-amber-500',
+    card: 'border-amber-200 text-amber-800 hover:bg-amber-50 focus-visible:ring-amber-500',
   },
   danger: {
     icon: 'text-red-600 hover:bg-red-50 hover:text-red-700 focus-visible:ring-red-400',

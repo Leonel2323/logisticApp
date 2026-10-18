@@ -28,6 +28,14 @@ function invalidateDependents(queryClient) {
   CONTAINER_DEPENDENTS.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
 }
 
+// Un traitement avec véhicule ouvre sa mission (véhicule « en mission ») ; son annulation la
+// libère : véhicules (listes, indicateurs, fiches et missions) et chauffeurs à rafraîchir.
+const VEHICLE_DEPENDENTS = [['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver']];
+
+function invalidateVehicles(queryClient) {
+  VEHICLE_DEPENDENTS.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+}
+
 export function useContainers(filters = {}) {
   return useQuery({
     queryKey: ['containers', filters],
@@ -93,7 +101,8 @@ export function useMarkContainerProcessed() {
   const { showToast } = useToast();
 
   // Variables : { id, data } et, depuis le détail d'un booking, { bookingId, type }
-  // pour mettre ses stats à jour immédiatement (sans attendre le serveur).
+  // pour mettre ses stats à jour immédiatement (sans attendre le serveur). `inlineError` :
+  // l'écran affiche lui-même le refus (fenêtre de traitement), sans notification en double.
   return useMutation({
     mutationFn: ({ id, data }) => containerService.markContainerProcessed(id, data),
     onMutate: async ({ id, bookingId, type }) => {
@@ -113,15 +122,16 @@ export function useMarkContainerProcessed() {
     onSuccess: () => {
       showToast('Conteneur marqué comme traité.', 'success');
     },
-    onError: (err, _variables, context) => {
+    onError: (err, { inlineError }, context) => {
       context?.previousLists?.forEach(([key, list]) => queryClient.setQueryData(key, list));
       if (context?.previousStats) queryClient.setQueryData(context.statsKey, context.previousStats);
-      showToast(err.message || 'Impossible de marquer le conteneur comme traité.', 'error');
+      if (!inlineError) showToast(err.message || 'Impossible de marquer le conteneur comme traité.', 'error');
     },
     // Succès ou échec : on resynchronise avec le serveur, qui reste la référence.
-    onSettled: (_result, _error, { id }) => {
+    onSettled: (_result, _error, { id, data }) => {
       invalidateDependents(queryClient);
       queryClient.invalidateQueries({ queryKey: containerKey(id) });
+      if (data?.vehicle_id) invalidateVehicles(queryClient);
     },
   });
 }
@@ -157,6 +167,8 @@ export function useCancelContainerProcessing() {
       showToast('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
       invalidateDependents(queryClient);
       queryClient.invalidateQueries({ queryKey: containerKey(id) });
+      // La mission née du traitement est annulée (et son véhicule libéré s'il était en route).
+      invalidateVehicles(queryClient);
     },
   });
 }

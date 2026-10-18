@@ -1,6 +1,8 @@
 const driverModel = require('../models/driverModel');
 const audit = require('../services/auditService');
 const { success, failure } = require('../utils/apiResponse');
+const { changeTrail } = require('../utils/changes');
+const { TRACKED_FIELDS } = require('../constants/trackedChanges');
 
 const NOT_FOUND = 'Chauffeur introuvable.';
 
@@ -86,18 +88,26 @@ async function create(req, res, next) {
   }
 }
 
+// Le journal garde l'écart (avant → après) et l'auteur du chauffeur : la notification « modifié
+// par un autre compte » en est tirée (notificationService).
 async function update(req, res, next) {
   try {
     const id = driverId(req);
+    let snapshots = null;
     const driver = await audit.record(
       req,
       {
         action: 'driver.update',
         resource: 'drivers',
         resourceId: id,
-        details: (d) => ({ full_name: d.full_name, changes: req.body }),
+        details: (d) => ({ full_name: d.full_name, changes: req.body, ...changeTrail(snapshots, TRACKED_FIELDS.drivers, d.full_name) }),
       },
-      (trx) => driverModel.update(id, req.body, trx)
+      async (trx) => {
+        const before = await driverModel.findForAudit(id, trx);
+        const updated = await driverModel.update(id, req.body, trx);
+        if (updated && before) snapshots = { before, after: await driverModel.findForAudit(id, trx) };
+        return updated;
+      }
     );
     if (!driver) return failure(res, NOT_FOUND, 404);
     return success(res, driver);
@@ -109,15 +119,23 @@ async function update(req, res, next) {
 async function remove(req, res, next) {
   try {
     const id = driverId(req);
+    let creator = null;
     const driver = await audit.record(
       req,
       {
         action: 'driver.delete',
         resource: 'drivers',
         resourceId: id,
-        details: (d) => ({ full_name: [d.first_name, d.last_name].filter(Boolean).join(' '), permit_number: d.permit_number }),
+        details: (d) => {
+          const fullName = [d.first_name, d.last_name].filter(Boolean).join(' ');
+          return { full_name: fullName, permit_number: d.permit_number, label: fullName, created_by: creator };
+        },
       },
-      (trx) => driverModel.remove(id, trx)
+      async (trx) => {
+        // Auteur relevé avant la suppression : la notification lui est destinée.
+        creator = (await driverModel.findForAudit(id, trx))?.created_by ?? null;
+        return driverModel.remove(id, trx);
+      }
     );
     if (!driver) return failure(res, NOT_FOUND, 404);
     return success(res, null, 204);

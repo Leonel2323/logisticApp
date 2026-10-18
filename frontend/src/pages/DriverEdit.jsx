@@ -6,18 +6,13 @@ import { ArrowLeftIcon, LockIcon } from '../components/icons';
 import { useDriver, useUpdateDriver } from '../hooks/useDrivers';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useReturnTo } from '../hooks/useReturnTo';
+import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { canEditDriver } from '../utils/driverAccess';
 import { DEFAULT_DRIVER_STATUS, driverFullName } from '../utils/driverTypes';
 import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
-
-/** Liste des chauffeurs d'origine (filtres compris), sinon la liste complète ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && /^\/drivers(\?|$)/.test(from) ? from : '/drivers';
-}
 
 /** Chauffeur de l'API → valeurs du formulaire : pas de null. */
 function toFormValues(driver) {
@@ -44,7 +39,8 @@ export default function DriverEdit() {
   const updateDriver = useUpdateDriver();
 
   const detailHref = `/drivers/${id}`;
-  const listHref = listOrigin(location.state?.from);
+  // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
+  const { listHref } = useOrigin('/drivers');
   // Enregistré → fiche (son « Retour à la liste » garde la liste d'origine) ;
   // annulé → page déclencheur (liste ou fiche), sinon la fiche.
   const originState = { from: location.state?.from, fromState: location.state?.fromState };
@@ -107,7 +103,7 @@ export default function DriverEdit() {
       mode="edit"
       title={`Modifier ${name}`}
       description="Seuls les champs modifiés sont enregistrés. Le véhicule se change depuis la liste ou la fiche du chauffeur."
-      breadcrumb={[{ label: 'Chauffeurs', to: listHref }, { label: name, to: detailHref }, { label: 'Modifier' }]}
+      breadcrumb={[{ label: 'Chauffeurs', to: listHref }, { label: name, to: detailHref, state: originState }, { label: 'Modifier' }]}
       defaultValues={toFormValues(driver)}
       save={(changes) => updateDriver.mutateAsync({ id: driver.id, data: changes })}
       onSaved={(updated) => {

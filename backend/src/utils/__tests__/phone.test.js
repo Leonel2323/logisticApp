@@ -49,3 +49,16 @@ describe('extractPhones', () => {
     expect(extractPhones(input)).toEqual({ phones: [], invalid: [] });
   });
 });
+
+describe('formatPhone', () => {
+  const { formatPhone } = require('../phone');
+
+  it('groups a Cameroonian number like the screens do (+237 6 99 00 11 22)', () => {
+    expect(formatPhone('+237699001122')).toBe('+237 6 99 00 11 22');
+    expect(formatPhone('+237233421100')).toBe('+237 2 33 42 11 00');
+  });
+
+  it('keeps a foreign number as stored', () => {
+    expect(formatPhone('+33612345678')).toBe('+33612345678');
+  });
+});

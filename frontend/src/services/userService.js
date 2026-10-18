@@ -8,6 +8,11 @@ export function getUsers(filters = {}) {
   return unwrapResponse(api.get('/users', { params: filters }));
 }
 
+/** Indicateurs des cartes : total, actifs, désactivés, mot de passe temporaire, import délégué, par rôle. */
+export function getUserStats() {
+  return unwrapResponse(api.get('/users/stats'));
+}
+
 export function createUser(data) {
   return unwrapResponse(api.post('/users', data));
 }

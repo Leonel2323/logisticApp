@@ -11,6 +11,7 @@ import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
+import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import { DraftsButton } from '../components/DraftsNotice';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
@@ -19,6 +20,7 @@ import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
 import {
   BuildingIcon,
   EyeIcon,
+  MailIcon,
   MapPinIcon,
   PencilIcon,
   PhoneIcon,
@@ -137,7 +139,7 @@ export default function Clients() {
           <div className="min-w-0">
             <Link
               to={`/clients/${client.id}`} state={linkState}
-              className={`block rounded font-medium text-slate-900 hover:text-slate-700 hover:underline ${FOCUS_RING}`}
+              className={`flex min-h-6 items-center rounded font-medium text-slate-900 hover:text-slate-700 hover:underline ${FOCUS_RING}`}
             >
               {client.name}
             </Link>
@@ -218,7 +220,7 @@ export default function Clients() {
       <section aria-label="Indicateurs des clients" className="mt-6">
         {/* Téléphone : Total sur toute la largeur, puis les 4 catégories deux par deux. */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <div className="col-span-2 lg:col-span-1">
+          <div className="col-span-2 flex lg:col-span-1 [&>*]:w-full">
             <StatCard
               variant="kpi"
               label="Total"
@@ -408,8 +410,9 @@ function ClientCard({ client, linkState, formState, canUpdate, canDelete, onDele
         <Avatar name={client.name} />
         <div className="min-w-0 flex-1">
           <Link
-            to={`/clients/${client.id}`} state={linkState}
-            className={`block break-words rounded font-semibold leading-snug text-slate-900 hover:underline ${FOCUS_RING}`}
+            to={`/clients/${client.id}`}
+            state={linkState}
+            className={`inline-flex min-h-11 items-center break-words rounded font-semibold leading-snug text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
           >
             {client.name}
           </Link>
@@ -421,34 +424,33 @@ function ClientCard({ client, linkState, formState, canUpdate, canDelete, onDele
       </div>
 
       <dl className="mt-4 flex-1 space-y-2 text-sm">
-        <div className="flex items-center gap-2">
-          <dt className="text-slate-500">
-            <PhoneIcon className="h-4 w-4" />
-            <span className="sr-only">Téléphone</span>
-          </dt>
-          <dd className="min-w-0">
-            {client.phone ? (
-              <>
-                <PhoneLink phone={client.phone} className="inline-flex min-h-11 items-center sm:min-h-0" />
-                {client.phone_2 && <span className="ml-2 text-xs text-slate-500">+1 numéro</span>}
-              </>
-            ) : (
-              <span className="text-slate-500">Non renseigné</span>
-            )}
-          </dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <dt className="text-slate-500">
-            <MapPinIcon className="h-4 w-4" />
-            <span className="sr-only">Ville</span>
-          </dt>
-          <dd className={client.city ? 'text-slate-700' : 'text-slate-500'}>
-            {client.city ? [client.city, client.region].filter(Boolean).join(', ') : 'Non renseignée'}
-          </dd>
-        </div>
+        <CardRow icon={<PhoneIcon className="h-4 w-4" />} label="Téléphone">
+          {client.phone ? (
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <PhoneLink phone={client.phone} className="-my-2.5 inline-flex min-h-11 items-center sm:my-0 sm:min-h-6" />
+              {client.phone_2 && <span className="text-xs text-slate-500">+1 numéro</span>}
+            </span>
+          ) : (
+            <span className="text-slate-500">Téléphone non renseigné</span>
+          )}
+        </CardRow>
+        {client.email && (
+          <CardRow icon={<MailIcon className="h-4 w-4" />} label="E-mail">
+            <a href={`mailto:${client.email}`} className={`break-all rounded text-slate-700 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+              {client.email}
+            </a>
+          </CardRow>
+        )}
+        <CardRow icon={<MapPinIcon className="h-4 w-4" />} label="Ville">
+          {client.city ? (
+            <span className="break-words text-slate-700">{[client.city, client.region].filter(Boolean).join(', ')}</span>
+          ) : (
+            <span className="text-slate-500">Ville non renseignée</span>
+          )}
+        </CardRow>
       </dl>
 
-      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 min-[375px]:grid min-[375px]:grid-cols-2 min-[375px]:[&>*:last-child:nth-child(odd)]:col-span-2">
         <CardAction to={`/clients/${client.id}`} state={linkState} tone="view" label={`Voir ${client.name}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canUpdate && (
           <CardAction

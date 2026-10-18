@@ -7,11 +7,13 @@ jest.mock('../../models/containerModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
   markAsProcessed: jest.fn(),
   cancelProcessing: jest.fn(),
   getMovements: jest.fn(),
 }));
 
+const audit = require('../../services/auditService');
 const containerModel = require('../../models/containerModel');
 const {
   list,
@@ -156,6 +158,24 @@ describe('update', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
   });
 
+  it('records the before / after values and the author of the container (notification)', async () => {
+    const updated = { id: 1, container_number: 'MSCU1234567', type: '40HC' };
+    containerModel.update.mockResolvedValue(updated);
+    containerModel.findForAudit
+      .mockResolvedValueOnce({ id: 1, container_number: 'MSCU1234567', type: '20FT', created_by: 3, updated_at: new Date('2026-10-01T08:00:00Z') })
+      .mockResolvedValueOnce({ id: 1, container_number: 'MSCU1234567', type: '40HC', created_by: 3, updated_at: new Date('2026-10-18T08:00:00Z') });
+
+    await update({ user: ADMIN, params: { id: '1' }, body: { type: '40HC' } }, mockRes(), jest.fn());
+
+    const [, spec] = audit.record.mock.calls.at(-1);
+    expect(spec.details(updated)).toEqual({
+      changes: { type: '40HC' },
+      label: 'MSCU1234567',
+      created_by: 3,
+      diff: { type: { from: '20FT', to: '40HC' } },
+    });
+  });
+
   it('returns 404 when the container does not exist', async () => {
     containerModel.update.mockResolvedValue(null);
 
@@ -181,6 +201,19 @@ describe('remove', () => {
 
     expect(res.status).toHaveBeenCalledWith(204);
     expect(res.end).toHaveBeenCalled();
+  });
+
+  it('records who created the deleted container (notification)', async () => {
+    containerModel.remove.mockResolvedValue({ id: 1, container_number: 'MSCU1234567', created_by: 3 });
+
+    await remove({ params: { id: '1' } }, mockRes(), jest.fn());
+
+    const [, spec] = audit.record.mock.calls.at(-1);
+    expect(spec.details({ id: 1, container_number: 'MSCU1234567', created_by: 3 })).toEqual({
+      container_number: 'MSCU1234567',
+      label: 'MSCU1234567',
+      created_by: 3,
+    });
   });
 
   it('returns 404 when the container does not exist', async () => {
@@ -290,6 +323,14 @@ describe('cancelProcessing', () => {
     await cancelProcessing(req, res, next);
 
     expect(containerModel.cancelProcessing).toHaveBeenCalledWith('5', { reason: 'Erreur de saisie', userId: 1 }, 'trx');
+    const [, spec] = audit.record.mock.calls.at(-1);
+    expect(spec.details({ ...container, container_number: 'MSCU1234567', created_by: 3 })).toEqual({
+      container_number: 'MSCU1234567',
+      reason: 'Erreur de saisie',
+      movement_id: 9,
+      label: 'MSCU1234567',
+      created_by: 3,
+    });
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
     expect(next).not.toHaveBeenCalled();
   });

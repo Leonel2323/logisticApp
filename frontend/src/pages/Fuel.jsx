@@ -20,6 +20,7 @@ import StatCard from '../components/StatCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
+import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import { AnomalyBadges, FuelVehicleLink } from '../components/FuelBadges';
 import { DraftsButton } from '../components/DraftsNotice';
@@ -628,18 +629,6 @@ function FuelCard({ transaction, linkState, formState, canEdit, canDelete, onDel
         )}
       </div>
     </article>
-  );
-}
-
-function CardRow({ icon, label, children }) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <dt className="flex h-5 w-4 shrink-0 items-center justify-center text-slate-400">
-        {icon}
-        <span className="sr-only">{label}</span>
-      </dt>
-      <dd className="min-w-0 flex-1 leading-5">{children}</dd>
-    </div>
   );
 }
 

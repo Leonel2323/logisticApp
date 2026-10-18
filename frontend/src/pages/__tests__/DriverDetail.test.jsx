@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DriverDetail from '../DriverDetail';
+import LocationProbe from '../../test/LocationProbe';
 
 const h = vi.hoisted(() => ({
   useDriver: vi.fn(),
@@ -248,7 +249,7 @@ describe('DriverDetail — véhicule', () => {
   });
 
   it('names the vehicle of the driver, linking to it, and offers to remove it', async () => {
-    mockDriver({ ...DRIVER, vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible' } });
+    mockDriver({ ...DRIVER, vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' } });
     renderPage();
 
     const section = screen.getByRole('region', { name: 'Véhicule' });
@@ -257,7 +258,7 @@ describe('DriverDetail — véhicule', () => {
   });
 
   it('explains that a vehicle on a mission cannot be removed', () => {
-    mockDriver({ ...DRIVER, vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'en_mission' } });
+    mockDriver({ ...DRIVER, vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'en_mission' } });
     renderPage();
 
     const section = screen.getByRole('region', { name: 'Véhicule' });
@@ -344,7 +345,7 @@ describe('DriverDetail — suppression', () => {
   });
 
   it('explains a driver who drives a vehicle', () => {
-    mockDriver({ ...FREE, vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible' } });
+    mockDriver({ ...FREE, vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' } });
     renderPage();
 
     expect(screen.getByRole('button', { name: 'Supprimer' })).toBeDisabled();
@@ -418,5 +419,36 @@ describe('DriverDetail — états', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Impossible de joindre le serveur.');
     await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(h.refetch).toHaveBeenCalled();
+  });
+});
+
+describe('DriverDetail — retour vers la page d’origine', () => {
+  function renderFrom(state) {
+    return render(
+      <MemoryRouter initialEntries={[{ pathname: '/drivers/4', state }]}>
+        <Routes>
+          <Route path="/drivers/:id" element={<DriverDetail />} />
+          <Route path="/vehicles/:id" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('opened from a vehicle: « Retour au véhicule »; the breadcrumb stays on the list', () => {
+    renderFrom({ from: '/vehicles/7', fromState: { from: '/vehicles?status=disponible' } });
+
+    expect(screen.getByRole('link', { name: 'Retour au véhicule' })).toHaveAttribute('href', '/vehicles/7');
+    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Chauffeurs' })).toHaveAttribute('href', '/drivers');
+  });
+
+  it('a vehicle of the mission history brings back to this driver', async () => {
+    renderFrom({ from: '/drivers?status=actif' });
+    const [first] = within(screen.getByRole('region', { name: 'Historique des missions' })).getAllByRole('listitem');
+
+    await userEvent.click(within(first).getByRole('link', { name: /TRSRLT0018/ }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/vehicles/7');
+    expect(screen.getByTestId('from')).toHaveTextContent('/drivers/4');
+    expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/drivers?status=actif' });
   });
 });

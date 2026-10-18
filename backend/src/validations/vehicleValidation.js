@@ -1,7 +1,7 @@
 const Joi = require('joi');
 const { normalizePlateNumber } = require('../utils/plateNumber');
 const { INT_MAX, pageNumber, pageSize, reason } = require('./commonValidation');
-const { VEHICLE_TYPES, VEHICLE_STATUSES, DEFAULT_VEHICLE_STATUS, VEHICLE_YEAR_MIN, maxVehicleYear } = require('../constants/vehicles');
+const { VEHICLE_TYPES, ALL_VEHICLE_TYPES, VEHICLE_STATUSES, VEHICLE_YEAR_MIN, maxVehicleYear } = require('../constants/vehicles');
 
 
 // « a, b ou c » pour les messages d'erreur.
@@ -15,34 +15,49 @@ const driverId = Joi.number().integer().positive().max(INT_MAX).messages({
   'any.required': 'Le chauffeur est requis.',
 });
 
+// Types que l'on peut choisir (la remorque seule est un ancien type, jamais créé ni choisi).
+const TYPE_MESSAGE = 'Le type de véhicule doit être « Tracteur + semi-remorque » (TRACTEUR_SEMI) ou « Camion porteur » (PORTEUR).';
 const typeField = Joi.string()
   .valid(...VEHICLE_TYPES)
-  .messages({ 'any.only': `Le type de véhicule doit être ${listing(VEHICLE_TYPES)}.`, 'any.required': 'Le type de véhicule est requis.' });
+  .messages({ 'any.only': TYPE_MESSAGE, 'any.required': 'Le type de véhicule est requis.' });
 
 const statusField = Joi.string()
   .valid(...VEHICLE_STATUSES)
   .messages({ 'any.only': `Le statut doit être ${listing(VEHICLE_STATUSES)}.` });
 
-// Champs communs à la création et à la modification. Le modèle refait ces contrôles
-// (l'import Excel l'appelle sans Joi) ; l'unicité de la plaque et le chauffeur libre y sont vérifiés (409).
-const fields = {
-  // Normalisée avant les contrôles de longueur et de format : « trsr lt-0018 » → TRSRLT0018.
-  plate_number: Joi.string()
+// Le statut suit la situation réelle : il ne se saisit pas, il change par les actions
+// (mission ouverte au traitement d'un conteneur, fin de mission, maintenance).
+const statusForbidden = Joi.any().forbidden().messages({
+  'any.unknown': 'Le statut ne se saisit pas : il change par les missions et la maintenance du véhicule.',
+});
+
+// Même règle que la plaque du tracteur : lettres et chiffres, espaces et tirets retirés.
+const plate = (label) =>
+  Joi.string()
     .trim()
     .custom((value) => normalizePlateNumber(value))
     .pattern(/^[A-Z0-9]+$/)
     .min(4)
     .max(50)
     .messages({
-      'string.base': "L'immatriculation doit être une chaîne de caractères.",
-      'string.empty': "L'immatriculation est requise.",
-      'string.pattern.base': "L'immatriculation ne doit contenir que des lettres et des chiffres (espaces et tirets acceptés).",
-      'string.min': "L'immatriculation doit contenir au moins {#limit} lettres ou chiffres.",
-      'string.max': "L'immatriculation ne doit pas dépasser {#limit} caractères.",
-      'any.required': "L'immatriculation est requise.",
-    }),
+      'string.base': `${label} doit être une chaîne de caractères.`,
+      'string.empty': `${label} est requise.`,
+      'string.pattern.base': `${label} ne doit contenir que des lettres et des chiffres (espaces et tirets acceptés).`,
+      'string.min': `${label} doit contenir au moins {#limit} lettres ou chiffres.`,
+      'string.max': `${label} ne doit pas dépasser {#limit} caractères.`,
+      'any.required': `${label} est requise.`,
+    });
+
+// Champs communs à la création et à la modification. Le modèle refait ces contrôles
+// (l'import Excel l'appelle sans Joi) ; l'unicité de la plaque et le chauffeur libre y sont vérifiés (409).
+const fields = {
+  // Normalisée avant les contrôles de longueur et de format : « trsr lt-0018 » → TRSRLT0018.
+  plate_number: plate("L'immatriculation"),
+  // Semi-remorque d'un tracteur + semi-remorque ; null pour un camion porteur. La règle selon le
+  // type (obligatoire / interdite) est vérifiée par le modèle, qui connaît l'état enregistré.
+  trailer_plate_number: plate("L'immatriculation de la semi-remorque").allow(null),
   type: typeField,
-  status: statusField,
+  status: statusForbidden,
   brand: Joi.string().trim().max(100).allow('', null).messages({
     'string.max': 'La marque ne doit pas dépasser {#limit} caractères.',
   }),
@@ -71,23 +86,25 @@ const fields = {
   driver_id: driverId.allow(null),
 };
 
+// Création : toujours « disponible » (posé par le modèle).
 const create = Joi.object({
   ...fields,
   plate_number: fields.plate_number.required(),
   type: fields.type.required(),
-  status: fields.status.default(DEFAULT_VEHICLE_STATUS),
 });
 
-// PUT partiel : au moins un champ connu (un corps vide n'atteint pas la base), sans valeur
-// par défaut (un statut absent ne doit pas être réécrit). driver_id reste accepté : le modèle
-// explique qu'un changement de chauffeur passe par l'affectation tracée.
+// PUT partiel : au moins un champ connu (un corps vide n'atteint pas la base). driver_id reste
+// accepté : le modèle explique qu'un changement de chauffeur passe par l'affectation tracée.
 const update = Joi.object(fields).min(1).messages({ 'object.min': 'Aucune modification à enregistrer.' });
 
 const page = pageNumber.default(1);
 const limit = pageSize.default(10);
 
 const list = Joi.object({
-  type: typeField,
+  // Filtre : les anciennes remorques restent consultables.
+  type: Joi.string()
+    .valid(...ALL_VEHICLE_TYPES)
+    .messages({ 'any.only': `Le type de véhicule doit être ${listing(ALL_VEHICLE_TYPES)}.` }),
   status: statusField,
   driver_id: driverId,
   // true : avec chauffeur ; false : sans chauffeur.
@@ -100,7 +117,37 @@ const list = Joi.object({
   limit,
 });
 
-const missions = Joi.object({ page, limit });
+// Historique des missions : du plus récent au plus ancien (par défaut) ou dans l'ordre chronologique.
+const missions = Joi.object({
+  page,
+  limit,
+  order: Joi.string().valid('desc', 'asc').default('desc').messages({ 'any.only': "L'ordre doit être « desc » ou « asc »." }),
+});
+
+const missionId = Joi.number().integer().positive().max(INT_MAX).messages({
+  'number.base': 'La mission doit être désignée par un identifiant valide.',
+  'number.integer': 'La mission doit être désignée par un identifiant valide.',
+  'number.positive': 'La mission doit être désignée par un identifiant valide.',
+  'number.max': 'La mission doit être désignée par un identifiant valide.',
+});
+
+// Fin de mission : la mission ouverte (vérifiée si désignée), note facultative au journal.
+const endMission = Joi.object({ mission_id: missionId, reason });
+
+const startMaintenance = Joi.object({ reason });
+const endMaintenance = Joi.object({ reason });
+
+// Ancienne remorque rattachée à un tracteur + semi-remorque sans semi-remorque.
+const attachToTractor = Joi.object({
+  tractor_id: Joi.number().integer().positive().max(INT_MAX).required().messages({
+    'number.base': 'Le tracteur doit être désigné par un identifiant valide.',
+    'number.integer': 'Le tracteur doit être désigné par un identifiant valide.',
+    'number.positive': 'Le tracteur doit être désigné par un identifiant valide.',
+    'number.max': 'Le tracteur doit être désigné par un identifiant valide.',
+    'any.required': 'Le tracteur est requis.',
+  }),
+  reason,
+});
 
 const assignDriver = Joi.object({
   // null = absent : « Le chauffeur est requis. » plutôt qu'une erreur de type.
@@ -110,4 +157,15 @@ const assignDriver = Joi.object({
 
 const unassignDriver = Joi.object({ reason });
 
-module.exports = { create, update, list, missions, assignDriver, unassignDriver };
+module.exports = {
+  create,
+  update,
+  list,
+  missions,
+  assignDriver,
+  unassignDriver,
+  endMission,
+  startMaintenance,
+  endMaintenance,
+  attachToTractor,
+};

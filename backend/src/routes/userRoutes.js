@@ -9,6 +9,8 @@ const { idParamSchema } = require('../validations/commonValidation');
 const router = express.Router();
 
 router.use(authenticate);
+// Avant le contrôle des identifiants : « stats » n'en est pas un.
+router.get('/stats', requirePermission('users:read'), userController.stats);
 router.use('/:id', validate(idParamSchema, 'params'));
 
 router.get('/', requirePermission('users:read'), validate(list, 'query'), userController.list);

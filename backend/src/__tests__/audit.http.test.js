@@ -12,6 +12,7 @@ jest.mock('../models/containerModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
   markAsProcessed: jest.fn(),
   cancelProcessing: jest.fn(),
   lockById: jest.fn(),
@@ -89,13 +90,14 @@ describe('bookings', () => {
   });
 
   it('suppression : entrée booking.delete avec le numéro supprimé', async () => {
-    bookingModel.remove.mockResolvedValue({ id: 10, booking_number: 'BK9900001' });
+    bookingModel.remove.mockResolvedValue({ id: 10, booking_number: 'BK9900001', created_by: 3 });
 
     await request(app).delete('/api/bookings/10').set('Authorization', token(1));
 
     const { spec, details } = await lastRecord();
     expect(spec).toMatchObject({ action: 'booking.delete', resourceId: '10' });
-    expect(details).toEqual({ booking_number: 'BK9900001' });
+    // label et created_by : la notification à l'auteur du booking supprimé.
+    expect(details).toEqual({ booking_number: 'BK9900001', label: 'BK9900001', created_by: 3 });
     expect(bookingModel.remove).toHaveBeenCalledWith('10', 'trx');
   });
 });

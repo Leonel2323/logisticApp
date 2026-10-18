@@ -189,7 +189,7 @@ function expiryHint(value) {
  * @param {'create'|'edit'} props.mode
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb - Dernier élément : la page courante.
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb - Dernier élément : la page courante.
  * @param {Object} [props.defaultValues=EMPTY_DRIVER]
  * @param {(payload: Object) => Promise<Object>} props.save - Envoie le chauffeur (mutateAsync).
  * @param {(driver: Object|null) => void} props.onSaved - null : rien n'avait changé.

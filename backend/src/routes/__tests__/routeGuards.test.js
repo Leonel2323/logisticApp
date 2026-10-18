@@ -89,9 +89,21 @@ describe('protection des routes', () => {
     'POST /users/:id/reset-password': 'users:update',
     'POST /vehicles/:id/assign-driver': 'vehicles:assign',
     'POST /vehicles/:id/unassign-driver': 'vehicles:assign',
+    'POST /vehicles/:id/end-mission': 'vehicles:end_mission',
+    'POST /vehicles/:id/maintenance': 'vehicles:update',
+    'POST /vehicles/:id/end-maintenance': 'vehicles:update',
+    'POST /vehicles/:id/attach-to-tractor': 'vehicles:update',
     'POST /drivers/:id/assign-vehicle': 'drivers:assign',
     'POST /drivers/:id/unassign-vehicle': 'drivers:assign',
     'GET /fuel/anomalies': 'fuel:anomalies',
+    // Page d'import : une seule permission pour lire l'historique, téléverser, partager ou supprimer.
+    'GET /imports/files': 'imports:create',
+    'GET /imports/files/stats': 'imports:create',
+    'GET /imports/recipients': 'imports:create',
+    'GET /imports/files/:id': 'imports:create',
+    'GET /imports/files/:id/download': 'imports:create',
+    'DELETE /imports/files/:id/shares/:userId': 'imports:create',
+    'DELETE /imports/files/:id': 'imports:create',
   };
 
   function expectedPermission(key) {

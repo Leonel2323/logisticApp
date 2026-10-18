@@ -14,6 +14,7 @@ import StatCard from '../components/StatCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
+import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import { DraftsButton } from '../components/DraftsNotice';
 import {
@@ -302,8 +303,8 @@ export default function Containers() {
           <StatCard
             variant="kpi"
             label="Pleins"
-            value={kpiValue(kpi?.by_state.PLEIN)}
-            hint={kpi ? share(kpi.by_state.PLEIN, kpi.total) : undefined}
+            value={kpiValue(kpi?.by_state?.PLEIN)}
+            hint={kpi ? share(kpi.by_state?.PLEIN ?? 0, kpi.total) : undefined}
             icon={<PackageIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
             tone="blue"
             loading={kpiLoading}
@@ -313,8 +314,8 @@ export default function Containers() {
           <StatCard
             variant="kpi"
             label="Vides"
-            value={kpiValue(kpi?.by_state.VIDE)}
-            hint={kpi ? share(kpi.by_state.VIDE, kpi.total) : undefined}
+            value={kpiValue(kpi?.by_state?.VIDE)}
+            hint={kpi ? share(kpi.by_state?.VIDE ?? 0, kpi.total) : undefined}
             icon={<PackageOpenIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
             tone="teal"
             loading={kpiLoading}
@@ -505,7 +506,7 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
         )}
         <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Arrivée">
           <span className={`tabular-nums ${container.arrival_datetime ? 'text-slate-700' : 'text-slate-500'}`}>
-            {container.arrival_datetime ? formatDateTime(container.arrival_datetime) : 'Non renseignée'}
+            {container.arrival_datetime ? formatDateTime(container.arrival_datetime) : 'Arrivée non renseignée'}
           </span>
         </CardRow>
         {container.merchandise && (
@@ -515,7 +516,7 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
         )}
       </dl>
 
-      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 min-[375px]:grid min-[375px]:grid-cols-2 min-[375px]:[&>*:last-child:nth-child(odd)]:col-span-2">
         <CardAction to={`/containers/${container.id}`} state={linkState} tone="view" label={`Voir ${number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
         {canEdit && (
           <CardAction
@@ -549,18 +550,6 @@ function ClientName({ container, className = '' }) {
 }
 
 // `tall` : la valeur est un lien de 44 px de haut sur mobile (cible tactile) ; l'icône s'y centre.
-function CardRow({ icon, label, tall = false, children }) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <dt className={`flex w-4 shrink-0 items-center justify-center text-slate-400 ${tall ? 'h-11 sm:h-6' : 'h-5'}`}>
-        {icon}
-        <span className="sr-only">{label}</span>
-      </dt>
-      <dd className="min-w-0 flex-1 leading-5">{children}</dd>
-    </div>
-  );
-}
-
 // Squelette à la forme exacte du contenu : rien ne saute quand les données arrivent.
 function ListSkeleton() {
   const rows = Array.from({ length: 6 }, (_, index) => index);

@@ -60,11 +60,21 @@ const update = Joi.object({
   .min(1)
   .messages({ 'object.min': 'Indiquez au moins un champ à modifier.' });
 
+// Liste des comptes : 10 par page par défaut, comme les autres modules.
 const list = Joi.object({
   role: Joi.string().valid(...ROLES),
   is_active: Joi.boolean(),
+  must_change_password: Joi.boolean(),
+  search: Joi.string().trim().allow('').max(100).messages({ 'string.max': 'La recherche ne doit pas dépasser 100 caractères.' }),
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).max(100).default(10),
+}).custom((value) => {
+  // Recherche vide : aucun filtre (une URL « ?search= » ne change rien).
+  if (value.search === '') {
+    const { search: _search, ...rest } = value;
+    return rest;
+  }
+  return value;
 });
 
 const resetPassword = Joi.object({

@@ -30,7 +30,7 @@ vi.mock('../../hooks/useNotifications', () => ({ useNotifications: () => ({ unre
 vi.mock('../../pages/FuelNew', () => ({ default: () => <h1>Nouveau ravitaillement</h1> }));
 vi.mock('../../pages/FuelDetail', () => ({ default: () => <h1>Détail ravitaillement</h1> }));
 vi.mock('../../pages/FuelEdit', () => ({ default: () => <h1>Modifier ravitaillement</h1> }));
-vi.mock('../../pages/ImportExcel', () => ({ default: () => <h1>Import Excel</h1> }));
+vi.mock('../../pages/ImportFiles', () => ({ default: () => <h1>Import de fichiers</h1> }));
 vi.mock('../../pages/Profile', () => ({ default: () => <h1>Mon profil</h1> }));
 vi.mock('../../pages/ChangePassword', () => ({ default: () => <h1>Choisissez votre mot de passe</h1> }));
 vi.mock('../../pages/UsersAdmin', () => ({ default: () => <h1>Comptes utilisateurs</h1> }));
@@ -167,7 +167,7 @@ describe('aiguillage et gardes', () => {
     asUser([...VIEWER, 'imports:create']);
     renderAt('/import');
 
-    expect(pageTitle()).toBe('Import Excel');
+    expect(pageTitle()).toBe('Import de fichiers');
   });
 
   it('un visiteur non connecté est envoyé vers la connexion', () => {

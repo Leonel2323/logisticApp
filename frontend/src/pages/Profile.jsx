@@ -278,7 +278,7 @@ export default function Profile() {
           </span>
           {user.can_import && (
             <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
-              Import Excel délégué
+              Import délégué
             </span>
           )}
         </div>

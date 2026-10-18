@@ -172,6 +172,23 @@ describe('BookingNew', () => {
     expect(clientField()).toHaveValue('CLIENT BETA');
   });
 
+  it('opens pre-filled with what was read in an imported PDF, saying where it comes from', () => {
+    renderAt({
+      pathname: '/bookings/new',
+      state: {
+        prefill: { booking_number: 'ZU1425001', shipping_company: 'MAERSK', client_id: 6, start_date: '2026-10-01', planned_quantity: 6, unknown: 'ignoré' },
+        prefillSource: 'confirmation.pdf',
+      },
+    });
+
+    expect(screen.getByText('Valeurs lues dans « confirmation.pdf » : vérifiez-les et complétez les champs vides, puis créez le booking.')).toBeInTheDocument();
+    expect(field(/^N° de booking/)).toHaveValue('ZU1425001');
+    expect(companyField()).toHaveValue('MAERSK');
+    expect(clientField()).toHaveValue('CLIENT BETA');
+    expect(field(/^Conteneurs prévus/)).toHaveValue(6);
+    expect(field(/^Date de fin/)).toHaveValue('');
+  });
+
   it('requires the end date and the planned containers to validate, and suggests a draft instead', async () => {
     const user = userEvent.setup();
     await renderNew('/bookings/new?client_id=5');
@@ -283,7 +300,7 @@ describe('BookingNew — import d’un document (Excel ou PDF généré)', () =>
     fields: { booking_number: 'ZU1400003', shipping_company: 'MAERSK', client_id: 5, start_date: '2026-10-01', planned_quantity: 12 },
     client: { id: 5, name: 'CLIENT ALPHA', code: 'CLI0005', sure: true },
     missing: [{ field: 'end_date', label: 'Date de fin' }],
-    warnings: ['Le fichier contient 2 bookings : seul « ZU1400003 » est repris. Pour tous les enregistrer, utilisez la page Import Excel.'],
+    warnings: ['Le fichier contient 2 bookings : seul « ZU1400003 » est repris. Pour tous les enregistrer, utilisez la page Import de fichiers.'],
     existing_booking: null,
     containers_listed: 2,
   };

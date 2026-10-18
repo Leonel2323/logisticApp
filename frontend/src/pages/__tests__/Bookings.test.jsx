@@ -170,6 +170,25 @@ describe('Bookings — liste', () => {
     expect(screen.getAllByRole('link', { name: 'BK9900001' })).toHaveLength(2);
   });
 
+  it('gives each card the company, the client, the period and the containers attached / planned', () => {
+    mockList({
+      bookings: [
+        { ...BOOKINGS[0], attached_count: 4, planned_quantity: 6 },
+        { ...BOOKINGS[1], attached_count: 1, planned_quantity: null },
+      ],
+    });
+    renderPage();
+
+    const [first, second] = screen.getAllByRole('article');
+    expect(first).toHaveTextContent('MAERSK');
+    expect(within(first).getByRole('link', { name: 'CLIENT ALPHA' })).toHaveAttribute('href', '/clients/5');
+    expect(first).toHaveTextContent('CLI0005');
+    expect(first).toHaveTextContent('4 rattachés sur 6 prévus');
+    // Sans quantité prévue (bookings anciens) : les rattachés seulement.
+    expect(second).toHaveTextContent('1 rattaché');
+    expect(second).not.toHaveTextContent('prévu');
+  });
+
   it('shows a busy skeleton while loading', () => {
     mockList({ bookings: [], data: undefined, isLoading: true });
     renderPage();
@@ -505,5 +524,23 @@ describe('Bookings — formulaires ouverts d’ici : « Annuler » y ramène', (
 
     expect(screen.getByTestId('location')).toHaveTextContent('/bookings/7/edit');
     expect(screen.getByTestId('return-to')).toHaveTextContent('/bookings?status=retard');
+  });
+});
+
+describe('Bookings — la fiche client ouverte d’ici y ramène', () => {
+  it('the client link carries the filtered list as origin', async () => {
+    render(
+      <MemoryRouter initialEntries={['/bookings?status=retard']}>
+        <Routes>
+          <Route path="/bookings" element={<Bookings />} />
+          <Route path="/clients/:id" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await userEvent.click(within(table()).getAllByRole('link', { name: 'CLIENT ALPHA' })[0]);
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/clients/5');
+    expect(screen.getByTestId('from')).toHaveTextContent('/bookings?status=retard');
   });
 });

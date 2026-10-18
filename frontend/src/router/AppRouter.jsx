@@ -26,7 +26,7 @@ import Notifications from '../pages/Notifications';
 import FuelNew from '../pages/FuelNew';
 import FuelDetail from '../pages/FuelDetail';
 import FuelEdit from '../pages/FuelEdit';
-import ImportExcel from '../pages/ImportExcel';
+import ImportFiles from '../pages/ImportFiles';
 import Profile from '../pages/Profile';
 import ChangePassword from '../pages/ChangePassword';
 import UsersAdmin from '../pages/UsersAdmin';
@@ -131,7 +131,7 @@ export function AppRoutes() {
             <Route path="/fuel/:id/edit" element={<FuelEdit />} />
           </Route>
           <Route element={<RequirePermission permission="imports:create" />}>
-            <Route path="/import" element={<ImportExcel />} />
+            <Route path="/import" element={<ImportFiles />} />
           </Route>
           {/* Lecture : admin et supervisor ; actions (création, modification) : admin. */}
           <Route element={<RequirePermission permission="users:read" />}>

@@ -19,10 +19,15 @@ jest.mock('../models/vehicleModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
   assignDriver: jest.fn(),
   unassignDriver: jest.fn(),
   getMissions: jest.fn(),
   getStats: jest.fn(),
+  endMission: jest.fn(),
+  startMaintenance: jest.fn(),
+  endMaintenance: jest.fn(),
+  attachToTractor: jest.fn(),
 }));
 
 const request = require('supertest');
@@ -50,7 +55,14 @@ const account = (id, role) => ({
 });
 const ACCOUNTS = { 1: account(1, 'admin'), 2: account(2, 'supervisor'), 3: account(3, 'operator'), 4: account(4, 'viewer') };
 
-const VEHICLE = { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', driver_id: null };
+const VEHICLE = {
+  id: 7,
+  plate_number: 'TRSRLT0018',
+  trailer_plate_number: 'SRCE0122',
+  type: 'TRACTEUR_SEMI',
+  status: 'disponible',
+  driver_id: null,
+};
 const pagination = { page: 1, limit: 10, total: 1, totalPages: 1 };
 const businessError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -76,12 +88,12 @@ describe('GET /api/vehicles', () => {
     vehicleModel.findAll.mockResolvedValue({ data: [VEHICLE], pagination });
 
     const res = await request(app)
-      .get('/api/vehicles?page=2&limit=20&has_driver=true&type=TRACTEUR&search=%20lt-00%20')
+      .get('/api/vehicles?page=2&limit=20&has_driver=true&type=TRACTEUR_SEMI&search=%20lt-00%20')
       .set('Authorization', asViewer);
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ vehicles: [VEHICLE], pagination });
-    expect(vehicleModel.findAll).toHaveBeenCalledWith({ page: 2, limit: 20, has_driver: true, type: 'TRACTEUR', search: 'lt-00' });
+    expect(vehicleModel.findAll).toHaveBeenCalledWith({ page: 2, limit: 20, has_driver: true, type: 'TRACTEUR_SEMI', search: 'lt-00' });
   });
 
   it('applies 10 rows per page by default', async () => {
@@ -154,7 +166,15 @@ describe('GET /api/vehicles/:id/missions', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ missions: [{ id: 40 }], pagination });
-    expect(vehicleModel.getMissions).toHaveBeenCalledWith(7, { page: 1, limit: 5 });
+    expect(vehicleModel.getMissions).toHaveBeenCalledWith(7, { page: 1, limit: 5, order: 'desc' });
+  });
+
+  it('reads them in chronological order on request', async () => {
+    vehicleModel.getMissions.mockResolvedValue({ data: [], pagination });
+
+    await request(app).get('/api/vehicles/7/missions?order=asc').set('Authorization', asViewer);
+
+    expect(vehicleModel.getMissions).toHaveBeenCalledWith(7, { page: 1, limit: 10, order: 'asc' });
   });
 
   it('answers 404 for an unknown vehicle', async () => {
@@ -174,16 +194,37 @@ describe('POST /api/vehicles', () => {
     const res = await request(app)
       .post('/api/vehicles')
       .set('Authorization', asSupervisor)
-      .send({ plate_number: 'trsr lt-0018', type: 'TRACTEUR', id: 99 });
+      .send({ plate_number: 'trsr lt-0018', trailer_plate_number: 'sr-ce 0122', type: 'TRACTEUR_SEMI', id: 99 });
 
     expect(res.status).toBe(201);
     expect(res.body.data).toEqual(VEHICLE);
-    expect(vehicleModel.create).toHaveBeenCalledWith({ plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible' }, 'trx');
+    expect(vehicleModel.create).toHaveBeenCalledWith(
+      { plate_number: 'TRSRLT0018', trailer_plate_number: 'SRCE0122', type: 'TRACTEUR_SEMI' },
+      'trx'
+    );
     expect(lastAudit(VEHICLE)).toMatchObject({
       action: 'vehicle.create',
       resource: 'vehicles',
-      details: { plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', driver_id: null },
+      details: { plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible', driver_id: null },
     });
+  });
+
+  it('refuses a status: it follows the missions and the maintenance (400)', async () => {
+    const res = await request(app)
+      .post('/api/vehicles')
+      .set('Authorization', asAdmin)
+      .send({ plate_number: 'TRSRLT0018', type: 'PORTEUR', status: 'en_mission' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Le statut ne se saisit pas : il change par les missions et la maintenance du véhicule.');
+    expect(vehicleModel.create).not.toHaveBeenCalled();
+  });
+
+  it('no longer creates a lone trailer (former type)', async () => {
+    const res = await request(app).post('/api/vehicles').set('Authorization', asAdmin).send({ plate_number: 'TRSRLT0018', type: 'REMORQUE' });
+
+    expect(res.status).toBe(400);
+    expect(vehicleModel.create).not.toHaveBeenCalled();
   });
 
   it('refuses an invalid payload (400) with every message', async () => {
@@ -197,14 +238,14 @@ describe('POST /api/vehicles', () => {
   it('passes a duplicate plate refusal through (409)', async () => {
     vehicleModel.create.mockRejectedValue(businessError(409, "L'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule."));
 
-    const res = await request(app).post('/api/vehicles').set('Authorization', asAdmin).send({ plate_number: 'TRSRLT0018', type: 'CAMION' });
+    const res = await request(app).post('/api/vehicles').set('Authorization', asAdmin).send({ plate_number: 'TRSRLT0018', type: 'PORTEUR' });
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe("L'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule.");
   });
 
   it.each([['operator', asOperator], ['viewer', asViewer]])('is forbidden to the %s (403)', async (role, auth) => {
-    const res = await request(app).post('/api/vehicles').set('Authorization', auth).send({ plate_number: 'TRSRLT0018', type: 'CAMION' });
+    const res = await request(app).post('/api/vehicles').set('Authorization', auth).send({ plate_number: 'TRSRLT0018', type: 'PORTEUR' });
 
     expect(res.status).toBe(403);
     expect(vehicleModel.create).not.toHaveBeenCalled();
@@ -237,7 +278,7 @@ describe('PUT /api/vehicles/:id', () => {
   it('answers 404 for an unknown vehicle', async () => {
     vehicleModel.update.mockResolvedValue(null);
 
-    const res = await request(app).put('/api/vehicles/99').set('Authorization', asAdmin).send({ status: 'maintenance' });
+    const res = await request(app).put('/api/vehicles/99').set('Authorization', asAdmin).send({ mileage: 1000 });
 
     expect(res.status).toBe(404);
     expect(res.body.error).toBe('Véhicule introuvable.');
@@ -377,5 +418,121 @@ describe('POST /api/vehicles/:id/unassign-driver', () => {
 
     expect([missing.status, missing.body.error]).toEqual([404, 'Véhicule introuvable.']);
     expect([none.status, none.body.error]).toEqual([409, "Aucun chauffeur n'est affecté à ce véhicule."]);
+  });
+});
+
+describe('POST /api/vehicles/:id/end-mission', () => {
+  const ended = { vehicle: { ...VEHICLE, status: 'disponible' }, mission: { id: 40, status: 'terminee' } };
+
+  it.each([['operator', asOperator, 3], ['supervisor', asSupervisor, 2]])(
+    'ends the mission for the %s, in the audited transaction',
+    async (role, auth, userId) => {
+      vehicleModel.endMission.mockResolvedValue(ended);
+
+      const res = await request(app)
+        .post('/api/vehicles/7/end-mission')
+        .set('Authorization', auth)
+        .send({ mission_id: '40', reason: ' Retour au parc ' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual(ended);
+      expect(vehicleModel.endMission).toHaveBeenCalledWith(7, { missionId: 40, userId }, 'trx');
+      expect(lastAudit(ended)).toMatchObject({
+        action: 'vehicle.end_mission',
+        resource: 'vehicles',
+        resourceId: 7,
+        details: { plate_number: 'TRSRLT0018', mission_id: 40, status: 'disponible', reason: 'Retour au parc' },
+      });
+    }
+  );
+
+  it('answers 404 for an unknown vehicle and passes the refusal through (409)', async () => {
+    vehicleModel.endMission
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(businessError(409, "Ce véhicule n'est pas en mission."));
+
+    const send = () => request(app).post('/api/vehicles/7/end-mission').set('Authorization', asAdmin).send({});
+    const [missing, idle] = [await send(), await send()];
+
+    expect([missing.status, missing.body.error]).toEqual([404, 'Véhicule introuvable.']);
+    expect([idle.status, idle.body.error]).toEqual([409, "Ce véhicule n'est pas en mission."]);
+  });
+
+  it('is forbidden to the viewer (403)', async () => {
+    expect((await request(app).post('/api/vehicles/7/end-mission').set('Authorization', asViewer).send({})).status).toBe(403);
+    expect(vehicleModel.endMission).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/vehicles/:id/maintenance and /end-maintenance', () => {
+  it('starts then ends a maintenance, each audited with its note', async () => {
+    vehicleModel.startMaintenance.mockResolvedValue({ ...VEHICLE, status: 'maintenance' });
+    vehicleModel.endMaintenance.mockResolvedValue({ ...VEHICLE, status: 'disponible' });
+
+    const start = await request(app).post('/api/vehicles/7/maintenance').set('Authorization', asSupervisor).send({ reason: 'Vidange' });
+    expect(start.status).toBe(200);
+    expect(vehicleModel.startMaintenance).toHaveBeenCalledWith(7, 'trx');
+    expect(lastAudit({ ...VEHICLE, status: 'maintenance' })).toMatchObject({
+      action: 'vehicle.maintenance_start',
+      details: { plate_number: 'TRSRLT0018', status: 'maintenance', reason: 'Vidange' },
+    });
+
+    const end = await request(app).post('/api/vehicles/7/end-maintenance').set('Authorization', asSupervisor).send({});
+    expect(end.status).toBe(200);
+    expect(vehicleModel.endMaintenance).toHaveBeenCalledWith(7, 'trx');
+    expect(lastAudit({ ...VEHICLE, status: 'disponible' })).toMatchObject({
+      action: 'vehicle.maintenance_end',
+      details: { plate_number: 'TRSRLT0018', status: 'disponible', reason: null },
+    });
+  });
+
+  it('passes the refusal through (409)', async () => {
+    vehicleModel.startMaintenance.mockRejectedValue(businessError(409, 'Ce véhicule est déjà en maintenance.'));
+
+    const res = await request(app).post('/api/vehicles/7/maintenance').set('Authorization', asAdmin).send({});
+
+    expect([res.status, res.body.error]).toEqual([409, 'Ce véhicule est déjà en maintenance.']);
+  });
+
+  it('is forbidden to the operator (403)', async () => {
+    expect((await request(app).post('/api/vehicles/7/maintenance').set('Authorization', asOperator).send({})).status).toBe(403);
+    expect((await request(app).post('/api/vehicles/7/end-maintenance').set('Authorization', asOperator).send({})).status).toBe(403);
+    expect(vehicleModel.startMaintenance).not.toHaveBeenCalled();
+    expect(vehicleModel.endMaintenance).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/vehicles/:id/attach-to-tractor', () => {
+  const attached = {
+    tractor: { id: 4, plate_number: 'TRSRLT0004', trailer_plate_number: 'SRCE0007' },
+    trailer: { id: 7, plate_number: 'SRCE0007' },
+    previous_driver_id: 12,
+  };
+
+  it('attaches the former trailer to its tractor and records the archived trailer', async () => {
+    vehicleModel.attachToTractor.mockResolvedValue(attached);
+
+    const res = await request(app).post('/api/vehicles/7/attach-to-tractor').set('Authorization', asAdmin).send({ tractor_id: '4' });
+
+    expect(res.status).toBe(200);
+    expect(vehicleModel.attachToTractor).toHaveBeenCalledWith(7, 4, 'trx');
+    expect(lastAudit(attached)).toMatchObject({
+      action: 'vehicle.attach_trailer',
+      resourceId: 7,
+      details: { trailer_plate_number: 'SRCE0007', tractor_id: 4, tractor_plate_number: 'TRSRLT0004', previous_driver_id: 12 },
+    });
+  });
+
+  it('requires the tractor (400) without reaching the model', async () => {
+    const res = await request(app).post('/api/vehicles/7/attach-to-tractor').set('Authorization', asAdmin).send({});
+
+    expect([res.status, res.body.error]).toEqual([400, 'Le tracteur est requis.']);
+    expect(vehicleModel.attachToTractor).not.toHaveBeenCalled();
+  });
+
+  it('is forbidden to the operator (403)', async () => {
+    const res = await request(app).post('/api/vehicles/7/attach-to-tractor').set('Authorization', asOperator).send({ tractor_id: 4 });
+
+    expect(res.status).toBe(403);
   });
 });

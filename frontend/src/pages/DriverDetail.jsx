@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDeleteDriver, useDriver, useDriverMissions } from '../hooks/useDrivers';
-import { useHereAsReturn } from '../hooks/useReturnTo';
+import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
+import OriginLink from '../components/OriginLink';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -42,11 +43,6 @@ const PRIMARY = `${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 
 const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Africa/Douala' });
 const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
-/** Liste d'origine transmise par la liste (filtres compris) ; jamais une adresse externe. */
-function listOrigin(from) {
-  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/drivers';
-}
-
 /** Page de l'historique lue dans l'URL (?page=), nettoyée. */
 function readPage(searchParams) {
   const page = Number(searchParams.get('page'));
@@ -58,8 +54,8 @@ export default function DriverDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const backTo = listOrigin(location.state?.from);
-  const backState = location.state?.fromState ?? null;
+  // Retour à la page d'origine (liste filtrée, autre fiche, notifications…), sinon à la liste.
+  const origin = useOrigin('/drivers');
   const validId = readId(id);
   // Formulaire ouvert d'ici (Modifier) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -75,9 +71,9 @@ export default function DriverDetail() {
   const [assignOpen, setAssignOpen] = useState(false);
 
   const backLink = (
-    <Link to={backTo} state={backState} className={`${OUTLINE} col-span-2`}>
+    <Link to={origin.to} state={origin.state} className={`${OUTLINE} col-span-2`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      Retour à la liste
+      {origin.label}
     </Link>
   );
 
@@ -119,8 +115,8 @@ export default function DriverDetail() {
     deleteDriver.mutate(driver.id, {
       onSuccess: () => {
         showToast(`Chauffeur « ${name} » supprimé.`);
-        // Retour à la liste d'origine (filtres compris) ; elle ne le montre plus.
-        navigate(backTo, { replace: true, state: backState });
+        // Retour à la page d'origine (filtres compris) ; elle ne le montre plus.
+        navigate(origin.to, { replace: true, state: origin.state });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -129,7 +125,7 @@ export default function DriverDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={backTo} state={backState} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Chauffeurs
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">
@@ -359,12 +355,12 @@ function VehicleSection({ driver, canAssign, onAssign }) {
             <TruckIcon className="h-6 w-6" />
           </span>
           <div className="min-w-0 flex-1 space-y-2">
-            <Link
+            <OriginLink
               to={`/vehicles/${vehicle.id}`}
               className={`inline-flex min-h-11 items-center break-all rounded font-mono text-base font-semibold tracking-wide text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
             >
               {vehicle.plate_number}
-            </Link>
+            </OriginLink>
             <div className="flex flex-wrap items-center gap-2">
               {vehicle.type && <VehicleTypeBadge type={vehicle.type} />}
               {vehicle.status && <VehicleStatusBadge status={vehicle.status} />}

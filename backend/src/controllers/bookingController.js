@@ -68,7 +68,13 @@ async function remove(req, res, next) {
   try {
     const booking = await audit.record(
       req,
-      { action: 'booking.delete', resource: 'bookings', resourceId: req.params.id, details: (b) => ({ booking_number: b.booking_number }) },
+      {
+        action: 'booking.delete',
+        resource: 'bookings',
+        resourceId: req.params.id,
+        // label et created_by : la notification à l'auteur du booking.
+        details: (b) => ({ booking_number: b.booking_number, label: b.booking_number, created_by: b.created_by ?? null }),
+      },
       (trx) => bookingModel.remove(req.params.id, trx)
     );
     if (!booking) return failure(res, 'Réservation introuvable.', 404);

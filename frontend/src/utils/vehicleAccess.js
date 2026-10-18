@@ -8,13 +8,25 @@ export const canEditVehicle = (can) => can('vehicles:update');
 /** Affecter ou retirer un chauffeur : admin et supervisor (vehicles:assign). */
 export const canAssignDriver = (can) => can('vehicles:assign');
 
+/** Terminer la mission en cours : admin, supervisor et operator (vehicles:end_mission). */
+export const canEndMission = (can) => can('vehicles:end_mission');
+
+/** Entrée et fin de maintenance, rattachement d'une ancienne remorque : comme une modification. */
+export const canManageMaintenance = (can) => can('vehicles:update');
+
+/** Raison pour laquelle le serveur refusera l'entrée en maintenance (409), ou null. */
+export function maintenanceBlockedReason(vehicle) {
+  if (vehicle.status === 'en_mission') return 'Ce véhicule est en mission : terminez la mission avant de le mettre en maintenance.';
+  return null;
+}
+
 /**
  * Raison pour laquelle le serveur refusera la suppression (409), ou null.
  * @param {{ status: string, has_movements?: boolean, has_fuel_transactions?: boolean }} vehicle
  */
 export function deleteBlockedReason(vehicle) {
   if (vehicle.status === 'en_mission') {
-    return 'Ce véhicule est en mission : passez-le en « Disponible » ou « En maintenance » avant de le supprimer.';
+    return 'Ce véhicule est en mission : terminez la mission avant de le supprimer.';
   }
   // Tout mouvement compte, même annulé : il reste dans l'historique.
   if (vehicle.has_movements) return "Ce véhicule figure dans l'historique des conteneurs, qui doit être conservé.";

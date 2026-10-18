@@ -16,7 +16,8 @@ import { formatPhone, phoneHref } from '../utils/phone';
 import { formatDate } from '../utils/date';
 import { initials } from '../utils/initials';
 import { parseClientId } from '../utils/clientId';
-import { useHereAsReturn } from '../hooks/useReturnTo';
+import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
+import OriginLink from '../components/OriginLink';
 import { useListParams } from '../hooks/useListParams';
 
 const BOOKINGS_PAGE_SIZE = 10;
@@ -58,8 +59,8 @@ export default function ClientDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  // Retour à la liste d'origine (filtres et page compris), sinon à la liste complète.
-  const backTo = typeof location.state?.from === 'string' ? location.state.from : '/clients';
+  // Retour à la page d'origine (liste filtrée, fiche booking, notifications…), sinon à la liste.
+  const origin = useOrigin('/clients');
   const validId = parseClientId(id);
   // Formulaires ouverts d'ici (Modifier, Nouveau booking) : « Annuler » y ramène.
   const here = useHereAsReturn();
@@ -75,9 +76,9 @@ export default function ClientDetail() {
   const [deleteError, setDeleteError] = useState(null);
 
   const backLink = (
-    <Link to={backTo} className={`${BUTTON} col-span-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
+    <Link to={origin.to} state={origin.state} className={`${BUTTON} col-span-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
       <ArrowLeftIcon className="h-4 w-4" />
-      Retour à la liste
+      {origin.label}
     </Link>
   );
 
@@ -118,8 +119,8 @@ export default function ClientDetail() {
     deleteClient.mutate(client.id, {
       onSuccess: () => {
         showToast(`Client « ${client.name} » supprimé.`);
-        // Retour à la liste d'origine (filtres compris) ; elle ne montre plus ce client.
-        navigate(backTo, { replace: true });
+        // Retour à la page d'origine (filtres compris) ; elle ne montre plus ce client.
+        navigate(origin.to, { replace: true, state: origin.state });
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
     });
@@ -128,7 +129,7 @@ export default function ClientDetail() {
   return (
     <div className="mx-auto max-w-6xl">
       <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={backTo} className={`rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
+        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
           Clients
         </Link>
         <span className="mx-2 text-slate-400" aria-hidden="true">
@@ -168,7 +169,7 @@ export default function ClientDetail() {
             {canUpdate && (
               <Link
                 to={`/clients/${client.id}/edit`}
-                state={{ from: location.state?.from, returnTo: here }}
+                state={{ from: location.state?.from, fromState: location.state?.fromState, returnTo: here }}
                 className={`${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 active:bg-slate-950 ${canDelete ? '' : 'col-span-2'}`}
               >
                 <PencilIcon className="h-4 w-4" />
@@ -440,12 +441,12 @@ function ClientBookings({ clientId, deletedCount, canCreate, returnTo }) {
 
 function BookingLink({ booking }) {
   return (
-    <Link
+    <OriginLink
       to={`/bookings/${booking.id}`}
-      className={`inline-flex min-h-11 items-center rounded font-mono text-sm font-medium text-slate-900 hover:underline md:min-h-0 ${FOCUS_RING}`}
+      className={`inline-flex min-h-11 items-center rounded font-mono text-sm font-medium text-slate-900 hover:underline md:min-h-6 ${FOCUS_RING}`}
     >
       {booking.booking_number}
-    </Link>
+    </OriginLink>
   );
 }
 

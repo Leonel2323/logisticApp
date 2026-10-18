@@ -24,7 +24,7 @@ export default function VehicleNew() {
         key={draft.resumedId ?? 'nouveau'}
         mode="create"
         title="Nouveau véhicule"
-        description="Tracteur, remorque ou camion de la flotte ; l’immatriculation est enregistrée en majuscules, sans espace ni tiret."
+        description="Tracteur + semi-remorque ou camion porteur ; les immatriculations sont enregistrées en majuscules, sans espace ni tiret."
         breadcrumb={[{ label: 'Véhicules', to: listHref }, { label: 'Nouveau véhicule' }]}
         defaultValues={draft.values}
         draft={draft.config}

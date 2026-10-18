@@ -7,7 +7,8 @@ const vehicleModel = require('../vehicleModel');
 const VEHICLE = Object.freeze({
   id: 7,
   plate_number: 'TRSRLT0018',
-  type: 'TRACTEUR',
+  trailer_plate_number: null,
+  type: 'PORTEUR',
   status: 'disponible',
   driver_id: null,
   brand: 'Mercedes',
@@ -99,11 +100,11 @@ describe('findAll', () => {
   it('applies the type, status and driver filters', async () => {
     db.fake.when(COUNT, [{ count: '0' }]);
 
-    await vehicleModel.findAll({ type: 'CAMION', status: 'maintenance', driver_id: 12 });
+    await vehicleModel.findAll({ type: 'PORTEUR', status: 'maintenance', driver_id: 12 });
 
     const [count] = db.fake.queries;
     expect(count.sql).toMatch(/"v"\."type" = \$1 and "v"\."status" = \$2 and "v"\."driver_id" = \$3/);
-    expect(count.bindings).toEqual(['CAMION', 'maintenance', 12, 1]);
+    expect(count.bindings).toEqual(['PORTEUR', 'maintenance', 12, 1]);
   });
 
   it('filters vehicles with or without a driver', async () => {
@@ -123,9 +124,11 @@ describe('findAll', () => {
     await vehicleModel.findAll({ search: 'lt-00' });
 
     const [count] = db.fake.queries;
-    expect(count.sql).toMatch(/"v"\."plate_number" ilike \$1 or "v"\."brand" ilike \$2 or "v"\."model" ilike \$3/);
-    expect(count.sql).toMatch(/concat_ws\(' ', d\.first_name, d\.last_name\) ILIKE \$4/);
-    expect(count.bindings).toEqual(['%LT00%', '%lt-00%', '%lt-00%', '%lt-00%', 1]);
+    expect(count.sql).toMatch(
+      /"v"\."plate_number" ilike \$1 or "v"\."trailer_plate_number" ilike \$2 or "v"\."brand" ilike \$3 or "v"\."model" ilike \$4/
+    );
+    expect(count.sql).toMatch(/concat_ws\(' ', d\.first_name, d\.last_name\) ILIKE \$5/);
+    expect(count.bindings).toEqual(['%LT00%', '%LT00%', '%lt-00%', '%lt-00%', '%lt-00%', 1]);
   });
 
   it('does not turn a search made of dashes or spaces into a match-all plate filter', async () => {
@@ -144,7 +147,7 @@ describe('findAll', () => {
 
     await vehicleModel.findAll({ search: '50%_' });
 
-    expect(db.fake.queries[0].bindings[1]).toBe('%50\\%\\_%');
+    expect(db.fake.queries[0].bindings[2]).toBe('%50\\%\\_%');
   });
 
   it('paginates, caps the page size at 100 and computes the page count', async () => {
@@ -186,11 +189,11 @@ describe('findById', () => {
           has_fuel_transactions: false,
         },
       ])
-      .when(/^select "m"\."id"/, [
+      .when(/^select "vm"\."id"/, [
         {
           id: 40,
-          movement_type: 'IN',
-          movement_datetime: '2026-10-01T08:00:00.000Z',
+          started_at: '2026-10-01T08:00:00.000Z',
+          ended_at: null,
           cancelled_at: null,
           cancel_reason: null,
           container_id: 5,
@@ -206,6 +209,7 @@ describe('findById', () => {
           driver_first_name: 'Jean',
           driver_last_name: 'Mbarga',
           recorded_by_name: 'Awa Ndiaye',
+          ended_by_name: null,
         },
       ]);
 
@@ -230,9 +234,9 @@ describe('findById', () => {
     expect(vehicle.recent_missions).toEqual([
       {
         id: 40,
-        movement_type: 'IN',
-        movement_datetime: '2026-10-01T08:00:00.000Z',
-        is_cancelled: false,
+        status: 'en_cours',
+        started_at: '2026-10-01T08:00:00.000Z',
+        ended_at: null,
         cancelled_at: null,
         cancel_reason: null,
         container: { id: 5, container_number: 'MSCU1234567', type: '40HC', state: 'PLEIN' },
@@ -240,9 +244,10 @@ describe('findById', () => {
         client: { id: 9, name: 'Transit Sarl' },
         driver: { id: 12, full_name: 'Jean Mbarga' },
         recorded_by: 'Awa Ndiaye',
+        ended_by: null,
       },
     ]);
-    const missions = db.fake.find(/^select "m"\."id"/)[0];
+    const missions = db.fake.find(/^select "vm"\."id"/)[0];
     expect(missions.sql).toMatch(/limit \$\d+$/);
     expect(missions.bindings.slice(-1)).toEqual([5]);
   });
@@ -279,7 +284,10 @@ describe('findByPlateNumbers', () => {
 
     expect(result).toEqual([VEHICLE]);
     const [query] = db.fake.queries;
-    expect(query.sql).toBe('select * from "vehicles" where "plate_number" in ($1, $2) and "deleted_at" is null');
+    // Un tracteur est aussi trouvé par la plaque de sa semi-remorque.
+    expect(query.sql).toBe(
+      'select * from "vehicles" where ("plate_number" in ($1, $2) or "trailer_plate_number" in ($3, $4)) and "deleted_at" is null'
+    );
   });
 
   it('does not query the database for an empty list', async () => {
@@ -292,26 +300,26 @@ describe('create', () => {
   it('normalizes the plate, applies the default status and inserts the vehicle', async () => {
     db.fake.when(INSERT_VEHICLE, [VEHICLE]);
 
-    const vehicle = await vehicleModel.create({ plate_number: 'trsr lt-0018', type: 'TRACTEUR', brand: '  Mercedes ' });
+    const vehicle = await vehicleModel.create({ plate_number: 'trsr lt-0018', type: 'PORTEUR', brand: '  Mercedes ' });
 
     expect(vehicle.plate_number).toBe('TRSRLT0018');
     const insert = db.fake.find(INSERT_VEHICLE)[0];
     expect(insert.sql).toBe('insert into "vehicles" ("brand", "plate_number", "status", "type") values ($1, $2, $3, $4) returning *');
-    expect(insert.bindings).toEqual(['Mercedes', 'TRSRLT0018', 'disponible', 'TRACTEUR']);
+    expect(insert.bindings).toEqual(['Mercedes', 'TRSRLT0018', 'disponible', 'PORTEUR']);
   });
 
   it('keeps only the editable fields', async () => {
     db.fake.when(INSERT_VEHICLE, [VEHICLE]);
 
-    await vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'CAMION', deleted_at: '2026-01-01', id: 1 });
+    await vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR', deleted_at: '2026-01-01', id: 1 });
 
     expect(db.fake.find(INSERT_VEHICLE)[0].sql).not.toMatch(/deleted_at|"id"/);
   });
 
   it('refuses a plate already used by an active vehicle (409)', async () => {
-    db.fake.when(/where "plate_number" = \$1/, [{ id: 3, plate_number: 'TRSRLT0018' }]);
+    db.fake.when(/"plate_number" = \$\d+ or \("trailer_plate_number" = \$\d+\)/, [{ id: 3, plate_number: 'TRSRLT0018' }]);
 
-    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' })).rejects.toMatchObject({
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR' })).rejects.toMatchObject({
       status: 409,
       message: 'L\'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule.',
     });
@@ -319,25 +327,26 @@ describe('create', () => {
   });
 
   it.each([
-    [{ plate_number: 'LT1', type: 'TRACTEUR' }, /Immatriculation invalide : « LT1 »/],
-    [{ plate_number: 'LT/1234', type: 'TRACTEUR' }, /4 à 50 lettres et chiffres/],
-    [{ plate_number: 'TRSRLT0018', type: 'MOTO' }, /Type de véhicule invalide : « MOTO »\. Valeurs acceptées : TRACTEUR, REMORQUE, CAMION\./],
-    [{ plate_number: 'TRSRLT0018', type: 'CAMION', status: 'perdu' }, /Statut invalide : « perdu »\. Valeurs acceptées : disponible, en_mission, maintenance\./],
-    [{ plate_number: 'TRSRLT0018', type: 'CAMION', year: 1949 }, /L\'année doit être comprise entre 1950 et \d{4}\./],
-    [{ plate_number: 'TRSRLT0018', type: 'CAMION', year: 2019.5 }, /L\'année doit être comprise/],
-    [{ plate_number: 'TRSRLT0018', type: 'CAMION', mileage: -1 }, /Le kilométrage doit être un nombre entier positif ou nul\./],
+    [{ plate_number: 'LT1', type: 'PORTEUR' }, /L'immatriculation est invalide : « LT1 »/],
+    [{ plate_number: 'LT/1234', type: 'PORTEUR' }, /4 à 50 lettres et chiffres/],
+    [{ plate_number: 'TRSRLT0018', type: 'MOTO' }, /Type de véhicule invalide : choisissez « Tracteur \+ semi-remorque » ou « Camion porteur »\./],
+    [{ plate_number: 'TRSRLT0018', type: 'REMORQUE' }, /Type de véhicule invalide/],
+    [{ plate_number: 'TRSRLT0018', type: 'PORTEUR', status: 'disponible' }, /Le statut ne se saisit pas/],
+    [{ plate_number: 'TRSRLT0018', type: 'PORTEUR', year: 1949 }, /L\'année doit être comprise entre 1950 et \d{4}\./],
+    [{ plate_number: 'TRSRLT0018', type: 'PORTEUR', year: 2019.5 }, /L\'année doit être comprise/],
+    [{ plate_number: 'TRSRLT0018', type: 'PORTEUR', mileage: -1 }, /Le kilométrage doit être un nombre entier positif ou nul\./],
   ])('refuses invalid data before writing (400): %o', async (input, message) => {
     await expect(vehicleModel.create(input)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(message) });
     expect(db.fake.find(INSERT_VEHICLE)).toHaveLength(0);
   });
 
   it('requires a plate and a type (400)', async () => {
-    await expect(vehicleModel.create({ type: 'CAMION' })).rejects.toMatchObject({ status: 400, message: 'L\'immatriculation est obligatoire.' });
+    await expect(vehicleModel.create({ type: 'PORTEUR' })).rejects.toMatchObject({ status: 400, message: 'L\'immatriculation est obligatoire.' });
     await expect(vehicleModel.create({ plate_number: 'TRSRLT0018' })).rejects.toMatchObject({ status: 400, message: 'Le type de véhicule est obligatoire.' });
   });
 
   it('refuses an unknown driver (404)', async () => {
-    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR', driver_id: 12 })).rejects.toMatchObject({
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR', driver_id: 12 })).rejects.toMatchObject({
       status: 404,
       message: 'Le chauffeur #12 n\'existe pas.',
     });
@@ -347,7 +356,7 @@ describe('create', () => {
   it('refuses a driver who already drives another active vehicle (409)', async () => {
     db.fake.when(SELECT_DRIVER, [DRIVER]).when(/where "driver_id" = \$1/, [{ id: 3, plate_number: 'CMSRLT0001' }]);
 
-    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR', driver_id: 12 })).rejects.toMatchObject({
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR', driver_id: 12 })).rejects.toMatchObject({
       status: 409,
       message: 'Jean Mbarga conduit déjà le véhicule CMSRLT0001. Retirez-le de ce véhicule avant de l\'affecter ici.',
     });
@@ -358,7 +367,7 @@ describe('create', () => {
   it('creates a vehicle with a free driver', async () => {
     db.fake.when(SELECT_DRIVER, [DRIVER]).when(INSERT_VEHICLE, [{ ...VEHICLE, driver_id: 12 }]);
 
-    const vehicle = await vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR', driver_id: 12 });
+    const vehicle = await vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR', driver_id: 12 });
 
     expect(vehicle.driver_id).toBe(12);
   });
@@ -368,7 +377,7 @@ describe('create', () => {
       throw pgError('23505', 'vehicles_plate_number_active_unique');
     });
 
-    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' })).rejects.toMatchObject({
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR' })).rejects.toMatchObject({
       status: 409,
       message: 'L\'immatriculation « TRSRLT0018 » est déjà utilisée par un autre véhicule.',
     });
@@ -379,7 +388,7 @@ describe('create', () => {
       throw pgError('23505', 'vehicles_driver_active_unique');
     });
 
-    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR', driver_id: 12 })).rejects.toMatchObject({
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR', driver_id: 12 })).rejects.toMatchObject({
       status: 409,
       message: 'Ce chauffeur vient d\'être affecté à un autre véhicule. Actualisez la page puis réessayez.',
     });
@@ -390,13 +399,13 @@ describe('create', () => {
       throw pgError('08006');
     });
 
-    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' })).rejects.toMatchObject({ code: '08006' });
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR' })).rejects.toMatchObject({ code: '08006' });
   });
 
   it('runs in the transaction of the caller', async () => {
     db.fake.when(INSERT_VEHICLE, [VEHICLE]);
 
-    await db.transaction((trx) => vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR' }, trx));
+    await db.transaction((trx) => vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR' }, trx));
 
     expect(db.fake.sql()).toEqual(['BEGIN;', expect.stringMatching(/from "vehicles"/), expect.stringMatching(INSERT_VEHICLE), 'COMMIT;']);
   });
@@ -409,27 +418,37 @@ describe('update', () => {
   });
 
   it('updates only the given fields of an active vehicle', async () => {
-    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(UPDATE_VEHICLE, [{ ...VEHICLE, status: 'maintenance', mileage: 260000 }]);
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(UPDATE_VEHICLE, [{ ...VEHICLE, brand: 'Volvo', mileage: 260000 }]);
 
-    const vehicle = await vehicleModel.update(7, { status: 'maintenance', mileage: 260000 });
+    const vehicle = await vehicleModel.update(7, { brand: 'Volvo', mileage: 260000 });
 
-    expect(vehicle).toMatchObject({ status: 'maintenance', mileage: 260000 });
+    expect(vehicle).toMatchObject({ brand: 'Volvo', mileage: 260000 });
     const update = db.fake.find(UPDATE_VEHICLE)[0];
     expect(update.sql).toBe(
-      'update "vehicles" set "status" = $1, "mileage" = $2 where "id" = $3 and "deleted_at" is null returning *'
+      'update "vehicles" set "brand" = $1, "mileage" = $2 where "id" = $3 and "deleted_at" is null returning *'
     );
   });
 
+  it('never writes the status directly: it changes through missions and maintenance (400)', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]);
+
+    await expect(vehicleModel.update(7, { status: 'maintenance' })).rejects.toMatchObject({
+      status: 400,
+      message: 'Le statut ne se saisit pas : il change par les missions et la maintenance du véhicule.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
   it('checks the uniqueness of a changed plate, excluding the vehicle itself', async () => {
-    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(/where "plate_number" = \$1/, [{ id: 3 }]);
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(/"plate_number" = \$\d+ or \("trailer_plate_number" = \$\d+\)/, [{ id: 3 }]);
 
     await expect(vehicleModel.update(7, { plate_number: 'cm srlt 0001' })).rejects.toMatchObject({
       status: 409,
       message: 'L\'immatriculation « CMSRLT0001 » est déjà utilisée par un autre véhicule.',
     });
-    const lookup = db.fake.find(/where "plate_number" = \$1/)[0];
-    expect(lookup.sql).toMatch(/not "id" = \$2/);
-    expect(lookup.bindings.slice(0, 2)).toEqual(['CMSRLT0001', 7]);
+    const lookup = db.fake.find(/"plate_number" = \$\d+ or \("trailer_plate_number" = \$\d+\)/)[0];
+    expect(lookup.sql).toMatch(/not "id" = \$1/);
+    expect(lookup.bindings.slice(0, 3)).toEqual([7, 'CMSRLT0001', 'CMSRLT0001']);
   });
 
   it('does not look the plate up again when it is unchanged', async () => {
@@ -437,7 +456,7 @@ describe('update', () => {
 
     await vehicleModel.update(7, { plate_number: 'trsrlt-0018', brand: 'Mercedes-Benz' });
 
-    expect(db.fake.find(/where "plate_number" = \$1/)).toHaveLength(0);
+    expect(db.fake.find(/"plate_number" = \$\d+ or \("trailer_plate_number" = \$\d+\)/)).toHaveLength(0);
   });
 
   it('refuses invalid values (400)', async () => {
@@ -503,7 +522,7 @@ describe('remove', () => {
 
     await expect(vehicleModel.remove(7)).rejects.toMatchObject({
       status: 409,
-      message: 'Ce véhicule est en mission : passez-le en « disponible » ou « maintenance » avant de le supprimer.',
+      message: 'Ce véhicule est en mission : terminez la mission avant de le supprimer.',
     });
     expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
   });
@@ -556,6 +575,17 @@ describe('assignDriver', () => {
   it('returns null for a missing or deleted vehicle', async () => {
     await expect(vehicleModel.assignDriver(99, 12)).resolves.toBeNull();
     expect(db.fake.sql().at(-1)).toBe('COMMIT;');
+  });
+
+  it('refuses a driver for a lone former trailer (409), before looking up the driver', async () => {
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, type: 'REMORQUE', trailer_plate_number: null }]);
+
+    await expect(vehicleModel.assignDriver(7, 12)).rejects.toMatchObject({
+      status: 409,
+      message: 'Une remorque seule (ancien type) ne reçoit pas de chauffeur : rattachez-la au tracteur qui la tire.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+    expect(db.fake.sql().at(-1)).toBe('ROLLBACK');
   });
 
   it('refuses an unknown driver (404) and rolls back', async () => {
@@ -713,51 +743,66 @@ describe('getMissions', () => {
     await expect(vehicleModel.getMissions(99)).resolves.toBeNull();
   });
 
-  it('returns a page of movements with container, booking, effective client and driver', async () => {
-    db.fake
-      .when(SELECT_VEHICLE, [VEHICLE])
-      .when(COUNT, [{ count: '12' }])
-      .when(/^select "m"\."id"/, [
-        {
-          id: 41,
-          movement_type: 'IN',
-          movement_datetime: '2026-10-02T08:00:00.000Z',
-          cancelled_at: '2026-10-03T08:00:00.000Z',
-          cancel_reason: 'Erreur de saisie',
-          container_id: 6,
-          container_number: 'MSCU7654321',
-          container_type: '20FT',
-          container_state: 'VIDE',
-          booking_id: 4,
-          booking_number: 'MX1400004',
-          booking_deleted_at: '2026-10-04T08:00:00.000Z',
-          client_id: null,
-          client_name: null,
-          driver_id: null,
-          driver_first_name: null,
-          driver_last_name: null,
-          recorded_by_name: null,
-        },
-      ]);
+  const MISSION_ROW = {
+    id: 41,
+    started_at: '2026-10-02T08:00:00.000Z',
+    ended_at: '2026-10-02T15:00:00.000Z',
+    cancelled_at: '2026-10-03T08:00:00.000Z',
+    cancel_reason: 'Erreur de saisie',
+    container_id: 6,
+    container_number: 'MSCU7654321',
+    container_type: '20FT',
+    container_state: 'VIDE',
+    booking_id: 4,
+    booking_number: 'MX1400004',
+    booking_deleted_at: '2026-10-04T08:00:00.000Z',
+    client_id: null,
+    client_name: null,
+    driver_id: null,
+    driver_first_name: null,
+    driver_last_name: null,
+    recorded_by_name: null,
+    ended_by_name: 'Paul Opérateur',
+  };
+
+  it('returns a page of missions with container, booking, effective client, driver and who ended it', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(COUNT, [{ count: '12' }]).when(/^select "vm"\."id"/, [MISSION_ROW]);
 
     const result = await vehicleModel.getMissions(7, { page: 2, limit: 10 });
 
     expect(result.pagination).toEqual({ page: 2, limit: 10, total: 12, totalPages: 2 });
+    // Annulée (traitement annulé) prime sur terminée.
     expect(result.data[0]).toMatchObject({
-      is_cancelled: true,
+      status: 'annulee',
       cancel_reason: 'Erreur de saisie',
       booking: { id: 4, booking_number: 'MX1400004', is_deleted: true },
       client: null,
       driver: null,
       recorded_by: null,
+      ended_by: 'Paul Opérateur',
     });
-    const data = db.fake.find(/^select "m"\."id"/)[0];
-    expect(data.sql).toMatch(/inner join "containers" as "c" on "c"\."id" = "m"\."container_id"/);
+    const data = db.fake.find(/^select "vm"\."id"/)[0];
+    expect(data.sql).toMatch(/from "vehicle_missions" as "vm" inner join "containers" as "c" on "c"\."id" = "vm"\."container_id"/);
     expect(data.sql).toMatch(/left join "clients" as "cl" on cl\.id = COALESCE\(c\.client_id, b\.client_id\)/);
-    expect(data.sql).toMatch(/order by "m"\."movement_datetime" desc, "m"\."id" desc limit \$\d+ offset \$\d+$/);
+    expect(data.sql).toMatch(/order by "vm"\."started_at" desc, "vm"\."id" desc limit \$\d+ offset \$\d+$/);
     expect(data.bindings.slice(-2)).toEqual([10, 10]);
-    // Jamais users.* (password_hash) : seulement le nom de l\'auteur.
-    expect(data.sql).not.toMatch(/"u"\.\*/);
+    // Jamais users.* (password_hash) : seulement le nom des auteurs.
+    expect(data.sql).not.toMatch(/"u"\.\*|"ue"\.\*/);
+  });
+
+  it('lists the missions in chronological order on request, and names their state', async () => {
+    db.fake
+      .when(SELECT_VEHICLE, [VEHICLE])
+      .when(COUNT, [{ count: '2' }])
+      .when(/^select "vm"\."id"/, [
+        { ...MISSION_ROW, id: 1, cancelled_at: null, cancel_reason: null },
+        { ...MISSION_ROW, id: 2, ended_at: null, cancelled_at: null, cancel_reason: null },
+      ]);
+
+    const result = await vehicleModel.getMissions(7, { order: 'asc' });
+
+    expect(result.data.map((mission) => mission.status)).toEqual(['terminee', 'en_cours']);
+    expect(db.fake.find(/^select "vm"\."id"/)[0].sql).toMatch(/order by "vm"\."started_at" asc, "vm"\."id" asc/);
   });
 });
 
@@ -765,19 +810,19 @@ describe('getStats', () => {
   it('returns zero-filled counters by type and status, driver coverage and the top 5', async () => {
     db.fake
       .when(/group by "type", "status"/, [
-        { type: 'TRACTEUR', status: 'disponible', count: 17, with_driver: 10 },
-        { type: 'TRACTEUR', status: 'en_mission', count: 2, with_driver: 2 },
-        { type: 'CAMION', status: 'maintenance', count: 3, with_driver: 1 },
+        { type: 'TRACTEUR_SEMI', status: 'disponible', count: 17, with_driver: 10 },
+        { type: 'TRACTEUR_SEMI', status: 'en_mission', count: 2, with_driver: 2 },
+        { type: 'PORTEUR', status: 'maintenance', count: 3, with_driver: 1 },
       ])
       .when(/group by "v"\."id"/, [
-        { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', missions_count: 9, last_mission_at: '2026-10-01T08:00:00.000Z' },
+        { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible', missions_count: 9, last_mission_at: '2026-10-01T08:00:00.000Z' },
       ]);
 
     const stats = await vehicleModel.getStats();
 
     expect(stats).toEqual({
       total: 22,
-      by_type: { TRACTEUR: 19, REMORQUE: 0, CAMION: 3 },
+      by_type: { TRACTEUR_SEMI: 19, PORTEUR: 3 },
       by_status: { disponible: 17, en_mission: 2, maintenance: 3 },
       available: 17,
       in_mission: 2,
@@ -785,12 +830,13 @@ describe('getStats', () => {
       with_driver: 13,
       without_driver: 9,
       top_vehicles: [
-        { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR', status: 'disponible', missions_count: 9, last_mission_at: '2026-10-01T08:00:00.000Z' },
+        { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible', missions_count: 9, last_mission_at: '2026-10-01T08:00:00.000Z' },
       ],
     });
     const [groups, top] = [db.fake.find(/group by "type", "status"/)[0], db.fake.find(/group by "v"\."id"/)[0]];
     expect(groups.sql).toMatch(/where "deleted_at" is null/);
-    expect(top.sql).toMatch(/"v"\."deleted_at" is null and "m"\."cancelled_at" is null/);
+    expect(top.sql).toMatch(/inner join "vehicle_missions" as "vm" on "vm"\."vehicle_id" = "v"\."id"/);
+    expect(top.sql).toMatch(/"v"\."deleted_at" is null and "vm"\."cancelled_at" is null/);
     expect(top.sql).toMatch(/order by "missions_count" desc, "v"\."plate_number" asc limit \$1$/);
     expect(top.bindings).toEqual([5]);
   });
@@ -799,6 +845,194 @@ describe('getStats', () => {
     const stats = await vehicleModel.getStats();
 
     expect(stats).toMatchObject({ total: 0, available: 0, with_driver: 0, without_driver: 0, top_vehicles: [] });
-    expect(stats.by_type).toEqual({ TRACTEUR: 0, REMORQUE: 0, CAMION: 0 });
+    expect(stats.by_type).toEqual({ TRACTEUR_SEMI: 0, PORTEUR: 0 });
+  });
+
+  it('counts the former lone trailers only while some remain', async () => {
+    db.fake.when(/group by "type", "status"/, [{ type: 'REMORQUE', status: 'disponible', count: 8, with_driver: 6 }]);
+
+    expect((await vehicleModel.getStats()).by_type).toEqual({ TRACTEUR_SEMI: 0, PORTEUR: 0, REMORQUE: 8 });
+  });
+});
+
+describe('tracteur + semi-remorque : deux immatriculations', () => {
+  const TRACTOR = { plate_number: 'trsr lt-0018', type: 'TRACTEUR_SEMI', trailer_plate_number: 'sr ce-0122' };
+  const PLATES = /"plate_number" = \$\d+ or \("trailer_plate_number" = \$\d+\)/;
+
+  it('creates the tractor with its semi-trailer plate, both normalized', async () => {
+    db.fake.when(INSERT_VEHICLE, [VEHICLE]);
+
+    await vehicleModel.create(TRACTOR);
+
+    const insert = db.fake.find(INSERT_VEHICLE)[0];
+    expect(insert.sql).toBe('insert into "vehicles" ("plate_number", "status", "trailer_plate_number", "type") values ($1, $2, $3, $4) returning *');
+    expect(insert.bindings).toEqual(['TRSRLT0018', 'disponible', 'SRCE0122', 'TRACTEUR_SEMI']);
+  });
+
+  it.each([
+    [{ ...TRACTOR, trailer_plate_number: '' }, "L'immatriculation de la semi-remorque est obligatoire pour un tracteur + semi-remorque."],
+    [{ plate_number: 'TRSRLT0018', type: 'PORTEUR', trailer_plate_number: 'SRCE0122' }, "Un camion porteur n'a qu'une immatriculation : retirez celle de la semi-remorque."],
+    [{ ...TRACTOR, trailer_plate_number: 'TRSR-LT-0018' }, 'Les immatriculations du tracteur et de la semi-remorque doivent être différentes.'],
+  ])('refuses %o (400), before writing', async (input, message) => {
+    await expect(vehicleModel.create(input)).rejects.toMatchObject({ status: 400, message });
+    expect(db.fake.find(INSERT_VEHICLE)).toHaveLength(0);
+  });
+
+  it('lets the Excel import create a tractor whose semi-trailer is not known yet', async () => {
+    db.fake.when(INSERT_VEHICLE, [VEHICLE]);
+
+    await vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI' }, undefined, { allowMissingTrailer: true });
+
+    expect(db.fake.find(INSERT_VEHICLE)).toHaveLength(1);
+  });
+
+  it('refuses a semi-trailer plate already used by another vehicle, as tractor or as semi-trailer (409)', async () => {
+    db.fake.when(PLATES, [], { once: true }).when(PLATES, [{ id: 3 }]);
+
+    await expect(vehicleModel.create(TRACTOR)).rejects.toMatchObject({
+      status: 409,
+      message: "L'immatriculation de semi-remorque « SRCE0122 » est déjà utilisée par un autre véhicule.",
+    });
+    const [, trailerLookup] = db.fake.find(PLATES);
+    expect(trailerLookup.bindings.slice(0, 2)).toEqual(['SRCE0122', 'SRCE0122']);
+  });
+
+  it('turns a concurrent duplicate semi-trailer into a readable 409', async () => {
+    db.fake.when(INSERT_VEHICLE, () => {
+      throw pgError('23505', 'vehicles_trailer_plate_active_unique');
+    });
+
+    await expect(vehicleModel.create(TRACTOR)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/semi-remorque « SRCE0122 »/) });
+  });
+
+  it('requires the semi-trailer when a former tractor is completed, and drops it when it becomes a rigid truck', async () => {
+    const tractor = { ...VEHICLE, type: 'TRACTEUR_SEMI', trailer_plate_number: null };
+    db.fake.when(SELECT_VEHICLE, [tractor]).when(UPDATE_VEHICLE, [tractor]);
+
+    // Autre champ : un ancien tracteur sans semi-remorque reste modifiable.
+    await expect(vehicleModel.update(7, { mileage: 1000 })).resolves.toBeTruthy();
+    // Champ d'identification : la semi-remorque devient obligatoire.
+    await expect(vehicleModel.update(7, { plate_number: 'TRSRLT0019' })).rejects.toMatchObject({ status: 400 });
+
+    db.fake.reset();
+    db.fake.when(SELECT_VEHICLE, [{ ...tractor, trailer_plate_number: 'SRCE0122' }]).when(UPDATE_VEHICLE, [VEHICLE]);
+    await expect(vehicleModel.update(7, { type: 'PORTEUR' })).rejects.toMatchObject({
+      message: "Un camion porteur n'a qu'une immatriculation : retirez celle de la semi-remorque.",
+    });
+    await vehicleModel.update(7, { type: 'PORTEUR', trailer_plate_number: null });
+    expect(db.fake.find(UPDATE_VEHICLE)[0].sql).toBe(
+      'update "vehicles" set "trailer_plate_number" = $1, "type" = $2 where "id" = $3 and "deleted_at" is null returning *'
+    );
+  });
+});
+
+describe('statut : missions et maintenance', () => {
+  const OPEN = /^select \* from "vehicle_missions" where "vehicle_id" = \$1 and "ended_at" is null and "cancelled_at" is null/;
+  const END_MISSION = /^update "vehicle_missions" set "ended_at" = CURRENT_TIMESTAMP, "ended_by" = \$1/;
+
+  it('ends the mission in progress, records who ended it, and frees the vehicle', async () => {
+    db.fake
+      .when(SELECT_VEHICLE, [{ ...VEHICLE, status: 'en_mission' }])
+      .when(OPEN, [{ id: 40 }])
+      .when(END_MISSION, [{ id: 40, ended_at: '2026-10-18T10:00:00.000Z' }])
+      .when(UPDATE_VEHICLE, [VEHICLE]);
+
+    const result = await vehicleModel.endMission(7, { missionId: 40, userId: 3 });
+
+    expect(result).toEqual({ vehicle: VEHICLE, mission: { id: 40, ended_at: '2026-10-18T10:00:00.000Z' } });
+    expect(db.fake.find(END_MISSION)[0].bindings.slice(0, 2)).toEqual([3, 40]);
+    expect(db.fake.find(UPDATE_VEHICLE)[0].bindings[0]).toBe('disponible');
+    expect(db.fake.find(SELECT_VEHICLE)[0].sql).toMatch(/for update$/);
+  });
+
+  it('frees a vehicle marked « en mission » before missions were tracked', async () => {
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, status: 'en_mission' }]).when(UPDATE_VEHICLE, [VEHICLE]);
+
+    await expect(vehicleModel.endMission(7, { userId: 3 })).resolves.toEqual({ vehicle: VEHICLE, mission: null });
+    expect(db.fake.find(END_MISSION)).toHaveLength(0);
+  });
+
+  it('refuses to end a mission of a vehicle that is not on one, or a mission already over (409)', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]);
+    await expect(vehicleModel.endMission(7, {})).rejects.toMatchObject({ status: 409, message: "Ce véhicule n'est pas en mission." });
+
+    db.fake.reset();
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, status: 'en_mission' }]).when(OPEN, [{ id: 41 }]);
+    await expect(vehicleModel.endMission(7, { missionId: 40 })).rejects.toMatchObject({
+      status: 409,
+      message: "Cette mission n'est plus en cours : actualisez la page.",
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
+  it('puts an available vehicle into maintenance, never one on a mission', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(UPDATE_VEHICLE, [{ ...VEHICLE, status: 'maintenance' }]);
+    await expect(vehicleModel.startMaintenance(7)).resolves.toMatchObject({ status: 'maintenance' });
+    expect(db.fake.find(UPDATE_VEHICLE)[0].bindings[0]).toBe('maintenance');
+
+    db.fake.reset();
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, status: 'en_mission' }]);
+    await expect(vehicleModel.startMaintenance(7)).rejects.toMatchObject({
+      status: 409,
+      message: 'Ce véhicule est en mission : terminez la mission avant de le mettre en maintenance.',
+    });
+
+    db.fake.reset();
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, status: 'maintenance' }]);
+    await expect(vehicleModel.startMaintenance(7)).rejects.toMatchObject({ status: 409, message: 'Ce véhicule est déjà en maintenance.' });
+  });
+
+  it('ends a maintenance only for a vehicle in maintenance', async () => {
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, status: 'maintenance' }]).when(UPDATE_VEHICLE, [VEHICLE]);
+    await expect(vehicleModel.endMaintenance(7)).resolves.toEqual(VEHICLE);
+    expect(db.fake.find(UPDATE_VEHICLE)[0].bindings[0]).toBe('disponible');
+
+    db.fake.reset();
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]);
+    await expect(vehicleModel.endMaintenance(7)).rejects.toMatchObject({ status: 409, message: "Ce véhicule n'est pas en maintenance." });
+  });
+
+  it('returns null for an unknown vehicle', async () => {
+    await expect(vehicleModel.endMission(99, {})).resolves.toBeNull();
+    await expect(vehicleModel.startMaintenance(99)).resolves.toBeNull();
+    await expect(vehicleModel.endMaintenance(99)).resolves.toBeNull();
+  });
+});
+
+describe('attachToTractor : ancienne remorque rattachée à un tracteur', () => {
+  const TRAILER = { ...VEHICLE, id: 21, plate_number: 'CMSRLT0001', type: 'REMORQUE', driver_id: 12 };
+  const TRACTOR = { ...VEHICLE, id: 4, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', trailer_plate_number: null };
+  const lookups = (trailer, tractor) =>
+    db.fake.when(SELECT_VEHICLE, [trailer], { once: true }).when(SELECT_VEHICLE, tractor ? [tractor] : [], { once: true });
+
+  it('archives the trailer, frees its driver, and gives its plate to the tractor', async () => {
+    lookups(TRAILER, TRACTOR).when(/^update "vehicles" set "trailer_plate_number"/, [{ ...TRACTOR, trailer_plate_number: 'CMSRLT0001' }]);
+
+    const result = await vehicleModel.attachToTractor(21, 4);
+
+    expect(result).toEqual({ tractor: { ...TRACTOR, trailer_plate_number: 'CMSRLT0001' }, trailer: TRAILER, previous_driver_id: 12 });
+    const [archive, attach] = db.fake.find(UPDATE_VEHICLE);
+    expect(archive.sql).toMatch(/set "deleted_at" = CURRENT_TIMESTAMP, "driver_id" = \$1 where "id" = \$2/);
+    expect(archive.bindings.slice(0, 2)).toEqual([null, 21]);
+    expect(attach.bindings.slice(0, 2)).toEqual(['CMSRLT0001', 4]);
+  });
+
+  it.each([
+    ['a vehicle that is not a former trailer', { ...TRAILER, type: 'PORTEUR' }, TRACTOR, 'Seule une remorque (ancien type) peut être rattachée à un tracteur.'],
+    ['a vehicle that is not a tractor', TRAILER, { ...TRACTOR, type: 'PORTEUR' }, "TRSRLT0018 n'est pas un tracteur + semi-remorque : choisissez un tracteur."],
+    ['a tractor that already has a semi-trailer', TRAILER, { ...TRACTOR, trailer_plate_number: 'SRCE0122' }, 'Le tracteur TRSRLT0018 a déjà une semi-remorque (SRCE0122).'],
+  ])('refuses %s (409), without writing', async (_label, trailer, tractor, message) => {
+    lookups(trailer, tractor);
+
+    await expect(vehicleModel.attachToTractor(21, 4)).rejects.toMatchObject({ status: 409, message });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
+  it('refuses an unknown tractor (404), and returns null for an unknown trailer', async () => {
+    lookups(TRAILER, null);
+    await expect(vehicleModel.attachToTractor(21, 99)).rejects.toMatchObject({ status: 404, message: "Le tracteur #99 n'existe pas." });
+
+    db.fake.reset();
+    await expect(vehicleModel.attachToTractor(99, 4)).resolves.toBeNull();
   });
 });

@@ -44,7 +44,8 @@ const VEHICLES = [
   {
     id: 7,
     plate_number: 'TRSRLT0018',
-    type: 'TRACTEUR',
+    trailer_plate_number: 'SRCE0122',
+    type: 'TRACTEUR_SEMI',
     status: 'disponible',
     brand: 'Mercedes',
     model: 'Actros',
@@ -203,14 +204,15 @@ describe('Vehicles — tableau et cartes', () => {
     renderPage();
 
     const headers = within(table()).getAllByRole('columnheader').map((cell) => cell.textContent);
-    expect(headers).toEqual(['Immatriculation', 'Type', 'Marque / Modèle', 'Année', 'Kilométrage', 'Chauffeur', 'Statut', 'Actions']);
+    expect(headers).toEqual(['Immatriculation', 'Type', 'Véhicule', 'Chauffeur', 'Statut', 'Actions']);
     const [, first, second] = within(table()).getAllByRole('row');
     expect(first).toHaveTextContent('TRSRLT0018');
     expect(first).toHaveTextContent('3 missions');
-    expect(first).toHaveTextContent('Tracteur');
+    expect(first).toHaveTextContent('Tracteur + semi-remorque');
+    expect(first).toHaveTextContent('Semi-remorque SRCE0122');
+    expect(second).toHaveTextContent('Remorque (ancien type)');
     expect(first).toHaveTextContent('Mercedes Actros');
-    expect(first).toHaveTextContent('2019');
-    expect(first).toHaveTextContent(/250\s000\skm/);
+    expect(first).toHaveTextContent(/2019 · 250\s000\skm/);
     expect(first).toHaveTextContent('Jean Mbarga');
     expect(first).toHaveTextContent('+237 6 99 00 11 22');
     expect(first).toHaveTextContent('Disponible');
@@ -230,12 +232,12 @@ describe('Vehicles — tableau et cartes', () => {
   });
 
   it('opens the edit form with a way back to this exact list', async () => {
-    renderPage('/vehicles?type=CAMION');
+    renderPage('/vehicles?type=PORTEUR');
 
     await userEvent.click(within(table()).getByRole('link', { name: 'Modifier TRSRLT0018' }));
 
     expect(location()).toBe('/vehicles/7/edit');
-    expect(JSON.parse(screen.getByTestId('state').textContent)).toMatchObject({ from: '/vehicles?type=CAMION' });
+    expect(JSON.parse(screen.getByTestId('state').textContent)).toMatchObject({ from: '/vehicles?type=PORTEUR' });
   });
 
   it('shows the cards on small screens with the same information and labelled actions', () => {
@@ -422,7 +424,7 @@ describe('Vehicles — suppression', () => {
 
     await userEvent.click(within(table()).getByRole('button', { name: 'Supprimer RMSRNO0006' }));
     const dialog = screen.getByRole('dialog', { name: 'Supprimer ce véhicule ?' });
-    expect(dialog).toHaveAccessibleDescription('Le véhicule « RMSRNO0006 » (Remorque) sera retiré de la flotte. Sa plaque pourra être réutilisée.');
+    expect(dialog).toHaveAccessibleDescription('Le véhicule « RMSRNO0006 » (Remorque, ancien type) sera retiré de la flotte. Sa plaque pourra être réutilisée.');
     expect(within(dialog).getByRole('button', { name: 'Annuler' })).toHaveFocus();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
@@ -467,5 +469,25 @@ describe('Vehicles — affectation', () => {
     expect(h.assignMutate).toHaveBeenCalledWith({ id: 8, driverId: '13', reason: undefined }, expect.any(Object));
     expect(h.showToast).toHaveBeenCalledWith('Awa Ndiaye affecté au véhicule RMSRNO0006.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('Vehicles — anciennes remorques', () => {
+  it('signals the former trailers to attach and filters them in one click', async () => {
+    h.useVehicleStats.mockReturnValue({ data: { ...STATS, by_type: { TRACTEUR_SEMI: 22, PORTEUR: 7, REMORQUE: 8 } }, isLoading: false, isError: false, refetch: h.refetchStats });
+    renderPage();
+
+    expect(screen.getByText(/8 remorques de l’ancien type sont à rattacher/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Les afficher' }));
+
+    expect(location()).toBe('/vehicles?type=REMORQUE');
+    expect(screen.queryByRole('button', { name: 'Les afficher' })).not.toBeInTheDocument();
+  });
+
+  it('says nothing once every trailer is attached', () => {
+    h.useVehicleStats.mockReturnValue({ data: { ...STATS, by_type: { TRACTEUR_SEMI: 30, PORTEUR: 7 } }, isLoading: false, isError: false, refetch: h.refetchStats });
+    renderPage();
+
+    expect(screen.queryByText(/ancien type sont à rattacher/)).not.toBeInTheDocument();
   });
 });

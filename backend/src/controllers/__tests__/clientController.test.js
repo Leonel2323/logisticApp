@@ -7,6 +7,7 @@ jest.mock('../../models/clientModel', () => ({
   create: jest.fn(),
   update: jest.fn(),
   remove: jest.fn(),
+  findForAudit: jest.fn(),
 }));
 
 const audit = require('../../services/auditService');
@@ -107,17 +108,25 @@ describe('create', () => {
 });
 
 describe('update', () => {
-  it('updates the client and records the changes', async () => {
-    clientModel.update.mockResolvedValue({ ...CLIENT, city: 'Douala' });
+  it('updates the client and records the changes, with the before / after values and its author', async () => {
+    const updated = { ...CLIENT, city: 'Douala' };
+    clientModel.update.mockResolvedValue(updated);
+    clientModel.findForAudit.mockResolvedValueOnce({ ...CLIENT, city: 'Kribi', created_by: 3 }).mockResolvedValueOnce({ ...updated, created_by: 3 });
     const req = { params: { id: 7 }, body: { city: 'Douala' } };
     const res = mockRes();
 
     await update(req, res, jest.fn());
 
     expect(clientModel.update).toHaveBeenCalledWith(7, { city: 'Douala' }, 'trx');
+    expect(clientModel.findForAudit).toHaveBeenCalledWith(7, 'trx');
     const spec = audit.record.mock.calls[0][1];
     expect(spec).toMatchObject({ action: 'client.update', resourceId: 7 });
-    expect(spec.details()).toEqual({ changes: { city: 'Douala' } });
+    expect(spec.details(updated)).toEqual({
+      changes: { city: 'Douala' },
+      label: CLIENT.name,
+      created_by: 3,
+      diff: { city: { from: 'Kribi', to: 'Douala' } },
+    });
     expect(res.status).toHaveBeenCalledWith(200);
   });
 

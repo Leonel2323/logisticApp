@@ -108,7 +108,7 @@ function numberHint(value) {
  * @param {'create'|'edit'} props.mode
  * @param {string} props.title
  * @param {import('react').ReactNode} props.description
- * @param {{ label: string, to?: string }[]} props.breadcrumb - Dernier élément : la page courante.
+ * @param {{ label: string, to?: string, state?: Object }[]} props.breadcrumb - Dernier élément : la page courante.
  * @param {Object} [props.defaultValues=EMPTY_CONTAINER]
  * @param {string} [props.bookingHint] - Ex. « Booking introuvable » (lien de création périmé).
  * @param {string} [props.bookingFallbackLabel] - Libellé du booking choisi s'il ne peut être chargé (supprimé).
