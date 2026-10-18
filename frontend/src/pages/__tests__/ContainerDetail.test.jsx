@@ -212,11 +212,25 @@ describe('ContainerDetail — informations et rattachement', () => {
     expect(within(links).getByText('Ce booking a été supprimé.')).toBeInTheDocument();
   });
 
-  it('says when no client is attached', () => {
+  it('says when no sender is attached, and when no consignee is given', () => {
     mockContainer({ ...PENDING, client_id: null, client: null });
     renderPage();
 
-    expect(within(screen.getByRole('region', { name: 'Rattachement' })).getByText('Aucun client rattaché')).toBeInTheDocument();
+    const attachment = within(screen.getByRole('region', { name: 'Rattachement' }));
+    expect(attachment.getByText('Aucun expéditeur rattaché')).toBeInTheDocument();
+    expect(attachment.getByText('Aucun destinataire renseigné')).toBeInTheDocument();
+  });
+
+  it('shows the sender and the consignee apart, each linked to its client page', () => {
+    mockContainer({ ...PENDING, consignee_client_id: 70, consignee: { id: 70, name: 'CIMENCAM', code: 'CLI0070' } });
+    renderPage();
+
+    const attachment = within(screen.getByRole('region', { name: 'Rattachement' }));
+    expect(attachment.getByText('Expéditeur')).toBeInTheDocument();
+    expect(attachment.getByText('Destinataire')).toBeInTheDocument();
+    expect(attachment.getByRole('link', { name: 'WOURI LOGISTICS' })).toHaveAttribute('href', '/clients/62');
+    expect(attachment.getByRole('link', { name: 'CIMENCAM' })).toHaveAttribute('href', '/clients/70');
+    expect(attachment.getByText('CLI0070')).toBeInTheDocument();
   });
 });
 

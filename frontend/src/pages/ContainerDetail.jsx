@@ -342,13 +342,15 @@ function Missing({ children }) {
 }
 
 function Attachment({ container }) {
-  const { booking, client } = container;
+  const { booking, client, consignee } = container;
+  // Expéditeur : le client du conteneur, sinon celui du booking (cas courant), signalé comme tel.
+  const bookingClient = !client && booking?.client_id && !booking.deleted_at ? { id: booking.client_id, name: booking.client_name } : null;
   return (
     <section aria-labelledby="attachment-title" className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <h2 id="attachment-title" className="border-b border-slate-100 px-5 py-4 text-base font-semibold text-slate-900">
         Rattachement
       </h2>
-      <div className="grid gap-px overflow-hidden rounded-b-xl bg-slate-100 sm:grid-cols-2">
+      <div className="grid gap-px overflow-hidden rounded-b-xl bg-slate-100 md:grid-cols-3">
         <div className="bg-white px-5 py-4">
           <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
             <DocumentIcon className="h-4 w-4" />
@@ -381,42 +383,54 @@ function Attachment({ container }) {
             </div>
           )}
         </div>
-        <div className="bg-white px-5 py-4">
-          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-            <UserIcon className="h-4 w-4" />
-            Client
-          </p>
-          {!client && booking?.client_id && !booking.deleted_at ? (
-            // Pas de client propre (cas courant) : celui du booking, signalé comme tel.
-            <div className="mt-2 space-y-1">
-              <Link
-                to={`/clients/${booking.client_id}`}
-                className={`inline-flex min-h-11 items-center break-words rounded text-base font-semibold text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
-              >
-                {booking.client_name}
-              </Link>
-              <span className="block text-xs text-slate-500">Client du booking</span>
-            </div>
-          ) : client ? (
-            <div className="mt-2 space-y-1">
-              <Link
-                to={`/clients/${client.id}`}
-                className={`inline-flex min-h-11 items-center break-words rounded text-base font-semibold text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
-              >
-                {client.name}
-              </Link>
-              {client.code && (
-                <span className="block w-fit rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200">
-                  {client.code}
-                </span>
-              )}
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-slate-500">Aucun client rattaché</p>
-          )}
-        </div>
+        <PartyCell
+          icon={<ArrowOutIcon className="h-4 w-4" />}
+          title="Expéditeur"
+          party={client ?? bookingClient}
+          note={bookingClient ? 'Client du booking' : null}
+          empty="Aucun expéditeur rattaché"
+        />
+        <PartyCell
+          icon={<ArrowInIcon className="h-4 w-4" />}
+          title="Destinataire"
+          party={consignee}
+          empty="Aucun destinataire renseigné"
+        />
       </div>
     </section>
+  );
+}
+
+/** Client expéditeur ou destinataire : nom (lien vers sa fiche) et code, ou l'absence en clair. */
+function PartyCell({ icon, title, party, note = null, empty }) {
+  return (
+    <div className="bg-white px-5 py-4">
+      <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+        {icon}
+        {title}
+      </p>
+      {party ? (
+        <div className="mt-2 space-y-1">
+          <Link
+            to={`/clients/${party.id}`}
+            className={`inline-flex min-h-11 items-center break-words rounded text-base font-semibold text-slate-900 hover:underline sm:min-h-6 ${FOCUS_RING}`}
+          >
+            {party.name}
+          </Link>
+          {note ? (
+            <span className="block text-xs text-slate-500">{note}</span>
+          ) : (
+            party.code && (
+              <span className="block w-fit rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-200">
+                {party.code}
+              </span>
+            )
+          )}
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-slate-500">{empty}</p>
+      )}
+    </div>
   );
 }
 

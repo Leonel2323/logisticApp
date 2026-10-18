@@ -197,3 +197,19 @@ describe('ContainerEdit', () => {
     expect(save()).toBeInTheDocument();
   });
 });
+
+describe('ContainerEdit — destinataire', () => {
+  it('prefills the consignee and removes it with a partial PUT (null)', async () => {
+    mockContainer({ ...CONTAINER, consignee_client_id: 70, consignee: { id: 70, name: 'CIMENCAM' } });
+    useClient.mockImplementation((id) => ({ data: id === '70' ? { id: 70, name: 'CIMENCAM' } : undefined }));
+    const user = userEvent.setup();
+    renderPage();
+
+    const consignee = screen.getByRole('combobox', { name: 'Client destinataire' });
+    await waitFor(() => expect(consignee).toHaveValue('CIMENCAM'));
+    await user.click(screen.getByRole('button', { name: 'Effacer : Client destinataire' }));
+    await user.click(save());
+
+    await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledWith({ id: 501, data: { consignee_client_id: null } }));
+  });
+});

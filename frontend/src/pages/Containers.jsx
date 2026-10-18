@@ -24,6 +24,8 @@ import {
   ProcessingBadge,
 } from '../components/ContainerBadges';
 import {
+  ArrowInIcon,
+  ArrowOutIcon,
   ClockIcon,
   ContainerIcon,
   DocumentIcon,
@@ -33,7 +35,6 @@ import {
   PencilIcon,
   PlusIcon,
   TrashIcon,
-  UserIcon,
 } from '../components/icons';
 import {
   CONTAINER_CATEGORY_OPTIONS,
@@ -132,13 +133,13 @@ export default function Containers() {
     },
     {
       key: 'client_id',
-      label: 'Client',
+      label: 'Expéditeur',
       type: 'combobox',
       options: clientSearch.options,
       onSearch: clientSearch.onSearch,
       loading: clientSearch.loading,
       selectedLabel: clientSearch.selectedLabel ?? (filters.client_id ? `Client #${filters.client_id}` : null),
-      placeholder: 'Tous les clients',
+      placeholder: 'Tous les expéditeurs',
     },
     { key: 'type', label: 'Type', type: 'select', options: CONTAINER_TYPE_OPTIONS, placeholder: 'Tous les types' },
     { key: 'category', label: 'Catégorie', type: 'select', options: CONTAINER_CATEGORY_OPTIONS, placeholder: 'Toutes les catégories' },
@@ -205,12 +206,18 @@ export default function Containers() {
     },
     {
       key: 'booking',
-      label: 'Booking · Client',
+      label: 'Booking · Clients',
       wrap: true,
       render: (container) => (
         <div className="min-w-0">
           <BookingRef id={container.booking_id} number={container.booking_number} deleted={Boolean(container.booking_deleted_at)} />
-          <ClientName container={container} className="truncate text-xs" />
+          <ClientName container={container} className="break-words text-xs" />
+          {container.consignee_name && (
+            <span className="block break-words text-xs text-slate-700">
+              <span className="text-slate-500">Pour </span>
+              {container.consignee_name}
+            </span>
+          )}
         </div>
       ),
     },
@@ -485,9 +492,17 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
             className="min-h-11 sm:min-h-6"
           />
         </CardRow>
-        <CardRow icon={<UserIcon className="h-4 w-4" />} label="Client">
+        <CardRow icon={<ArrowOutIcon className="h-4 w-4" />} label="Expéditeur">
           <ClientName container={container} className="break-words" />
         </CardRow>
+        {container.consignee_name && (
+          <CardRow icon={<ArrowInIcon className="h-4 w-4" />} label="Destinataire">
+            <span className="break-words text-slate-700">
+              <span className="text-slate-500">Pour </span>
+              {container.consignee_name}
+            </span>
+          </CardRow>
+        )}
         <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Arrivée">
           <span className={`tabular-nums ${container.arrival_datetime ? 'text-slate-700' : 'text-slate-500'}`}>
             {container.arrival_datetime ? formatDateTime(container.arrival_datetime) : 'Non renseignée'}
@@ -520,7 +535,7 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
   );
 }
 
-/** Client du conteneur, sinon celui de son booking (le cas courant), signalé comme tel. */
+/** Expéditeur : client du conteneur, sinon celui de son booking (le cas courant), signalé comme tel. */
 function ClientName({ container, className = '' }) {
   if (container.client_name) return <span className={`block text-slate-700 ${className}`}>{container.client_name}</span>;
   if (container.booking_client_name) {
@@ -530,7 +545,7 @@ function ClientName({ container, className = '' }) {
       </span>
     );
   }
-  return <span className={`block text-slate-500 ${className}`}>Sans client</span>;
+  return <span className={`block text-slate-500 ${className}`}>Sans expéditeur</span>;
 }
 
 // `tall` : la valeur est un lien de 44 px de haut sur mobile (cible tactile) ; l'icône s'y centre.

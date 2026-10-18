@@ -24,6 +24,7 @@ export const EMPTY_CONTAINER = {
   category: DEFAULT_CONTAINER_CATEGORY,
   booking_id: '',
   client_id: '',
+  consignee_client_id: '',
   merchandise: '',
   arrival_datetime: '',
 };
@@ -35,7 +36,8 @@ const FIELD_LABELS = {
   state: 'État',
   category: 'Catégorie',
   booking_id: 'Booking',
-  client_id: 'Client',
+  client_id: 'Expéditeur',
+  consignee_client_id: 'Destinataire',
   merchandise: 'Marchandise',
   arrival_datetime: "Date d'arrivée",
 };
@@ -56,7 +58,7 @@ function validateNumber(value) {
 /** Valeur d'un champ → valeur de l'API (ids en nombre, texte vide → null, date à l'heure de Douala). */
 function toApi(key, value) {
   if (key === 'container_number') return normalizeNumber(value);
-  if (key === 'booking_id' || key === 'client_id') return value ? Number(value) : null;
+  if (key === 'booking_id' || key === 'client_id' || key === 'consignee_client_id') return value ? Number(value) : null;
   if (key === 'arrival_datetime') return doualaLocalToISO(value);
   if (key === 'merchandise') return value.trim() || null;
   return value;
@@ -222,7 +224,7 @@ export default function ContainerForm({
         id="rattachement"
         icon={<DocumentIcon className="h-5 w-5" />}
         title="Rattachement"
-        description="Le booking dont le conteneur fait partie et, s’il diffère, le client concerné."
+        description="Le booking dont le conteneur fait partie, le client qui expédie la marchandise et celui à qui elle est destinée."
       >
         <div className="sm:col-span-2">
           <Controller
@@ -254,12 +256,37 @@ export default function ContainerForm({
             control={control}
             render={({ field, fieldState }) => (
               <ClientSelect
+                id="client_id"
+                label="Client expéditeur"
                 value={field.value}
                 onChange={(next) => {
                   field.onChange(next ? String(next) : '');
                   field.onBlur();
                 }}
-                hint="Facultatif : à renseigner si le conteneur concerne un autre client que celui du booking."
+                hint={
+                  lockedBooking?.client_name
+                    ? `Facultatif : par défaut, le client du booking (${lockedBooking.client_name}).`
+                    : 'Facultatif : par défaut, le client du booking.'
+                }
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <Controller
+            name="consignee_client_id"
+            control={control}
+            render={({ field, fieldState }) => (
+              <ClientSelect
+                id="consignee_client_id"
+                label="Client destinataire"
+                value={field.value}
+                onChange={(next) => {
+                  field.onChange(next ? String(next) : '');
+                  field.onBlur();
+                }}
+                hint="Facultatif : le client à qui la marchandise est destinée."
                 error={fieldState.error?.message}
               />
             )}
@@ -283,7 +310,14 @@ export default function ContainerForm({
           error={errors.merchandise}
           rules={{ maxLength: { value: 255, message: 'La marchandise ne doit pas dépasser 255 caractères.' } }}
         />
-        <FormInput label="Date d'arrivée" name="arrival_datetime" type="datetime-local" register={register} error={errors.arrival_datetime} />
+        <FormInput
+          label="Date d'arrivée"
+          name="arrival_datetime"
+          type="datetime-local"
+          hint={mode === 'create' ? 'Pré-remplie avec la date et l’heure actuelles ; modifiable avant l’enregistrement.' : undefined}
+          register={register}
+          error={errors.arrival_datetime}
+        />
       </FormSection>
     </FormLayout>
   );

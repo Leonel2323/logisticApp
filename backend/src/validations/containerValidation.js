@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
 const { CONTAINER_TYPES, CONTAINER_STATES, CONTAINER_CATEGORIES } = require('../constants/containers');
+const { INT_MAX } = require('./commonValidation');
 
 // « a, b ou c » pour les messages d'erreur.
 const listing = (values) => `${values.slice(0, -1).join(', ')} ou ${values[values.length - 1]}`;
@@ -44,7 +45,16 @@ const create = Joi.object({
     'number.base': 'Le booking est requis.',
     'any.required': 'Le booking est requis.',
   }),
-  client_id: Joi.number().integer().positive().allow(null),
+  // Expéditeur : facultatif, par défaut le client du booking.
+  client_id: Joi.number().integer().positive().max(INT_MAX).allow(null).messages({
+    'number.base': "L'identifiant du client expéditeur doit être un nombre.",
+    'number.max': "L'identifiant du client expéditeur est trop grand.",
+  }),
+  // Destinataire : client à qui la marchandise est destinée, facultatif.
+  consignee_client_id: Joi.number().integer().positive().max(INT_MAX).allow(null).messages({
+    'number.base': "L'identifiant du client destinataire doit être un nombre.",
+    'number.max': "L'identifiant du client destinataire est trop grand.",
+  }),
   arrival_datetime: Joi.date().iso().allow(null).messages({
     'date.base': "La date d'arrivée doit être une date valide.",
     'date.format': "La date d'arrivée doit être au format ISO 8601.",

@@ -315,3 +315,48 @@ describe('ContainerNew — abandon', () => {
     expect(location()).toBe('/containers');
   });
 });
+
+describe('ContainerNew — date du moment, expéditeur et destinataire', () => {
+  it('pre-fills the arrival with the current date and time in Douala, still editable', () => {
+    // 16/10/2026 08:45 UTC = 09:45 à Douala (UTC+1). Seule la date est simulée.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-16T08:45:00Z'));
+    try {
+      renderPage('?booking_id=103');
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const arrival = screen.getByLabelText(/date d'arrivée/i);
+    expect(arrival).toHaveValue('2026-10-16T09:45');
+    expect(arrival).toBeEnabled();
+    expect(screen.getByText('Pré-remplie avec la date et l’heure actuelles ; modifiable avant l’enregistrement.')).toBeInTheDocument();
+  });
+
+  it('separates the sender from the consignee and sends the consignee chosen', async () => {
+    const user = userEvent.setup();
+    renderPage('?booking_id=103');
+    await fillRequired(user);
+
+    expect(screen.getByText('Facultatif : par défaut, le client du booking (WOURI LOGISTICS 11).')).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Client destinataire' }));
+    await user.click(screen.getByRole('option', { name: /WOURI LOGISTICS 11/ }));
+    await user.click(submit());
+
+    await waitFor(() => expect(createMutateAsync).toHaveBeenCalledTimes(1));
+    expect(createMutateAsync.mock.calls[0][0]).toMatchObject({ consignee_client_id: 62 });
+    expect(createMutateAsync.mock.calls[0][0]).not.toHaveProperty('client_id');
+  });
+
+  it('places an unknown consignee refused by the server under its own field', async () => {
+    createMutateAsync.mockRejectedValue(Object.assign(new Error("Le client destinataire #62 n'existe pas."), { status: 404 }));
+    const user = userEvent.setup();
+    renderPage('?booking_id=103');
+    await fillRequired(user);
+    await user.click(screen.getByRole('combobox', { name: 'Client destinataire' }));
+    await user.click(screen.getByRole('option', { name: /WOURI LOGISTICS 11/ }));
+    await user.click(submit());
+
+    expect(await screen.findByText("Le client destinataire #62 n'existe pas.", { selector: '#consignee_client_id-error' })).toBeInTheDocument();
+  });
+});

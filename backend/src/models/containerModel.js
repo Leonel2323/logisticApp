@@ -27,13 +27,30 @@ function escapeLike(text) {
   return text.replace(/[\\%_]/g, '\\$&');
 }
 
-// Liste : le conteneur (c), son booking (b), son client propre (cl) et celui du
-// booking (bcl). Jointures 1-1 : le décompte reste celui des conteneurs.
+// Liste : le conteneur (c), son booking (b), son expéditeur propre (cl), celui du booking (bcl)
+// et son destinataire (dcl). Jointures 1-1 : le décompte reste celui des conteneurs.
 function listQuery() {
   return db(`${TABLE} as c`)
     .leftJoin('bookings as b', 'b.id', 'c.booking_id')
     .leftJoin('clients as cl', 'cl.id', 'c.client_id')
-    .leftJoin('clients as bcl', 'bcl.id', 'b.client_id');
+    .leftJoin('clients as bcl', 'bcl.id', 'b.client_id')
+    .leftJoin('clients as dcl', 'dcl.id', 'c.consignee_client_id');
+}
+
+// Client expéditeur ou destinataire : vérifié avant la base, pour un 404 précis plutôt qu'une
+// violation de clé étrangère.
+const CLIENT_ROLES = [
+  ['client_id', (id) => `Le client #${id} n'existe pas.`],
+  ['consignee_client_id', (id) => `Le client destinataire #${id} n'existe pas.`],
+];
+
+async function assertClientsExist(data, trx) {
+  for (const [field, message] of CLIENT_ROLES) {
+    if (!data[field]) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const client = await trx('clients').where({ id: data[field] }).first();
+    if (!client) throw notFoundError(message(data[field]));
+  }
 }
 
 function applyFilters(query, { type, state, category, booking_id, client_id, is_processed, search } = {}) {
@@ -73,6 +90,8 @@ async function findAll(filters = {}) {
       'cl.code as client_code',
       'b.client_id as booking_client_id',
       'bcl.name as booking_client_name',
+      'dcl.name as consignee_name',
+      'dcl.code as consignee_code',
       // Historique présent : la suppression sera refusée (l'écran le dit avant).
       db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.container_id = c.id) AS has_movements')
     )
@@ -123,13 +142,14 @@ async function findById(id) {
   const container = await db(TABLE).where({ id }).first();
   if (!container) return null;
 
-  const [booking, client, movements] = await Promise.all([
+  const [booking, client, consignee, movements] = await Promise.all([
     findBookingSummary(container.booking_id),
     container.client_id ? db('clients').where({ id: container.client_id }).first() : null,
+    container.consignee_client_id ? db('clients').where({ id: container.consignee_client_id }).first() : null,
     containerMovementModel.findByContainerId(id),
   ]);
 
-  return { ...container, booking, client, movements };
+  return { ...container, booking, client, consignee, movements };
 }
 
 // trx : transaction de l'appelant (journal d'audit) ; par défaut, la connexion.
@@ -146,12 +166,7 @@ async function create(input, trx = db) {
     throw notFoundError(`Le booking #${data.booking_id} n'existe pas.`);
   }
 
-  if (data.client_id) {
-    const client = await trx('clients').where({ id: data.client_id }).first();
-    if (!client) {
-      throw notFoundError(`Le client #${data.client_id} n'existe pas.`);
-    }
-  }
+  await assertClientsExist(data, trx);
 
   const [container] = await trx(TABLE).insert(data).returning('*');
   return container;
@@ -174,12 +189,7 @@ async function update(id, input, trx = db) {
     }
   }
 
-  if (data.client_id) {
-    const client = await trx('clients').where({ id: data.client_id }).first();
-    if (!client) {
-      throw notFoundError(`Le client #${data.client_id} n'existe pas.`);
-    }
-  }
+  await assertClientsExist(data, trx);
 
   const [container] = await trx(TABLE).where({ id }).update(data).returning('*');
   return container || null;

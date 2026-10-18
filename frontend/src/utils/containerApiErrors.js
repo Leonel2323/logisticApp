@@ -6,7 +6,8 @@ const FIELD_PATTERNS = [
   ['state', /\bl'état\b/i],
   ['category', /\bcatégorie\b/i],
   ['booking_id', /\ble booking\b/i],
-  ['client_id', /\ble client #/i],
+  ['client_id', /\ble client #|client expéditeur/i],
+  ['consignee_client_id', /client destinataire/i],
   ['merchandise', /\b(?:marchandise|merchandise)\b/i],
   ['arrival_datetime', /date d'arrivée/i],
 ];

@@ -113,3 +113,23 @@ describe('category', () => {
     expect(update.validate({ category: 'reefer' }, OPTIONS).error).toBeUndefined();
   });
 });
+
+describe('expéditeur et destinataire', () => {
+  it('accepts a consignee client, distinct from the sender (both optional)', () => {
+    const { error, value } = create.validate({ ...VALID, client_id: 5, consignee_client_id: 9 }, OPTIONS);
+
+    expect(error).toBeUndefined();
+    expect(value).toMatchObject({ client_id: 5, consignee_client_id: 9 });
+    expect(create.validate(VALID, OPTIONS).error).toBeUndefined();
+  });
+
+  it('lets an update remove the consignee (null)', () => {
+    expect(update.validate({ consignee_client_id: null }, OPTIONS).error).toBeUndefined();
+  });
+
+  it('refuses an identifier beyond the PostgreSQL integer range, in French', () => {
+    const { error } = create.validate({ ...VALID, consignee_client_id: 3000000000 }, OPTIONS);
+
+    expect(error.details[0].message).toBe("L'identifiant du client destinataire est trop grand.");
+  });
+});

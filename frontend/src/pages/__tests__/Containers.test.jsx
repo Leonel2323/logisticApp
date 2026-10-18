@@ -48,6 +48,8 @@ const CONTAINERS = [
     client_id: 62,
     client_name: 'WOURI LOGISTICS',
     client_code: 'CLI0062',
+    consignee_client_id: 70,
+    consignee_name: 'CIMENCAM',
     is_processed: false,
     arrival_datetime: '2026-10-14T07:30:00.000Z',
     created_by: 2,
@@ -418,7 +420,7 @@ describe('Containers — filtres dans l’URL', () => {
     expect(useBookingSearch).toHaveBeenCalledWith('103');
     expect(useClientSearch).toHaveBeenCalledWith('62');
     expect(screen.getByRole('combobox', { name: 'Booking' })).toHaveValue('ZU1400003 — YANG MING');
-    expect(screen.getByRole('combobox', { name: 'Client' })).toHaveValue('WOURI LOGISTICS');
+    expect(screen.getByRole('combobox', { name: 'Expéditeur' })).toHaveValue('WOURI LOGISTICS');
   });
 
   it('folds the secondary filters behind a toggle on mobile, counting the active ones', () => {
@@ -549,5 +551,23 @@ describe('Containers — suppression', () => {
 
     expect(within(screen.getByRole('dialog')).getByText(message)).toBeInTheDocument();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('Containers — expéditeur et destinataire', () => {
+  it('names the consignee next to the sender, only when there is one', () => {
+    renderPage();
+
+    const [first, second] = screen.getAllByRole('row').slice(1);
+    expect(first).toHaveTextContent('WOURI LOGISTICS');
+    expect(first).toHaveTextContent('Pour CIMENCAM');
+    expect(second).not.toHaveTextContent('Pour ');
+  });
+
+  it('says when a container has no sender at all, never a bare « client »', () => {
+    renderPage();
+
+    const second = screen.getAllByRole('row').slice(1)[1];
+    expect(second).toHaveTextContent('Sans expéditeur');
   });
 });

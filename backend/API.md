@@ -885,7 +885,7 @@ Rôle : `admin`. La suppression est définitive.
 **204** sans corps.
 
 **Erreurs**
-- **409** `"Impossible de supprimer le client "PULLMAN TRANSIT" : 3 booking(s), 2 conteneur(s), 1 vente(s) associé(s)."` : seuls les types présents sont cités ; les bookings supprimés comptent.
+- **409** `"Impossible de supprimer le client "PULLMAN TRANSIT" : 3 booking(s), 2 conteneur(s), 1 vente(s) associé(s)."` : seuls les types présents sont cités ; les bookings supprimés comptent, et un conteneur compte que le client en soit l'expéditeur ou le destinataire.
 - **404** `"Client introuvable."`
 - **403**
 
@@ -906,12 +906,17 @@ ou numéro de booking, sans tenir compte de la casse), `page`, `limit` (10 par d
 les plus récents sont renvoyés en premier (départage par `id`, pour des pages stables).
 
 Chaque ligne ajoute `booking_number`, `booking_deleted_at` (date de suppression du booking, sinon
-`null`), `client_name` et `client_code` (client propre du conteneur, `null` sans client),
-`booking_client_id` et `booking_client_name` (client du booking) et `has_movements` (`true` si le
-conteneur a un historique de mouvements, même annulé : sa suppression sera refusée).
+`null`), `client_name` et `client_code` (expéditeur propre du conteneur, `null` sans),
+`booking_client_id` et `booking_client_name` (client du booking), `consignee_name` et
+`consignee_code` (client destinataire, `null` sans) et `has_movements` (`true` si le conteneur a un
+historique de mouvements, même annulé : sa suppression sera refusée).
 
-`client_id` filtre sur le **client effectif** : celui du conteneur s'il en a un, sinon celui de son
-booking (un conteneur ne reçoit un client propre que s'il diffère de celui du booking).
+**Expéditeur et destinataire.** `client_id` est le client **expéditeur** : facultatif, par défaut
+celui du booking. `consignee_client_id` est le client **destinataire**, à qui la marchandise est
+destinée : facultatif, sans valeur par défaut.
+
+`client_id` filtre sur l'**expéditeur effectif** : celui du conteneur s'il en a un, sinon celui de son
+booking (un conteneur ne reçoit un expéditeur propre que s'il diffère de celui du booking).
 
 **200**
 
@@ -964,7 +969,8 @@ Le conteneur, avec :
 - `booking` : le booking avec son statut calculé et son client (`client_name`, `client_code`), sans
   la liste de ses conteneurs. Un booking supprimé reste nommé : `id`, `booking_number`,
   `shipping_company` et `deleted_at` renseigné. `null` sans booking ;
-- `client` : la ligne client, ou `null` ;
+- `client` : le client expéditeur propre, ou `null` (l'expéditeur est alors celui du booking) ;
+- `consignee` : le client destinataire, ou `null` ;
 - `movements` : ses mouvements, du plus récent au plus ancien (voir
   [`GET /containers/:id/movements`](#get-containersidmovements)).
 
@@ -1036,9 +1042,10 @@ Rôles : `admin`, `supervisor` ou `operator` (saisie terrain).
 | `category` | string | facultatif : `standard` (par défaut), `reefer`, `open_top`, `flat_rack` ou `conteneur_citerne` |
 | `state` | string | requis : `PLEIN` ou `VIDE` |
 | `booking_id` | entier | requis, booking existant et non supprimé |
-| `client_id` | entier ou `null` | client existant |
+| `client_id` | entier ou `null` | client **expéditeur** existant ; absent : celui du booking |
+| `consignee_client_id` | entier ou `null` | client **destinataire** existant |
 | `merchandise` | string ou `null` | 255 caractères maximum |
-| `arrival_datetime` | date ISO ou `null` | |
+| `arrival_datetime` | date ISO ou `null` | l'écran propose la date et l'heure de l'ouverture du formulaire (Douala) |
 
 ```bash
 curl -X POST http://localhost:5000/api/containers \
@@ -1052,7 +1059,7 @@ curl -X POST http://localhost:5000/api/containers \
 - **400** `"Le type doit être 40HC, 40FT, 20FT ou 10FT."`, `"L'état doit être PLEIN ou VIDE."`, `"Le numéro de conteneur doit être alphanumérique."`...
 - **403**
 - **404** `"Le booking #199 n'existe pas."` (booking inexistant ou supprimé)
-- **404** `"Le client #12 n'existe pas."`
+- **404** `"Le client #12 n'existe pas."` (expéditeur), `"Le client destinataire #14 n'existe pas."`
 - **409** `"Le numéro de conteneur "TCNU0000003" est déjà utilisé."`
 
 ### `PUT /containers/:id`

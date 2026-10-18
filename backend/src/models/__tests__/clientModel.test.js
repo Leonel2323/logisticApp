@@ -16,6 +16,7 @@ function mockQuery(result) {
 function chain({ firsts = [], returning } = {}) {
   const query = {
     where: jest.fn().mockReturnThis(),
+    orWhere: jest.fn().mockReturnThis(),
     whereNot: jest.fn().mockReturnThis(),
     whereRaw: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
@@ -355,6 +356,8 @@ describe('remove', () => {
     ['bookings', 'containers', 'sales'].forEach((table) => {
       expect(tables[table].where).toHaveBeenCalledWith({ client_id: 7 });
     });
+    // Un conteneur désigne aussi le client comme destinataire.
+    expect(tables.containers.orWhere).toHaveBeenCalledWith({ consignee_client_id: 7 });
     expect(tables.clients.del).toHaveBeenCalled();
     expect(result).toEqual(client);
   });

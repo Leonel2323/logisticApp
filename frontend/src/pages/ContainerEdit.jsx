@@ -29,6 +29,7 @@ function toFormValues(container) {
     category: container.category ?? DEFAULT_CONTAINER_CATEGORY,
     booking_id: container.booking_id ? String(container.booking_id) : '',
     client_id: container.client_id ? String(container.client_id) : '',
+    consignee_client_id: container.consignee_client_id ? String(container.consignee_client_id) : '',
     merchandise: container.merchandise ?? '',
     arrival_datetime: isoToDoualaLocal(container.arrival_datetime),
   };

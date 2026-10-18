@@ -8,6 +8,7 @@ import { listOriginOf, useReturnTo } from '../hooks/useReturnTo';
 import { useFormDraft } from '../hooks/useDrafts';
 import DraftFrame from '../components/form/DraftFrame';
 import { readId } from '../utils/listParams';
+import { isoToDoualaLocal } from '../utils/date';
 
 export default function ContainerNew() {
   const navigate = useNavigate();
@@ -24,7 +25,8 @@ export default function ContainerNew() {
   const requested = useBooking(requestedId);
   const preset = requested.data ? String(requested.data.id) : '';
   // Brouillon repris (?brouillon=<id>) ou nouvelle saisie.
-  const draft = useFormDraft('containers', { ...EMPTY_CONTAINER, booking_id: preset });
+  // Arrivée : le moment de l'ouverture du formulaire, à Douala (un brouillon repris garde la sienne).
+  const draft = useFormDraft('containers', { ...EMPTY_CONTAINER, booking_id: preset, arrival_datetime: isoToDoualaLocal(new Date().toISOString()) });
   // Valeurs initiales fixées une fois : on attend la réponse avant d'afficher le formulaire.
   if (requestedId && requested.isLoading) return <Loader inline label="Chargement du booking…" />;
   // Ouvert depuis la fiche du booking (« Ajouter un conteneur ») : ce booking est imposé.

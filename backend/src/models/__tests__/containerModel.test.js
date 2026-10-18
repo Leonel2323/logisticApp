@@ -286,6 +286,7 @@ describe('findAll', () => {
     expect(dataQuery.leftJoin).toHaveBeenCalledWith('bookings as b', 'b.id', 'c.booking_id');
     expect(dataQuery.leftJoin).toHaveBeenCalledWith('clients as cl', 'cl.id', 'c.client_id');
     expect(dataQuery.leftJoin).toHaveBeenCalledWith('clients as bcl', 'bcl.id', 'b.client_id');
+    expect(dataQuery.leftJoin).toHaveBeenCalledWith('clients as dcl', 'dcl.id', 'c.consignee_client_id');
     expect(dataQuery.select).toHaveBeenCalledWith(
       'c.*',
       'b.booking_number',
@@ -294,6 +295,8 @@ describe('findAll', () => {
       'cl.code as client_code',
       'b.client_id as booking_client_id',
       'bcl.name as booking_client_name',
+      'dcl.name as consignee_name',
+      'dcl.code as consignee_code',
       { sql: 'EXISTS (SELECT 1 FROM container_movements m WHERE m.container_id = c.id) AS has_movements', bindings: undefined }
     );
   });
@@ -347,6 +350,7 @@ describe('findById', () => {
       client_id: 8,
       booking: null,
       client: { id: 8, name: 'CLIENT TEST' },
+      consignee: null,
       movements: [{ id: 3, driver_name: null }],
     });
     expect(movements.where).toHaveBeenCalledWith('m.container_id', 5);
@@ -446,6 +450,34 @@ describe('create — intégrité (unicité + FK vérifiées avant insertion)', (
     await expect(containerModel.create(NEW_CONTAINER)).rejects.toMatchObject({ status: 404, message: "Le client #5 n'existe pas." });
   });
 
+  it('refuses an unknown consignee client (404), naming its role', async () => {
+    const insert = chain();
+    mockTables({
+      containers: [chain({ first: undefined }), insert],
+      bookings: [chain({ first: { id: 10 } })],
+      clients: [chain({ first: { id: 5 } }), chain({ first: undefined })],
+    });
+
+    await expect(containerModel.create({ ...NEW_CONTAINER, consignee_client_id: 9 })).rejects.toMatchObject({
+      status: 404,
+      message: "Le client destinataire #9 n'existe pas.",
+    });
+    expect(insert.insert).not.toHaveBeenCalled();
+  });
+
+  it('records the consignee next to the sender once both exist', async () => {
+    const insert = chain({ rows: [{ id: 43 }] });
+    mockTables({
+      containers: [chain({ first: undefined }), insert],
+      bookings: [chain({ first: { id: 10 } })],
+      clients: [chain({ first: { id: 5 } }), chain({ first: { id: 9 } })],
+    });
+
+    await containerModel.create({ ...NEW_CONTAINER, consignee_client_id: 9 });
+
+    expect(insert.insert).toHaveBeenCalledWith({ ...NEW_CONTAINER, consignee_client_id: 9 });
+  });
+
   it('inserts once every check passes', async () => {
     const insert = chain({ rows: [{ id: 42, ...NEW_CONTAINER }] });
     mockTables({
@@ -489,6 +521,12 @@ describe('update', () => {
 
     mockTables({ clients: [chain({ first: undefined })] });
     await expect(containerModel.update(1, { client_id: 99 })).rejects.toMatchObject({ status: 404 });
+
+    mockTables({ clients: [chain({ first: undefined })] });
+    await expect(containerModel.update(1, { consignee_client_id: 99 })).rejects.toMatchObject({
+      status: 404,
+      message: "Le client destinataire #99 n'existe pas.",
+    });
   });
 
   it('returns the updated container, or null when it does not exist', async () => {

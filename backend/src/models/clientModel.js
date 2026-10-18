@@ -196,10 +196,12 @@ async function update(id, data, trx = db) {
 
 // Tables dont la FK vers clients est en ON DELETE RESTRICT : la base bloquerait
 // la suppression avec un message générique.
+// Table liée, libellé du message, colonnes qui désignent le client (un conteneur le désigne
+// comme expéditeur ou comme destinataire).
 const LINKED_TABLES = [
-  ['bookings', 'booking(s)'],
-  ['containers', 'conteneur(s)'],
-  ['sales', 'vente(s)'],
+  ['bookings', 'booking(s)', ['client_id']],
+  ['containers', 'conteneur(s)', ['client_id', 'consignee_client_id']],
+  ['sales', 'vente(s)', ['client_id']],
 ];
 
 // Renvoie le client supprimé, ou null s'il n'existe pas. Les bookings
@@ -209,10 +211,12 @@ async function remove(id, trx = db) {
   if (!client) return null;
 
   const links = [];
-  for (const [table, label] of LINKED_TABLES) {
+  for (const [table, label, [column, ...others]] of LINKED_TABLES) {
+    const query = trx(table).where({ [column]: id });
+    others.forEach((other) => query.orWhere({ [other]: id }));
     // Séquentiel : les requêtes partagent la transaction de l'appelant.
     // eslint-disable-next-line no-await-in-loop
-    const { count } = await trx(table).where({ client_id: id }).count({ count: '*' }).first();
+    const { count } = await query.count({ count: '*' }).first();
     if (Number(count) > 0) links.push(`${Number(count)} ${label}`);
   }
   if (links.length > 0) {
