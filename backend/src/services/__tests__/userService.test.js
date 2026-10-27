@@ -49,6 +49,7 @@ describe('createUser', () => {
       email: 'nouveau@example.com',
       role: 'operator',
       can_import: false,
+      language: 'fr',
       password_hash: 'hash(Temporaire-2026)',
       must_change_password: true,
     });
@@ -59,6 +60,15 @@ describe('createUser', () => {
       { userId: 1, action: 'user.create', resource: 'users', resourceId: 9, details: { email: 'nouveau@example.com', role: 'operator', can_import: false } },
       'trx'
     );
+  });
+
+  it('starts in French unless the admin chooses English', async () => {
+    userModel.findByEmail.mockResolvedValue(undefined);
+    userModel.create.mockImplementation(async (data) => ({ id: 9, ...data }));
+
+    await userService.createUser(ADMIN, { ...NEW, language: 'en' });
+
+    expect(userModel.create.mock.calls[0][0]).toMatchObject({ language: 'en' });
   });
 
   it('refuses an email already used (409)', async () => {
@@ -243,7 +253,38 @@ describe('updateProfile', () => {
     expect(invalidateUser).toHaveBeenCalledWith(4);
   });
 
-  it('only ever changes the name: role, status or delegation are ignored', async () => {
+  it('lets a user choose their language, logged with before/after, applied at once', async () => {
+    userModel.update.mockResolvedValue(user(4, 'operator', { language: 'en' }));
+
+    const result = await userService.updateProfile(user(4, 'operator', { language: 'fr' }), { language: 'en' });
+
+    expect(result).toMatchObject({ language: 'en' });
+    expect(userModel.update).toHaveBeenCalledWith(4, { language: 'en' }, 'trx');
+    expect(audit.log).toHaveBeenCalledWith(
+      { userId: 4, action: 'user.profile_update', resource: 'users', resourceId: 4, details: { before: { language: 'fr' }, after: { language: 'en' } } },
+      'trx'
+    );
+    // Le compte est relu à la requête suivante : la langue s'applique aux messages du serveur tout de suite.
+    expect(invalidateUser).toHaveBeenCalledWith(4);
+  });
+
+  it('changes the name and the language together, and logs only what changed', async () => {
+    userModel.update.mockResolvedValue(user(4, 'operator'));
+
+    await userService.updateProfile(user(4, 'operator', { full_name: 'A B', language: 'fr' }), { full_name: 'C D', language: 'en' });
+
+    expect(userModel.update).toHaveBeenCalledWith(4, { full_name: 'C D', language: 'en' }, 'trx');
+    expect(audit.log.mock.calls[0][0].details).toEqual({ before: { full_name: 'A B', language: 'fr' }, after: { full_name: 'C D', language: 'en' } });
+  });
+
+  it('writes nothing when the language is unchanged', async () => {
+    const current = user(4, 'operator', { language: 'en' });
+
+    await expect(userService.updateProfile(current, { language: 'en' })).resolves.toEqual(current);
+    expect(userModel.update).not.toHaveBeenCalled();
+  });
+
+  it('only ever changes the name and the language: role, status or delegation are ignored', async () => {
     userModel.update.mockResolvedValue(user(4, 'operator'));
 
     await userService.updateProfile(user(4, 'operator', { full_name: 'A B' }), { full_name: 'C D', role: 'admin', is_active: true, can_import: true });
@@ -294,5 +335,121 @@ describe('listUsers / getUser', () => {
     await expect(userService.listUsers({ role: 'viewer' })).resolves.toEqual({ data: [], pagination: {} });
     await expect(userService.getUser(4)).resolves.toMatchObject({ id: 4 });
     expect(userModel.findAll).toHaveBeenCalledWith({ role: 'viewer' });
+  });
+});
+
+describe('changement d’adresse e-mail', () => {
+  describe('par un administrateur (updateUser)', () => {
+    it('changes the email, refuses an address used by another account (409) and logs before/after', async () => {
+      userModel.findById.mockResolvedValue(user(7, 'operator'));
+      userModel.findByEmail.mockResolvedValue(undefined);
+      userModel.update.mockResolvedValue(user(7, 'operator', { email: 'nouveau@example.com' }));
+
+      await userService.updateUser(ADMIN, 7, { email: 'nouveau@example.com' });
+
+      expect(userModel.update).toHaveBeenCalledWith(7, { email: 'nouveau@example.com' }, 'trx');
+      expect(audit.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 1,
+          action: 'user.update',
+          resourceId: 7,
+          details: { before: { email: 'compte7@example.com' }, after: { email: 'nouveau@example.com' } },
+        }),
+        'trx'
+      );
+      expect(invalidateUser).toHaveBeenCalledWith(7);
+    });
+
+    it('refuses an email already used by someone else (409), without writing', async () => {
+      userModel.findById.mockResolvedValue(user(7, 'operator'));
+      userModel.findByEmail.mockResolvedValue(user(8, 'viewer', { email: 'pris@example.com' }));
+
+      await expect(userService.updateUser(ADMIN, 7, { email: 'pris@example.com' })).rejects.toMatchObject({
+        status: 409,
+        message: 'Cet email est déjà utilisé.',
+      });
+      expect(userModel.update).not.toHaveBeenCalled();
+    });
+
+    it('does not count the account itself as a duplicate, and writes nothing when the address is unchanged', async () => {
+      userModel.findById.mockResolvedValue(user(7, 'operator'));
+      userModel.findByEmail.mockResolvedValue(user(7, 'operator'));
+
+      const result = await userService.updateUser(ADMIN, 7, { email: 'compte7@example.com' });
+
+      expect(result).toMatchObject({ id: 7 });
+      expect(userModel.update).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('turns a unique-index race (23505) into the same 409', async () => {
+      userModel.findById.mockResolvedValue(user(7, 'operator'));
+      userModel.findByEmail.mockResolvedValue(undefined);
+      userModel.update.mockRejectedValue(Object.assign(new Error('duplicate key'), { code: '23505' }));
+
+      await expect(userService.updateUser(ADMIN, 7, { email: 'course@example.com' })).rejects.toMatchObject({ status: 409 });
+    });
+  });
+
+  describe('par l’utilisateur lui-même (updateProfile)', () => {
+    const ME = user(4, 'operator', { full_name: 'Awa Ndiaye' });
+
+    it('checks the current password, then changes the email and logs it without any password', async () => {
+      userModel.findPasswordHash.mockResolvedValue('hash-actuel');
+      comparePassword.mockResolvedValue(true);
+      userModel.findByEmail.mockResolvedValue(undefined);
+      userModel.update.mockResolvedValue({ ...ME, email: 'awa@example.com' });
+
+      const result = await userService.updateProfile(ME, { email: 'awa@example.com', current_password: 'Mon-mot-de-passe-2026' });
+
+      expect(comparePassword).toHaveBeenCalledWith('Mon-mot-de-passe-2026', 'hash-actuel');
+      expect(result).toMatchObject({ email: 'awa@example.com' });
+      expect(userModel.update).toHaveBeenCalledWith(4, { email: 'awa@example.com' }, 'trx');
+      const logged = audit.log.mock.calls[0][0];
+      expect(logged).toMatchObject({
+        userId: 4,
+        action: 'user.profile_update',
+        details: { before: { email: 'compte4@example.com' }, after: { email: 'awa@example.com' } },
+      });
+      expect(JSON.stringify(logged)).not.toContain('Mon-mot-de-passe');
+      expect(invalidateUser).toHaveBeenCalledWith(4);
+    });
+
+    it('refuses a wrong current password (400) and changes nothing', async () => {
+      userModel.findPasswordHash.mockResolvedValue('hash-actuel');
+      comparePassword.mockResolvedValue(false);
+
+      await expect(userService.updateProfile(ME, { email: 'awa@example.com', current_password: 'mauvais' })).rejects.toMatchObject({
+        status: 400,
+        message: 'Le mot de passe actuel est incorrect.',
+      });
+      expect(userModel.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses an address already used by another account (409), after the password is checked', async () => {
+      userModel.findPasswordHash.mockResolvedValue('hash-actuel');
+      comparePassword.mockResolvedValue(true);
+      userModel.findByEmail.mockResolvedValue(user(9, 'viewer', { email: 'pris@example.com' }));
+
+      await expect(userService.updateProfile(ME, { email: 'pris@example.com', current_password: 'ok' })).rejects.toMatchObject({ status: 409 });
+      expect(userModel.update).not.toHaveBeenCalled();
+    });
+
+    it('asks for no password and writes nothing when the address is the current one', async () => {
+      const result = await userService.updateProfile(ME, { email: 'COMPTE4@example.com', current_password: 'peu importe' });
+
+      expect(result).toBe(ME);
+      expect(comparePassword).not.toHaveBeenCalled();
+      expect(userModel.update).not.toHaveBeenCalled();
+    });
+
+    it('changes the name without asking for the password', async () => {
+      userModel.update.mockResolvedValue({ ...ME, full_name: 'Awa N.' });
+
+      await userService.updateProfile(ME, { full_name: 'Awa N.' });
+
+      expect(comparePassword).not.toHaveBeenCalled();
+      expect(userModel.update).toHaveBeenCalledWith(4, { full_name: 'Awa N.' }, 'trx');
+    });
   });
 });

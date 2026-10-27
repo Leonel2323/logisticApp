@@ -1,0 +1,98 @@
+{
+  "appName": "FORTRANS Logistics",
+  "loading": "Chargement...",
+  "roles": {
+    "admin": "Administrateur",
+    "supervisor": "Superviseur",
+    "operator": "Opérateur",
+    "viewer": "Lecteur",
+    "unknown": "Rôle inconnu"
+  },
+  "access": {
+    "resources": {
+      "bookings": "Bookings",
+      "containers": "Conteneurs",
+      "imports": "Import de fichiers",
+      "clients": "Clients",
+      "vehicles": "Véhicules",
+      "drivers": "Chauffeurs",
+      "fuel": "Carburant",
+      "sales": "Ventes",
+      "cash": "Caisse",
+      "expenses": "Dépenses",
+      "users": "Comptes utilisateurs",
+      "audit": "Journal d'audit",
+      "movements": "Mouvements de conteneurs",
+      "accounts": "Plan comptable",
+      "embeddings": "Base du chatbot"
+    },
+    "actions": {
+      "read": "consulter",
+      "create": "créer",
+      "update": "modifier",
+      "update_any": "modifier ceux des autres",
+      "delete": "supprimer",
+      "process": "marquer traité",
+      "unprocess": "annuler un traitement",
+      "reverse": "contre-passer",
+      "anomalies": "voir les anomalies"
+    },
+    "importAction": "importer"
+  },
+  "language": {
+    "group": "Choix de la langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "errors": {
+    "network": "Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.",
+    "timeout": "Le serveur met trop de temps à répondre. Réessayez dans un instant.",
+    "generic": "Une erreur est survenue."
+  },
+  "errorBoundary": {
+    "title": "Cette page a rencontré une erreur inattendue.",
+    "text": "Vos données ne sont pas perdues. Réessayez, ou rechargez la page.",
+    "retry": "Réessayer",
+    "reload": "Recharger la page"
+  },
+  "accessDenied": {
+    "title": "Accès refusé",
+    "role": "Votre rôle ({{role}}) ne donne pas accès à cette page.",
+    "help": "Si vous en avez besoin pour votre travail, demandez à un administrateur d’adapter vos droits.",
+    "backToDashboard": "Retour au tableau de bord",
+    "viewMyAccess": "Voir mes accès"
+  },
+  "sessionUnavailable": {
+    "title": "Serveur injoignable",
+    "text": "Le serveur ne répond pas pour le moment. Votre session est conservée : réessayez dans un instant, la connexion reprendra là où vous en étiez.",
+    "retrying": "Nouvelle tentative en cours.",
+    "retryingShort": "Nouvelle tentative…",
+    "retry": "Réessayer",
+    "logout": "Se déconnecter"
+  },
+  "reasonDialog": {
+    "tooShort": "Indiquez un motif d’au moins {{count}} caractères.",
+    "back": "Retour",
+    "sending": "Envoi…"
+  },
+  "feedback": {
+    "close": "Fermer",
+    "closeNotification": "Fermer la notification",
+    "error": {
+      "title": "Une erreur est survenue",
+      "confirm": "Compris"
+    },
+    "warning": {
+      "title": "Attention",
+      "confirm": "J’ai compris"
+    },
+    "success": {
+      "title": "Opération réussie",
+      "confirm": "Parfait"
+    },
+    "info": {
+      "title": "Information",
+      "confirm": "OK"
+    }
+  }
+}

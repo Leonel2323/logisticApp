@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Drivers from '../Drivers';
+import { todayInDouala } from '../../utils/date';
 
 // Seuls les hooks de données, l'auth et le toast sont simulés : Table, FilterBar, Pagination,
 // StatCard, ConfirmDialog et la fenêtre d'affectation sont rendus pour de vrai.
@@ -23,6 +24,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
+vi.mock('../../hooks/useExports', () => import('../../test/exportsMock'));
 vi.mock('../../hooks/useDrivers', () => ({
   useDriversPage: h.useDriversPage,
   useDriverStats: h.useDriverStats,
@@ -42,7 +44,8 @@ function asUser(permissions = ADMIN) {
 }
 
 // Dates relatives à aujourd'hui (Douala) : l'état du permis se calcule à l'affichage.
-const inDays = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+// Jours comptés depuis la date du jour à Douala, comme l'écran : la date UTC a un jour de retard entre 23 h et minuit.
+const inDays = (days) => new Date(Date.parse(`${todayInDouala()}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 const DRIVERS = [
   {
@@ -70,7 +73,8 @@ const DRIVERS = [
     permit_number: 'CM-PL-000002',
     permit_category: 'D',
     permit_expiry: inDays(-5),
-    status: 'actif',
+    status: 'inactif',
+    status_reason: 'permis_expire',
     vehicle: null,
     missions_count: 0,
     has_movements: false,
@@ -86,6 +90,7 @@ const DRIVERS = [
     permit_category: null,
     permit_expiry: null,
     status: 'inactif',
+    status_reason: 'conge',
     vehicle: null,
     missions_count: 0,
     has_movements: false,
@@ -98,7 +103,7 @@ const DRIVERS = [
     phone: '+237655001122',
     email: 'eric@sobro.cm',
     permit_number: 'CM-PL-000008',
-    permit_category: 'B',
+    permit_category: 'D',
     permit_expiry: inDays(12),
     status: 'actif',
     vehicle: null,
@@ -106,7 +111,17 @@ const DRIVERS = [
     has_movements: false,
   },
 ];
-const STATS = { total: 30, active: 27, inactive: 3, expired_permits: 2, expiring_permits: 4, with_vehicle: 20, without_vehicle: 10, expiring_days: 30 };
+const STATS = {
+  total: 30,
+  active: 27,
+  inactive: 3,
+  by_reason: { conge: 1, suspension: 0, mise_a_pied: 0, indisponibilite: 0, accident: 0, autre: 0, permis_expire: 2 },
+  expired_permits: 2,
+  expiring_permits: 4,
+  with_vehicle: 20,
+  without_vehicle: 10,
+  expiring_days: 30,
+};
 
 function mockList({ drivers = DRIVERS, total = drivers.length, page = 1, limit = 10, ...state } = {}) {
   h.useDriversPage.mockReturnValue({
@@ -194,14 +209,36 @@ describe('Drivers — en-tête et indicateurs', () => {
     expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ returnTo: { to: '/drivers', state: null } });
   });
 
-  it('shows the four KPIs of the whole workforce', () => {
+  it('shows the five KPIs of the whole workforce, the drivers out of service by reason', () => {
     renderPage();
 
     const region = kpis();
     expect(within(region).getByRole('button', { name: 'Total chauffeurs : 30 (20 avec véhicule)' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(region).getByRole('button', { name: 'Actifs : 27 (90 % des chauffeurs)' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(region).getByRole('button', { name: 'Inactifs : 3 (Permis expiré : 2 · Congé : 1)' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(region).getByRole('button', { name: 'Permis expirés : 2 (À renouveler en urgence)' })).toBeInTheDocument();
     expect(within(region).getByRole('button', { name: 'Expirent sous 30 j : 4 (Chauffeurs actifs)' })).toBeInTheDocument();
+  });
+
+  it('says when nobody is out of service', () => {
+    h.useDriverStats.mockReturnValue({
+      data: { ...STATS, inactive: 0, by_reason: { ...STATS.by_reason, conge: 0, permis_expire: 0 } },
+      isLoading: false,
+      isError: false,
+      refetch: h.refetchStats,
+    });
+    renderPage();
+
+    expect(within(kpis()).getByRole('button', { name: 'Inactifs : 0 (Tous en service)' })).toBeInTheDocument();
+  });
+
+  it('lists the drivers out of service from the KPI', async () => {
+    renderPage();
+
+    await userEvent.click(within(kpis()).getByRole('button', { name: /^Inactifs/ }));
+
+    expect(location()).toBe('/drivers?status=inactif');
+    expect(lastQuery()).toEqual({ status: 'inactif', page: 1, limit: 10 });
   });
 
   it('filters by active status from a KPI, and clears it on a second click', async () => {
@@ -216,18 +253,18 @@ describe('Drivers — en-tête et indicateurs', () => {
     expect(location()).toBe('/drivers');
   });
 
-  it('lists the expired permits of active drivers from the KPI: same figure as the card', async () => {
-    renderPage();
+  it('lists every expired permit from the KPI: same figure as the card (they are out of service)', async () => {
+    renderPage('/drivers?status=actif');
 
     await userEvent.click(within(kpis()).getByRole('button', { name: /^Permis expirés/ }));
 
-    expect(location()).toBe('/drivers?status=actif&permit=expired');
-    expect(lastQuery()).toEqual({ status: 'actif', permit_status: 'expired', page: 1, limit: 10 });
+    expect(location()).toBe('/drivers?permit=expired');
+    expect(lastQuery()).toEqual({ permit_status: 'expired', page: 1, limit: 10 });
     expect(within(kpis()).getByRole('button', { name: /^Permis expirés/ })).toHaveAttribute('aria-pressed', 'true');
     expect(within(kpis()).getByRole('button', { name: /^Actifs/ })).toHaveAttribute('aria-pressed', 'false');
 
     await userEvent.click(within(kpis()).getByRole('button', { name: /^Permis expirés/ }));
-    expect(lastQuery()).toEqual({ status: 'actif', page: 1, limit: 10 });
+    expect(lastQuery()).toEqual({ page: 1, limit: 10 });
   });
 
   it('lists the permits expiring soon from the KPI', async () => {
@@ -250,10 +287,10 @@ describe('Drivers — en-tête et indicateurs', () => {
     renderPage();
 
     const banner = screen.getByRole('alert');
-    expect(banner).toHaveTextContent('2 permis expirés parmi les chauffeurs actifs');
+    expect(banner).toHaveTextContent("2 permis expirés : ces chauffeurs sont hors service automatiquement jusqu'au renouvellement de leur permis.");
     await userEvent.click(within(banner).getByRole('button', { name: 'Afficher ces chauffeurs' }));
 
-    expect(lastQuery()).toEqual({ status: 'actif', permit_status: 'expired', page: 1, limit: 10 });
+    expect(lastQuery()).toEqual({ permit_status: 'expired', page: 1, limit: 10 });
     expect(screen.getByRole('button', { name: 'Afficher tous les chauffeurs' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -261,7 +298,9 @@ describe('Drivers — en-tête et indicateurs', () => {
     h.useDriverStats.mockReturnValue({ data: { ...STATS, expired_permits: 1 }, isLoading: false, isError: false, refetch: h.refetchStats });
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('1 permis expiré parmi');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "1 permis expiré : ce chauffeur est hors service automatiquement jusqu'au renouvellement de son permis."
+    );
   });
 
   it('shows no banner when no permit is expired', () => {
@@ -309,8 +348,10 @@ describe('Drivers — tableau et cartes', () => {
     expect(first).toHaveTextContent('Actif');
     expect(second).toHaveTextContent('Sans véhicule');
     expect(second).toHaveTextContent('Expiré');
+    expect(second).toHaveTextContent('Permis expiré');
     expect(third).toHaveTextContent('Non renseigné');
     expect(third).toHaveTextContent('Inactif');
+    expect(third).toHaveTextContent('Congé');
   });
 
   it('colors the expiry badge: green beyond 30 days, orange up to the deadline, red once expired', () => {
@@ -384,12 +425,15 @@ describe('Drivers — tableau et cartes', () => {
     expect(within(table()).queryByRole('button', { name: 'Supprimer Jean Mbarga' })).not.toBeInTheDocument();
   });
 
-  it('explains why an inactive driver cannot receive a vehicle, in the table, and hides it on the card', async () => {
+  it('explains why a driver out of service cannot receive a vehicle, in the table, and hides it on the card', async () => {
     renderPage();
 
     const blocked = within(table()).getByRole('button', { name: 'Véhicule de Paul Essomba' });
     expect(blocked).toHaveAttribute('aria-disabled', 'true');
-    expect(blocked).toHaveAccessibleDescription('Affectation impossible : chauffeur inactif');
+    expect(blocked).toHaveAccessibleDescription('Affectation impossible : hors service (Congé)');
+    expect(within(table()).getByRole('button', { name: 'Véhicule de Awa Ndiaye' })).toHaveAccessibleDescription(
+      'Affectation impossible : hors service (Permis expiré)'
+    );
     await userEvent.click(blocked);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
@@ -416,6 +460,27 @@ describe('Drivers — filtres dans l’URL', () => {
       'Catégorie D',
       'Catégorie E',
     ]);
+    expect(within(screen.getByLabelText('Motif')).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Tous les motifs',
+      'Congé',
+      'Suspension',
+      'Mise à pied',
+      'Indisponibilité temporaire',
+      'Accident',
+      'Autre motif',
+      'Permis expiré',
+    ]);
+  });
+
+  it('filters by reason through the URL, and cleans an unknown one', () => {
+    renderPage('/drivers?status_reason=mise_a_pied');
+    expect(lastQuery()).toEqual({ status_reason: 'mise_a_pied', page: 1, limit: 10 });
+    expect(screen.getByLabelText('Motif')).toHaveValue('mise_a_pied');
+  });
+
+  it('ignores an unknown reason written in the URL', () => {
+    renderPage('/drivers?status_reason=vacances');
+    expect(lastQuery()).toEqual({ page: 1, limit: 10 });
   });
 
   it('reads the filters from the URL and sends them to the API', () => {
@@ -628,14 +693,15 @@ describe('Drivers — affectation d’un véhicule', () => {
     });
     renderPage();
 
-    await userEvent.click(within(table()).getByRole('button', { name: 'Véhicule de Awa Ndiaye' }));
+    // Chauffeur en service, sans véhicule, permis D : un camion porteur lui est proposé.
+    await userEvent.click(within(table()).getByRole('button', { name: 'Véhicule de Eric Tchana' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Véhicule de Awa Ndiaye' });
+    const dialog = screen.getByRole('dialog', { name: 'Véhicule de Eric Tchana' });
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Véhicule/ }));
     await userEvent.click(within(dialog).getByRole('option', { name: /CMSRNO0006/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Affecter' }));
 
-    expect(h.assignMutate).toHaveBeenCalledWith({ id: 5, vehicleId: 9, reason: undefined }, expect.any(Object));
+    expect(h.assignMutate).toHaveBeenCalledWith({ id: 8, vehicleId: 9, reason: undefined }, expect.any(Object));
   });
 
   it('offers to remove the vehicle of a driver who has one', async () => {

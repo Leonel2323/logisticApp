@@ -18,7 +18,16 @@ describe('protection des routes', () => {
       'POST /clients',
       'POST /cash-transactions/:id/reverse',
       'GET /cash-transactions/balance',
-      'POST /containers/:id/mark-processed',
+      'POST /containers/:id/exit',
+      'POST /containers/:id/return',
+      'POST /containers/:id/mark-treated',
+      'POST /containers/:id/cancel-exit',
+      'GET /containers/:id/exit-documents',
+      'GET /containers/:id/movements/:movementId',
+      'GET /containers/:id/history/pdf',
+      'GET /exit-documents/:id/pdf',
+      'POST /exit-documents/:id/links',
+      'GET /public/exit-documents/:token',
       'POST /imports/excel',
       'GET /users',
       'POST /users',
@@ -38,11 +47,17 @@ describe('protection des routes', () => {
       'GET /drivers/:id/missions',
       'POST /drivers/:id/assign-vehicle',
       'POST /drivers/:id/unassign-vehicle',
+      'POST /drivers/:id/deactivate',
+      'POST /drivers/:id/reactivate',
       'GET /fuel/stats',
       'GET /fuel/stats/vehicle/:vehicleId',
       'GET /fuel/anomalies',
       'GET /fuel/stations',
       'GET /fuel/export',
+      'GET /dashboard/stats',
+      'GET /dashboard/charts',
+      'GET /dashboard/alerts',
+      'GET /dashboard/activity',
     ]));
     expect(all.length).toBeGreaterThan(60);
   });
@@ -66,9 +81,11 @@ describe('protection des routes', () => {
   // Permission attendue, déduite de la ressource et de la méthode HTTP.
   const RESOURCES = {
     '/users': 'users',
+    '/dashboard': 'dashboard',
     '/audit-logs': 'audit',
     '/bookings': 'bookings',
     '/containers': 'containers',
+    '/exit-documents': 'containers',
     '/imports': 'imports',
     '/clients': 'clients',
     '/vehicles': 'vehicles',
@@ -83,7 +100,14 @@ describe('protection des routes', () => {
   };
   const ACTIONS = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
   const SPECIAL = {
-    'POST /containers/:id/mark-processed': 'containers:process',
+    'POST /containers/:id/exit': 'containers:process',
+    'POST /containers/:id/return': 'containers:process',
+    'POST /containers/:id/mark-treated': 'containers:process',
+    'POST /containers/:id/cancel-exit': 'containers:unprocess',
+    // Bons de sortie : lire = lire les conteneurs ; partager ou révoquer un lien = les traiter.
+    'GET /exit-documents/:id/links': 'containers:process',
+    'POST /exit-documents/:id/links': 'containers:process',
+    'DELETE /exit-documents/:id/links/:linkId': 'containers:process',
     'POST /containers/:id/cancel-processing': 'containers:unprocess',
     'POST /cash-transactions/:id/reverse': 'cash:reverse',
     'POST /users/:id/reset-password': 'users:update',
@@ -95,6 +119,9 @@ describe('protection des routes', () => {
     'POST /vehicles/:id/attach-to-tractor': 'vehicles:update',
     'POST /drivers/:id/assign-vehicle': 'drivers:assign',
     'POST /drivers/:id/unassign-vehicle': 'drivers:assign',
+    // Mise hors service (motif tracé) et remise en service : comme une modification de la fiche.
+    'POST /drivers/:id/deactivate': 'drivers:update',
+    'POST /drivers/:id/reactivate': 'drivers:update',
     'GET /fuel/anomalies': 'fuel:anomalies',
     // Page d'import : une seule permission pour lire l'historique, téléverser, partager ou supprimer.
     'GET /imports/files': 'imports:create',

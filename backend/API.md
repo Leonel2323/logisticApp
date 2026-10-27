@@ -1,7 +1,7 @@
 # API SOBRO Logistics
 
 Référence des endpoints du backend Express : auth, comptes, permissions, bookings, conteneurs,
-import Excel, caisse et journal d'audit.
+import Excel, caisse, journal d'audit et tableau de bord.
 Les exemples de réponses ont la forme exacte renvoyée par l'API. Les valeurs
 métier (numéros, compagnies, clients) sont fictives.
 
@@ -18,6 +18,7 @@ métier (numéros, compagnies, clients) sont fictives.
 - [Import Excel](#import-excel)
 - [Caisse](#caisse)
 - [Journal d'audit](#journal-daudit)
+- [Tableau de bord](#tableau-de-bord)
 - [Récapitulatif des routes](#récapitulatif-des-routes)
 
 ## Généralités
@@ -93,7 +94,8 @@ n'apparaît jamais sur deux pages ni ne disparaît entre deux pages.
 
 ### Codes d'erreur
 
-Les messages sont en français. Une erreur SQL brute n'est jamais renvoyée.
+Les messages sont **écrits en français** et rendus dans la langue de l'utilisateur (voir « Langue » ci-dessous).
+Une erreur SQL brute n'est jamais renvoyée.
 
 | Code | Cas |
 |---|---|
@@ -115,6 +117,21 @@ Exemple de 400 :
 ```
 
 Les champs inconnus d'un payload sont ignorés sans erreur. Seule exception : `status` sur un booking, refusé avec un 400.
+
+### Langue
+
+Chaque compte a une langue, `language` : `fr` (par défaut) ou `en`. Elle décide des textes de l'interface et des
+**messages du serveur** (erreurs, validation) : la réponse est traduite d'après le message français, par un
+catalogue (`backend/src/locales/en.js`) — correspondance exacte, puis modèles pour les valeurs variables (plaque,
+numéro, nombre). Un message qui n'est pas encore au catalogue reste en français : jamais une réponse vide.
+
+- **Connecté** : la langue du compte fait foi, quel que soit l'en-tête `Accept-Language`.
+- **Avant connexion** (`POST /auth/login`, route inconnue, jeton absent) : l'en-tête `Accept-Language` du navigateur
+  (`en`, `en-GB`… → anglais ; sinon français). Les q-values sont respectées (`en;q=0` refuse l'anglais).
+- Les **données** (noms, numéros, statuts sous forme de codes) ne sont jamais traduites : l'écran les met en forme
+  dans la langue de l'utilisateur.
+- Un utilisateur change **sa** langue avec [`PATCH /auth/me`](#patch-authme) ; l'effet est immédiat (le compte est relu
+  à la requête suivante).
 
 ### Dates
 
@@ -151,6 +168,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 |---|---|---|---|---|
 | Comptes (`users:*`) | CRU + désactivation | R | — | — |
 | Journal d'audit (`audit:read`) | R | — | — | — |
+| Tableau de bord (`dashboard:read`) | R\*\* | R\*\* | R\*\* | R\*\* |
 | Bookings (`bookings:*`) | CRUD | CRU | R | R |
 | Conteneurs (`containers:*`) | CRUD | CRU | CRU\* | R |
 | Marquer traité (`containers:process`) | ✓ | ✓ | ✓ | — |
@@ -172,6 +190,10 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Plan comptable (`accounts:*`) | CRUD | R | R | R |
 | Embeddings du chatbot (`embeddings:*`) | CRUD | R | R | R |
 
+\*\* Chaque bloc du tableau de bord exige en plus la permission de sa source : un rôle ne voit jamais
+ce qu'il ne pourrait pas lire ailleurs (caisse : pas d'`operator` ; anomalies de carburant :
+`admin` et `supervisor`). Voir [Tableau de bord](#tableau-de-bord).
+
 \* L'`operator` ne modifie que les conteneurs **qu'il a créés** et qui ne sont **pas encore traités**
 (sinon **403**). Il peut en revanche marquer traité n'importe quel conteneur. Techniquement :
 `containers:update` ouvre la route, et seule `containers:update_any` (admin, supervisor) lève la
@@ -192,13 +214,15 @@ Plan comptable et embeddings ne s'écrivent pas depuis l'exploitation.
 | `PUT`, `PATCH` | `update` | `PUT /bookings/:id` → `bookings:update` |
 | `DELETE` | `delete` | `DELETE /expenses/:id` → `expenses:delete` |
 
-Exceptions : `POST /containers/:id/mark-processed` → `containers:process` ;
-`POST /containers/:id/cancel-processing` → `containers:unprocess` ;
+Exceptions : `POST /containers/:id/exit`, `/return`, `/mark-treated` → `containers:process` ;
+`POST /containers/:id/cancel-exit` et `/cancel-processing` → `containers:unprocess` ;
+`GET`, `POST` et `DELETE /exit-documents/:id/links…` → `containers:process` ;
 `PATCH /users/:id` et `POST /users/:id/reset-password` → `users:update` ;
 `POST /vehicles/:id/assign-driver` et `POST /vehicles/:id/unassign-driver` → `vehicles:assign` ;
 `POST /vehicles/:id/end-mission` → `vehicles:end_mission` ;
 `POST /vehicles/:id/maintenance`, `/end-maintenance` et `/attach-to-tractor` → `vehicles:update` ;
 `POST /drivers/:id/assign-vehicle` et `POST /drivers/:id/unassign-vehicle` → `drivers:assign` ;
+`POST /drivers/:id/deactivate` et `POST /drivers/:id/reactivate` → `drivers:update` ;
 `GET /fuel/anomalies` → `fuel:anomalies`.
 
 Cette matrice est vérifiée automatiquement : un test envoie une requête réelle sur chaque route
@@ -244,6 +268,7 @@ curl -X POST http://localhost:5000/api/auth/login \
       "is_active": true,
       "can_import": false,
       "must_change_password": false,
+      "language": "fr",
       "created_at": "2026-10-09T10:12:00.000Z",
       "updated_at": "2026-10-09T10:12:00.000Z",
       "permissions": ["accounts:create", "accounts:delete", "...", "vehicles:update"]
@@ -276,6 +301,7 @@ permissions effectives, sans `password_hash`.
     "is_active": true,
     "can_import": false,
     "must_change_password": false,
+    "language": "fr",
     "created_at": "2026-10-09T10:12:00.000Z",
     "updated_at": "2026-10-09T10:12:00.000Z",
     "permissions": ["accounts:create", "accounts:delete", "...", "vehicles:update"]
@@ -297,17 +323,28 @@ Le JWT est sans état : la déconnexion consiste, côté client, à supprimer le
 
 ### `PATCH /auth/me`
 
-Mon profil : chaque utilisateur connecté, quel que soit son rôle, modifie **son propre nom**. Le
-rôle, le statut, la délégation et l'e-mail ne se modifient pas ici (réservés à l'admin) : envoyés,
-ils sont ignorés. Changement journalisé (`user.profile_update`, avant/après).
+Mon profil : chaque utilisateur connecté, quel que soit son rôle, modifie **son propre nom**, **sa langue** et
+**son adresse e-mail**. Le rôle, le statut et la délégation ne se modifient pas ici (réservés à l'admin) : envoyés,
+ils sont ignorés. Changement journalisé (`user.profile_update`, avant/après, seulement ce qui a changé ; jamais le
+mot de passe).
 
 | Champ | Type | Règle |
 |---|---|---|
-| `full_name` | string | requis, 2 à 255 caractères (espaces de début et de fin retirés) |
+| `full_name` | string | facultatif, 2 à 255 caractères (espaces de début et de fin retirés) |
+| `language` | string | facultatif : `fr` ou `en` |
+| `email` | string | facultatif : adresse valide (voir ci-dessous), 254 caractères au plus, enregistrée en minuscules, unique |
+| `current_password` | string | **requis avec `email`** : l'adresse est l'identifiant de connexion, le mot de passe actuel est revérifié |
 
-**200** : le compte, avec ses `permissions` (même forme que `GET /auth/me`).
+**Adresse e-mail (règle unique de l'API)** : espaces retirés, minuscules, format strict (`nom@domaine.extension`,
+extension existante, ni point en début/fin de partie locale ni points consécutifs), 254 caractères au plus. La même
+règle s'applique à la connexion, à la création et à la modification d'un compte, aux clients et aux chauffeurs.
 
-**Erreurs** : **400** `"Le nom complet est requis."` ; **401** sans session valide.
+Au moins un champ est requis. Rien n'est écrit (ni journalisé) si la valeur envoyée est déjà la bonne (une adresse
+identique à l'actuelle ne demande pas le mot de passe).
+
+**200** : le compte, avec sa `language` et ses `permissions` (même forme que `GET /auth/me`).
+
+**Erreurs** : **400** `"Aucune modification à enregistrer."` (aucun champ modifiable envoyé), `"La langue doit être fr (français) ou en (anglais)."`, validation du nom, `"L'adresse e-mail n'est pas valide."`, `"Le mot de passe actuel est requis pour changer d'adresse e-mail."`, `"Le mot de passe actuel est incorrect."` ; **401** sans session valide ; **409** `"Cet email est déjà utilisé."` (adresse prise par un autre compte, contrôlée **après** le mot de passe : sans lui, rien n'indique qu'un compte existe).
 
 ### `POST /auth/change-password`
 
@@ -388,6 +425,7 @@ Rôle : `admin`. Le compte devra changer son mot de passe à la première connex
 | `email` | string | requis, adresse valide, unique (casse ignorée) |
 | `role` | string | requis : `admin`, `supervisor`, `operator` ou `viewer` |
 | `can_import` | booléen | facultatif ; `true` seulement pour un `supervisor` |
+| `language` | string | facultatif : `fr` (par défaut) ou `en` |
 | `temporary_password` | string | requis, 12 caractères minimum, 72 octets maximum |
 
 Le mot de passe temporaire est choisi par l'admin et transmis par lui à l'utilisateur ; l'API ne le
@@ -401,8 +439,11 @@ renvoie jamais.
 
 ### `PATCH /users/:id`
 
-Rôle : `admin`. Champs facultatifs, au moins un : `full_name`, `role`, `can_import`, `is_active`.
-L'e-mail et le mot de passe ne se modifient pas par cette route.
+Rôle : `admin`. Champs facultatifs, au moins un : `full_name`, `email`, `role`, `can_import`, `is_active`.
+Le mot de passe ne se modifie pas par cette route (voir `reset-password`). L'administrateur corrige l'**adresse
+e-mail** de n'importe quel compte (règle de format de `PATCH /auth/me`) ; l'ancienne et la nouvelle adresse figurent au
+journal (`user.update`, avant/après). Les sessions déjà ouvertes restent valides (le compte est relu par son identifiant,
+comme pour un changement de rôle).
 
 La modification s'applique **immédiatement** : le compte concerné voit ses nouveaux droits (ou est
 déconnecté, s'il est désactivé) dès sa requête suivante. Un `supervisor` qui change de rôle perd
@@ -413,6 +454,7 @@ la délégation de l'import.
 **Erreurs**
 - **400** : modification vide (`"Indiquez au moins un champ à modifier."`), délégation à un autre rôle que `supervisor`.
 - **404** `"Utilisateur introuvable."`
+- **400** `"L'adresse e-mail n'est pas valide."` ; **409** `"Cet email est déjà utilisé."` (aussi quand deux changements simultanés visent la même adresse).
 - **409** `"Vous ne pouvez pas désactiver votre propre compte."`, `"Vous ne pouvez pas modifier votre propre rôle."`
 - **409** `"Impossible : c'est le dernier administrateur actif."` : la plateforme garde toujours au moins un admin actif (vérifié sous verrou, même si deux admins agissent en même temps).
 
@@ -434,7 +476,10 @@ Un booking (réservation portuaire) regroupe des conteneurs. Son **statut est ca
 |---|---|
 | `cloture` | au moins un conteneur, tous traités, et autant que prévu (restants = 0) |
 | `retard` | des conteneurs restent à enlever et `end_date` est dépassée (date du jour à Douala) |
-| `en_cours` | tous les autres cas, dont un booking vide sans quantité prévue |
+| `en_cours` | le traitement a commencé : au moins un conteneur `en_cours` (sorti, traitement non terminé) ou déjà traité, sans que le booking soit clôturé ni en retard |
+| `en_attente` | sinon, rien n'a commencé : booking à sa création, conteneurs sur le parc, dont un booking vide sans quantité prévue |
+
+Ordre de priorité : `cloture`, `retard`, `en_cours`, `en_attente` (un booking en retard le reste, même avec un conteneur en cours).
 
 **Quantités.** `planned_quantity` est le nombre de conteneurs **prévus** (QTE_BK), saisi à la
 création. Les **rattachés** sont les conteneurs enregistrés sur le booking, les **enlevés** ceux qui
@@ -455,7 +500,7 @@ Paramètres de query, tous facultatifs :
 
 | Paramètre | Règle |
 |---|---|
-| `status` | `en_cours`, `cloture` ou `retard` |
+| `status` | `en_attente`, `en_cours`, `retard` ou `cloture` |
 | `shipping_company` | égalité exacte |
 | `client_id` | entier positif |
 | `search` | contenu dans le numéro de booking, la compagnie **ou le nom du client** (sans tenir compte de la casse ; `%` et `_` sont cherchés tels quels) |
@@ -496,7 +541,7 @@ curl "http://localhost:5000/api/bookings?status=retard&page=1&limit=20" -H "Auth
 }
 ```
 
-**Erreur 400** : `"status doit être l'une des valeurs suivantes : en_cours, cloture, retard."`
+**Erreur 400** : `"status doit être l'une des valeurs suivantes : en_attente, en_cours, retard, cloture."`
 
 ### `GET /bookings/shipping-companies`
 
@@ -520,7 +565,7 @@ périmètre que `GET /bookings` sans filtre. Chaque statut figure, même à zér
   "success": true,
   "data": {
     "total": 114,
-    "by_status": { "en_cours": 47, "retard": 44, "cloture": 23 },
+    "by_status": { "en_attente": 28, "en_cours": 19, "retard": 45, "cloture": 23 },
     "remaining_containers": 323,
     "late_containers": 109
   },
@@ -654,7 +699,7 @@ curl -X POST http://localhost:5000/api/bookings \
   -d '{"booking_number":"ZU1400003","shipping_company":"MSC","client_id":90,"start_date":"2026-10-10","end_date":"2026-10-31","planned_quantity":12}'
 ```
 
-**201** : le booking créé, avec `"status": "en_cours"` (il n'a encore aucun conteneur) et son auteur
+**201** : le booking créé, avec `"status": "en_attente"` (il n'a encore aucun conteneur) et son auteur
 (`created_by`). Les champs sont ceux de [`GET /bookings`](#get-bookings).
 
 Les bookings **importés** (Excel) gardent le numéro du fichier ; leur date de fin et leur quantité
@@ -924,20 +969,30 @@ Rôle : `admin`. La suppression est définitive.
 | `type` | `40HC` (High Cube), `40FT`, `20FT`, `10FT` |
 | `state` | `PLEIN`, `VIDE` |
 | `category` | `standard` (par défaut), `reefer`, `open_top`, `flat_rack`, `conteneur_citerne` |
-| `is_processed` | `true` une fois le conteneur traité (enlevé) |
+| `status` | cycle de vie : `en_attente` (arrivé sur le parc), `en_cours` (au moins une sortie, traitement non terminé), `traite` (terminé) |
+| `is_processed` | `true` si et seulement si `status` vaut `traite` (conservé pour les lectures existantes) |
+| `last_movement_type` | `IN` ou `OUT` : sens du dernier mouvement actif |
+
+**Cycle de vie.** Chaque conteneur naît avec son mouvement `IN` d'**arrivée** (date d'arrivée donnée, sinon
+maintenant) et le statut `en_attente`. Une **sortie** (`OUT`) le rend `en_cours`, ou `traite` si elle termine
+le traitement. Un retour (`IN`) d'un conteneur `en_cours` le laisse `en_cours`. **Seul un conteneur dont le
+dernier mouvement est une sortie peut être `traite`.** Les mouvements alternent : arrivée = rang impair,
+sortie = rang pair (`seq`) ; la base garantit les règles (contraintes et index unique par rang actif), y
+compris pour deux requêtes simultanées. Un statut ou un mouvement ne se modifie jamais par `PUT`.
 
 ### `GET /containers`
 
-Paramètres de query, tous facultatifs : `type`, `state`, `category`, `booking_id`, `client_id`,
-`is_processed` (`true` ou `false`), `search` (1 à 100 caractères : numéro de conteneur, marchandise
+Paramètres de query, tous facultatifs : `type`, `state`, `status` (`en_attente`, `en_cours` ou `traite`),
+`movement` (dernier mouvement : `IN` sur le parc, `OUT` sorti), `category`, `booking_id`, `client_id`, `is_processed` (`true` ou `false`), `search` (1 à 100 caractères : numéro de conteneur, marchandise
 ou numéro de booking, sans tenir compte de la casse), `page`, `limit` (10 par défaut). Les conteneurs
 les plus récents sont renvoyés en premier (départage par `id`, pour des pages stables).
 
 Chaque ligne ajoute `booking_number`, `booking_deleted_at` (date de suppression du booking, sinon
 `null`), `client_name` et `client_code` (expéditeur propre du conteneur, `null` sans),
 `booking_client_id` et `booking_client_name` (client du booking), `consignee_name` et
-`consignee_code` (client destinataire, `null` sans) et `has_movements` (`true` si le conteneur a un
-historique de mouvements, même annulé : sa suppression sera refusée).
+`consignee_code` (client destinataire, `null` sans), `last_movement_at` (date du dernier mouvement actif,
+que la colonne « Mouvement » affiche avec `last_movement_type`) et `has_movements` (`true` si le conteneur a
+un historique **au-delà de son arrivée** : une sortie, même annulée ; sa suppression sera refusée).
 
 **Expéditeur et destinataire.** `client_id` est le client **expéditeur** : facultatif, par défaut
 celui du booking. `consignee_client_id` est le client **destinataire**, à qui la marchandise est
@@ -983,12 +1038,13 @@ Pour obtenir seulement le total, utiliser `?limit=1` et lire `pagination.total`.
 ### `GET /containers/stats`
 
 Indicateurs de la liste (cartes de filtrage) : conteneurs par état, sur le même périmètre que
-`GET /containers` sans filtre. `pending` : conteneurs non traités. Chaque état figure, même à zéro.
+`GET /containers` sans filtre. `pending` : conteneurs non traités ; `by_status` : par statut du cycle de vie ; `by_movement` : par dernier mouvement
+(`IN` sur le parc, `OUT` sorti, traités compris). Chaque état, statut et mouvement figure, même à zéro.
 
 **200**
 
 ```json
-{ "success": true, "data": { "total": 516, "by_state": { "PLEIN": 423, "VIDE": 93 }, "pending": 323 }, "error": null }
+{ "success": true, "data": { "total": 517, "by_state": { "PLEIN": 423, "VIDE": 94 }, "by_status": { "en_attente": 323, "en_cours": 0, "traite": 194 }, "by_movement": { "IN": 323, "OUT": 194 }, "pending": 323 }, "error": null }
 ```
 
 ### `GET /containers/:id`
@@ -1000,7 +1056,12 @@ Le conteneur, avec :
 - `client` : le client expéditeur propre, ou `null` (l'expéditeur est alors celui du booking) ;
 - `consignee` : le client destinataire, ou `null` ;
 - `movements` : ses mouvements, du plus récent au plus ancien (voir
-  [`GET /containers/:id/movements`](#get-containersidmovements)).
+  [`GET /containers/:id/movements`](#get-containersidmovements)) ;
+- `dwell` : le **temps de séjour** (KPI), du **premier IN** actif au **dernier OUT** actif, calculé à la lecture (jamais
+  stocké) : `{ started_at, ended_at, minutes, state, reconstructed }`. `state` : `on_yard` (dernier mouvement IN : la
+  durée court jusqu'à maintenant, `ended_at` nul), `provisional` (sorti sans être traité : il peut revenir), `final`
+  (traité). `reconstructed` : une date vient de l'historique repris (durée indicative). Les mouvements annulés ne comptent
+  pas ; l'ordre est celui du cycle (`seq`). `null` sans arrivée active.
 
 ```json
 {
@@ -1073,7 +1134,7 @@ Rôles : `admin`, `supervisor` ou `operator` (saisie terrain).
 | `client_id` | entier ou `null` | client **expéditeur** existant ; absent : celui du booking |
 | `consignee_client_id` | entier ou `null` | client **destinataire** existant |
 | `merchandise` | string ou `null` | 255 caractères maximum |
-| `arrival_datetime` | date ISO ou `null` | l'écran propose la date et l'heure de l'ouverture du formulaire (Douala) |
+| `arrival_datetime` | date ISO ou `null` | date de l'arrivée (mouvement `IN`) ; l'écran propose la date et l'heure de l'ouverture du formulaire (Douala), à défaut le serveur prend maintenant |
 
 ```bash
 curl -X POST http://localhost:5000/api/containers \
@@ -1081,7 +1142,7 @@ curl -X POST http://localhost:5000/api/containers \
   -d '{"container_number":"TCNU0000003","type":"40FT","state":"PLEIN","booking_id":199}'
 ```
 
-**201** : le conteneur créé, avec `"is_processed": false`. Les champs sont ceux de la liste.
+**201** : le conteneur créé, avec `"status": "en_attente"`, `"is_processed": false` et `"last_movement_type": "IN"`. Son mouvement `IN` d'arrivée est écrit dans la même transaction : `arrival_datetime` (maintenant par défaut) en est la date, l'auteur le sien. Un statut ou un mouvement envoyé par le client est ignoré. Les champs sont ceux de la liste.
 
 **Erreurs**
 - **400** `"Le type doit être 40HC, 40FT, 20FT ou 10FT."`, `"L'état doit être PLEIN ou VIDE."`, `"Le numéro de conteneur doit être alphanumérique."`...
@@ -1102,12 +1163,15 @@ entre le contrôle et la modification.
 
 **Erreurs**
 - **403** `"Vous ne pouvez modifier que les conteneurs que vous avez créés et qui ne sont pas encore traités."`
-- **400** `"Aucune modification à enregistrer."` (corps vide), et les erreurs de la création.
+- **400** `"Aucune modification à enregistrer."` (corps vide), `"L'arrivée est enregistrée avec le conteneur : elle ne peut plus être modifiée."` (`arrival_datetime` envoyé : l'arrivée est un mouvement de l'historique, en ajout seul), et les erreurs de la création.
 - 404 (conteneur, booking ou client introuvable), 409.
 
 ### `DELETE /containers/:id`
 
-Rôle : `admin`. C'est une suppression **définitive**.
+Rôle : `admin`. C'est une suppression **définitive**, possible seulement pour un conteneur **jamais sorti** : son historique se
+réduit à son arrivée (créé par erreur), qui part avec lui, dans la même transaction (la ligne du conteneur est
+verrouillée ; la protection « ajout seul » n'est levée que pour cette transaction). Dès qu'une sortie existe, même
+annulée, l'historique est conservé.
 
 **204** sans corps.
 
@@ -1117,49 +1181,115 @@ Rôle : `admin`. C'est une suppression **définitive**.
 - **404**
 - **403**
 
-### `POST /containers/:id/mark-processed`
+### `POST /containers/:id/exit`
 
-Rôles : `admin`, `supervisor` ou `operator`, sur tout conteneur non traité. Marque le conteneur
-comme traité et enregistre un mouvement `IN`, dans une seule transaction. La date du traitement est
-**celle du serveur**, et l'auteur du mouvement (`user_id`) est **l'utilisateur connecté** : une date
-ou un auteur envoyés par le client sont ignorés.
+Rôles : `admin`, `supervisor` ou `operator` (`containers:process`). Remplace l'ancienne route `mark-processed` (supprimée : **404**).
+Enregistre la **sortie** (`OUT`) d'un conteneur **sur le parc** (dernier mouvement `IN`) et **émet son bon de sortie**, dans une seule
+transaction (mouvement, statut, mission, véhicule, bon, journal d'audit). La date est **celle du serveur**, l'auteur est **l'utilisateur
+connecté** : une date, un auteur ou un numéro envoyés par le client sont ignorés.
 
 | Champ | Type | Règle |
 |---|---|---|
-| `vehicle_id` | entier ou `null` | facultatif, véhicule existant, non supprimé et **disponible** |
-| `driver_id` | entier ou `null` | facultatif, chauffeur existant ; à défaut, le chauffeur affecté au véhicule |
+| `vehicle_id` | entier | **requis**, véhicule existant, non supprimé et **disponible** |
+| `driver_id` | entier ou `null` | chauffeur en service ; à défaut, celui du véhicule (**obligatoire** : sans l'un ni l'autre, refus) |
+| `destination_type` | string | **requis** : `client`, `parc`, `terminal` ou `autre` |
+| `destination_name` | string | **requis**, 150 caractères au plus |
+| `destination_address` | string | facultatif, 255 |
+| `reason` | string | **requis** : `livraison`, `export`, `transfert`, `retour_vide` ou `autre` |
+| `reason_note` | string | **requis si** `reason = autre`, 255 |
+| `vessel_name` | string | **requis si** `reason = export` (interdit sinon), 100 |
+| `voyage_number` | string | facultatif, **export seulement**, 50 |
+| `seal_number` | string | **requis pour un conteneur `PLEIN`** (il part plombé), facultatif pour un `VIDE`, 50 |
+| `notes` | string | **requis**, 3 à 500 caractères (« RAS » s'il n'y a rien à signaler) |
+| `assign_driver` | booléen | facultatif (`false` par défaut) : le chauffeur (`driver_id` **requis** alors) devient le chauffeur attitré du véhicule. Droit `vehicles:assign` (admin, supervisor) ; véhicule **sans chauffeur** seulement |
+| `processed` | booléen | **requis** : `true` → le conteneur devient `traite` ; `false` → `en_cours` (sorti, non traité) |
 
-Avec un véhicule, le traitement ouvre sa **mission** (table `vehicle_missions`) et le véhicule passe
-`en_mission` ; elle se termine par [`end-mission`](#post-vehiclesidend-mission). Un véhicule ne
-porte qu'**une mission à la fois** (index unique partiel en base). Un camion porteur (`PORTEUR`)
-ne transporte que des conteneurs `20FT` ou `10FT`.
+Le **bon de sortie** porte un numéro `BS-AAAA-NNNNNN` (année de Douala, **sans trou** : le compteur est dans la transaction de la
+sortie), un code de vérification imprimé dans son QR, et un **instantané figé** (conteneur, booking, expéditeur et destinataire, véhicule,
+chauffeur avec téléphone complet, émetteur) : il ne change plus si une fiche change. Il est **en ajout seul** (trigger) : seule son
+annulation, avec celle de la sortie, est permise. La sortie ouvre la mission du véhicule (`en_mission`).
 
-**200** : le conteneur, avec `"is_processed": true` et `departure_datetime` renseignée.
+**Affectation durable** (`assign_driver: true`) : écrite dans la même transaction, **après** la sortie, avec la même règle que
+`POST /vehicles/:id/assign-driver` (chauffeur actif, ne conduisant pas un autre véhicule) et sa propre entrée de journal
+`vehicle.assign_driver` (sur le véhicule, motif « Affecté lors de la sortie du conteneur … (bon …) »). Un refus annule toute la sortie.
 
-Les stats du booking (`QTE_ENL`, `SOLDE`, statut) en tiennent compte immédiatement.
+**201** : `{ "container": { …, "movement_id": 31 }, "exit_document": { "id": 4, "document_number": "BS-2026-000012", … }, "driver_assignment": null }`
+(`driver_assignment` : `{ vehicle_id, plate_number, driver_id, driver_name }` quand le chauffeur a été affecté) 
+(le code de vérification n'est jamais renvoyé par l'API JSON).
 
-**Erreurs**
-- **409** `"Ce conteneur est déjà marqué comme traité."`, y compris si deux requêtes arrivent en même
-  temps : un seul mouvement `IN` actif peut exister par conteneur (garanti aussi par la base).
-- **409** `"Le véhicule TRSRLT0018 est déjà en mission : terminez-la avant de lui confier un autre conteneur."` ;
-  `"Le véhicule TRSRLT0018 est en maintenance : il ne peut pas partir en mission."` ;
-  `"Le camion porteur CMSRLT0001 transporte des conteneurs de 20 pieds au plus : ce conteneur est un 40FT. Choisissez un tracteur + semi-remorque."` ;
-  `"SRCE0007 est une remorque seule (ancien type) : choisissez le tracteur qui la tire, ou un camion porteur."`
-- **404** `"Conteneur introuvable."`, `"Le véhicule #7 n'existe pas."`, `"Le chauffeur #8 n'existe pas."`
-- **403**
+**Erreurs** : **400** (champ manquant : `"Le véhicule est requis pour une sortie."`, `"Le navire est requis pour un export."`,
+`"Précisez le motif de la sortie."`, `"Indiquez si le conteneur est traité."`, `"Les observations sont requises."`,
+`"Le numéro de plomb est obligatoire pour un conteneur plein."`…) ; **404** (`"Conteneur introuvable."`, véhicule ou
+chauffeur inconnu) ; **409** (`"Ce conteneur est déjà sorti : enregistrez son retour avant une nouvelle sortie."`,
+`"Ce conteneur est déjà marqué comme traité."`, véhicule en mission ou en maintenance, camion porteur pour un conteneur de plus de
+20 pieds, chauffeur inactif, modification simultanée, `"Le véhicule … a déjà un chauffeur affecté : l'affectation durable ne concerne qu'un
+véhicule sans chauffeur."`, chauffeur conduisant un autre véhicule) ; **403** (dont `"Vous n'avez pas le droit d'affecter un chauffeur à un
+véhicule."` : `assign_driver` sans `vehicles:assign`, rien n'est écrit).
+
+### `POST /containers/:id/return`
+
+Rôles : `containers:process`. **Retour sur le parc** (`IN`) d'un conteneur sorti sans être traité : il reste `en_cours`, la mission du
+véhicule se termine (il redevient `disponible`). Corps facultatif : `vehicle_id`, `driver_id` (transporteur extérieur possible).
+**200** : le conteneur (avec `movement_id`). **409** `"Ce conteneur est déjà sur le parc."` ; `"Ce conteneur est traité : annulez son traitement…"`.
+
+### `POST /containers/:id/mark-treated`
+
+Rôles : `containers:process`. Marque `traite` un conteneur **déjà sorti** (dernier mouvement `OUT`), **sans nouveau mouvement**. Corps vide.
+**200** : le conteneur. **409** `"Seul un conteneur sorti peut être marqué comme traité : enregistrez d'abord sa sortie."` ; `"Ce conteneur est déjà marqué comme traité."`.
+
+### `POST /containers/:id/cancel-exit`
+
+Rôles : `admin` ou `supervisor` (`containers:unprocess`). Annule la **dernière sortie** d'un conteneur sorti (`en_cours`) ou traité : le
+mouvement est marqué annulé, **le bon de sortie aussi** (même transaction : « ANNULÉ » sur le PDF, lien de partage inchangé mais affichant
+l'annulation), la mission est annulée et le véhicule libéré. Corps : `{ "reason": "…" }` (3 à 500 caractères). **200** : le conteneur, avec
+`cancelled_movement_id`, `freed_vehicle_id` et `cancelled_document_number`. **409** `"Ce conteneur n'est pas sorti : il n'y a aucune sortie à annuler."`.
+
+### `GET /containers/:id/movements/:movementId`
+
+Rôle : `containers:read` (tous). **Rapport d'un mouvement** (l'action « Voir » de l'historique), selon qu'il s'agit d'une
+entrée ou d'une sortie. Les deux identifiants sont contrôlés avant tout accès à la base (**400** `"L'identifiant du mouvement doit
+être un nombre."`…).
+
+| Champ | Contenu |
+|---|---|
+| `container` | `{ id, container_number, type, state, category, status, is_processed }` |
+| `movement` | `{ id, seq, kind, movement_type, movement_datetime, source, created_at, user_full_name, cancelled_at, cancelled_by_full_name, cancel_reason }` ; `kind` : `arrival` (premier IN actif), `return` (IN suivant : entrée validée), `exit` (OUT) |
+| `vehicle` / `driver` | véhicule (`id, plate_number, trailer_plate_number, type`) et chauffeur (`id, name, phone, permit_number`, téléphone complet E.164) ; pour une sortie avec bon, **ceux figés sur le bon** ; `null` sans |
+| `mission` | sortie : mission du véhicule `{ id, started_at, ended_at, cancelled_at, ended_by_full_name, state }` (`open`, `ended`, `cancelled`) ; `null` sinon |
+| `exit_document` | sortie : son bon (sans instantané ni code), avec `issued_by_name` ; `null` sinon |
+| `previous` / `next` | mouvements actifs voisins `{ id, movement_type, movement_datetime }` (`null` pour un mouvement annulé) |
+| `span` | ce qui a suivi : `{ kind, from, to, minutes, outcome }` (`kind` : `yard` ou `outside`) ; `outcome` : `left` / `on_yard` (après une entrée), `returned` / `outside` / `final` (après une sortie ; `final` : dernière sortie d'un conteneur traité, `minutes` nul) ; `null` pour un mouvement annulé |
+| `dwell` | le temps de séjour du conteneur (voir [`GET /containers/:id`](#get-containersid)) |
+
+**404** `"Conteneur introuvable."` ; `"Mouvement introuvable."` (inconnu, ou mouvement d'un autre conteneur).
+
+### `GET /containers/:id/history/pdf`
+
+Rôle : `containers:read` (tous). **Historique complet** du conteneur en PDF (A4, plusieurs pages si besoin) : fiche,
+rattachement (expéditeur et destinataire avec téléphone complet), compteurs (temps de séjour, sorties, retours, bons dont
+annulés), puis chaque mouvement du plus ancien au plus récent (bon, destination et motif, navire, plomb, annulation avec
+motif). En-tête du tableau répété et « Page x / y » sur chaque page. Query : `lang` (`fr` ou `en`, par défaut la langue du
+compte), `download=1` (pièce jointe ; sinon affiché, pour l'impression). Nom : `historique-<numéro>.pdf` ; jamais mis en cache.
+**404** `"Conteneur introuvable."` ; **400** (langue inconnue).
+
+### `GET /containers/:id/exit-documents`
+
+Rôle : `containers:read`. Les bons de sortie du conteneur, du plus récent au plus ancien (annulés compris). **404** si le conteneur n'existe pas.
 
 ### `POST /containers/:id/cancel-processing`
 
-Rôles : `admin` ou `supervisor`. Annule un traitement fait par erreur : le conteneur redevient « à
-traiter » (`is_processed: false`, `departure_datetime: null`) et son mouvement `IN` est **marqué
-annulé** (`cancelled_at`, `cancelled_by`, `cancel_reason`), jamais supprimé. Les stats du booking
-reculent aussitôt, et le conteneur peut être traité de nouveau.
+Annule aussi le **bon de sortie** de cette sortie.
+
+Rôles : `admin` ou `supervisor`. Annule un traitement fait par erreur : la **dernière sortie** (`OUT`) est **marquée
+annulée** (`cancelled_at`, `cancelled_by`, `cancel_reason`), jamais supprimée. Le conteneur redevient `en_attente`
+(`is_processed: false`, `departure_datetime: null`, `last_movement_type: "IN"`), ou `en_cours` s'il a une autre sortie
+active. Les stats du booking reculent aussitôt, et le conteneur peut être traité de nouveau.
 
 | Champ | Type | Règle |
 |---|---|---|
 | `reason` | string | requis, 3 à 500 caractères |
 
-La mission née de ce traitement est annulée ; si elle était en cours, le véhicule redevient
+La mission née de cette sortie est annulée ; si elle était en cours, le véhicule redevient
 `disponible`.
 
 **200** : le conteneur, avec `cancelled_movement_id` (le mouvement annulé) et `freed_vehicle_id`
@@ -1172,12 +1302,51 @@ La mission née de ce traitement est annulée ; si elle était en cours, le véh
 - **409** `"Impossible : le booking de ce conteneur a été supprimé."`
 - **403** pour l'`operator` et le `viewer`.
 
+## Bons de sortie
+
+Document numéroté, **figé**, émis à chaque [sortie](#post-containersidexit) : PDF A4 (français ou anglais, QR de vérification, blocs de
+signature, filigrane « ANNULÉ » quand la sortie est annulée), imprimable et partageable avec le chauffeur par un **lien qui expire**.
+Lecture : `containers:read` ; partager ou révoquer un lien : `containers:process`.
+
+### `GET /exit-documents/:id`
+Le bon (saisies + `snapshot`), sans code de vérification. **404** `"Bon de sortie introuvable."`.
+
+### `GET /exit-documents/:id/pdf?lang=fr|en&download=1`
+Le PDF (`application/pdf`, `Cache-Control: private, no-store`). `lang` : langue du document (par défaut celle du compte, sinon celle du bon) ;
+`download=1` : `Content-Disposition: attachment` (sinon `inline`). Nom : `bon-de-sortie-BS-AAAA-NNNNNN.pdf`.
+
+### `GET /exit-documents/destinations?q=`
+Lieux de destination déjà utilisés (8 au plus, les plus fréquents d'abord) pour la saisie.
+
+### `GET /exit-documents/:id/links`
+Les liens du bon avec leur `state` (`active`, `expired`, `revoked`), dates et nombre d'ouvertures. **Jamais de jeton ni d'empreinte.**
+
+### `POST /exit-documents/:id/links`
+Crée un lien : `{ "expires_in_hours": 72, "language": "fr" }` (1 à 720 heures, 72 par défaut ; langue du bon par défaut). **201** :
+`{ "link": {…}, "token": "…", "url": "https://…/bon/<token>" }`. Le **jeton (256 bits) n'est montré qu'ici** : seule son empreinte SHA-256
+est stockée, et il n'entre jamais dans le journal d'audit. **409** `"Ce bon est annulé : il ne peut plus être partagé."` ; au plus 20 liens actifs par bon.
+
+### `DELETE /exit-documents/:id/links/:linkId`
+Révoque le lien (il reste dans la base, marqué révoqué). **404** `"Lien de partage introuvable."`.
+
+### Routes publiques (sans compte)
+Débit limité par adresse IP (**429** `"Trop de requêtes : patientez un instant, puis réessayez."`).
+
+- `GET /public/exit-documents/:token` : le bon vu par le détenteur du lien (`status` `valid`/`cancelled`, mêmes lignes que le PDF, `expires_at` du lien).
+  `GET /public/exit-documents/:token/pdf` : son PDF. Un jeton mal formé donne **400** `"Lien invalide."` sans requête en base ; un lien inconnu, expiré ou
+  révoqué donne le **même 404** `"Ce lien est invalide, expiré ou a été révoqué."`.
+- `GET /public/exit-documents/verify/:number/:code` : vérification du QR imprimé (numéro + code). **200** `{ document_number, status, container_number, destination_name, issued_at, cancelled_at }` ;
+  **404** identique pour un numéro inconnu et un mauvais code.
+
 ## Mouvements de conteneurs
 
 Historique **en ajout seul**, en lecture pour tous les utilisateurs connectés (`movements:read`).
 Il n'existe aucune route de création, de modification ni de suppression (**404**, y compris pour
-l'admin) : un mouvement `IN` naît de [`mark-processed`](#post-containersidmark-processed) et ne
-change que par son annulation ([`cancel-processing`](#post-containersidcancel-processing)).
+l'admin) : une **arrivée** (`IN`) naît avec le conteneur ([`POST /containers`](#post-containers)), une **sortie**
+(`OUT`) de [`exit`](#post-containersidexit), et un mouvement ne change que par son annulation
+([`cancel-processing`](#post-containersidcancel-processing)). Chaque mouvement porte `seq` (rang dans le cycle : impair =
+arrivée, pair = sortie) et `source` (`app` : saisi dans l'application, véhicule et chauffeur exigés pour une sortie ;
+`import` : fichier, historique ; `migration` : arrivée reconstituée à la migration du cycle de vie).
 
 La base le garantit aussi, même en SQL direct (trigger `trg_container_movements_append_only`) :
 suppression et `TRUNCATE` refusés ; aucune colonne descriptive modifiable ; une annulation est
@@ -1485,7 +1654,23 @@ Journal d'audit : `vehicle.attach_trailer`.
 | `permit_number` | **obligatoire à la création** ; enregistré en majuscules sans espace (`cm-pl 000001` → `CM-PL000001`) ; 3 à 50 caractères : lettres, chiffres, `/` ou `-` ; **unique** parmi les chauffeurs non supprimés (**409**) |
 | `permit_category` | **obligatoire à la création** : `A`, `B`, `C`, `D` ou `E` (minuscule acceptée) |
 | `permit_expiry` | **obligatoire à la création** ; date `AAAA-MM-JJ` qui existe au calendrier, **pas déjà échue** (jour de Douala) et dans les 20 ans |
-| `status` | `actif` (par défaut) ou `inactif` : un chauffeur inactif ne reçoit plus de véhicule |
+| `status` | toujours `actif` à la création (`inactif` → **400**) ; ne change ensuite que par `POST /drivers/:id/deactivate` et `/reactivate` (un `PUT` qui le change → **400**) |
+
+**Statut réel** (calculé à chaque lecture, jour de Douala) : `status` renvoyé = `inactif` si un responsable a mis
+le chauffeur hors service **ou si son permis a expiré** (dès le lendemain de l'échéance) ; `status_reason` =
+le motif choisi (`conge`, `suspension`, `mise_a_pied`, `indisponibilite`, `accident`, `autre`) ou
+`permis_expire` (automatique, jamais saisi) ; `status_auto` = `true` pour un arrêt dû au seul permis échu. Le
+renouvellement du permis (`PUT` avec une nouvelle `permit_expiry`) remet le chauffeur en service sans autre
+action. Champs de l'arrêt : `status_note` (précision), `status_until` (retour prévu), `status_changed_at`,
+`status_changed_by` (et `status_changed_by_name` sur `GET /drivers/:id`).
+
+**Permis et véhicule** : la catégorie enregistrée est la plus élevée du permis (progression B → C → D → E). Un
+**camion porteur** exige C, D ou E ; un **tracteur + semi-remorque**, E. La règle s'applique à chaque
+affectation (depuis le chauffeur ou le véhicule), à la création d'un véhicule avec chauffeur, au changement de
+type d'un véhicule ou de catégorie d'un chauffeur affecté (**409**) et à chaque sortie de conteneur.
+
+Un chauffeur hors service n'est proposé par aucun sélecteur et ne peut ni recevoir de véhicule ni partir en
+sortie (**409**) ; il reste visible dans l'historique des missions passées.
 
 Un permis se remplace mais ne s'efface pas : un chauffeur resté sans permis (données anciennes) reste
 modifiable, et la date d'un permis déjà échu n'est contrôlée que si on la change (corriger un nom
@@ -1504,12 +1689,14 @@ Une **mission** est un mouvement de conteneur non annulé (`container_movements.
 ### `GET /drivers`
 
 Tous les rôles. **Sans paramètre**, renvoie **tous** les chauffeurs en tableau (sélecteur d'affectation),
-triés par nom, chacun avec son véhicule actif (`vehicle_id`, `vehicle_plate`, `null` s'il est libre).
+triés par nom, chacun avec son véhicule actif (`vehicle_id`, `vehicle_plate`, `vehicle_type`, `vehicle_status`, `null` s'il est libre) :
+le formulaire de sortie propose ainsi le véhicule attitré d'un chauffeur s'il peut partir.
 **Dès qu'un paramètre est donné**, la liste est paginée (10 lignes par défaut, 100 au plus) :
 
 | Paramètre | Rôle |
 |---|---|
-| `status` | `actif` ou `inactif` |
+| `status` | statut réel : `actif` (en service) ou `inactif` (hors service, permis échus compris) |
+| `status_reason` | motif réel d'un arrêt : `conge`, `suspension`, `mise_a_pied`, `indisponibilite`, `accident`, `autre` ou `permis_expire` |
 | `permit_category` | `A` à `E` |
 | `permit_status` | `expired`, `expiring`, `valid` ou `none` |
 | `has_vehicle` | `true` : avec véhicule ; `false` : sans |
@@ -1523,10 +1710,15 @@ ou `null`), `missions_count`. Tri par nom, prénom puis `id` (une page ne répè
 
 ### `GET /drivers/stats`
 
-KPI en temps réel. Les permis expirés et expirant bientôt ne concernent que les chauffeurs **actifs**.
+KPI en temps réel, au **statut réel** (un permis échu compte parmi les `inactive`). `by_reason` détaille les
+chauffeurs hors service par motif (`permis_expire` pour ceux arrêtés par le seul permis échu).
+`expired_permits` compte **tous** les permis échus (même d'un chauffeur déjà arrêté pour un autre motif) ;
+`expiring_permits` ne concerne que les chauffeurs en service.
 
 ```json
-{ "total": 30, "active": 27, "inactive": 3, "expired_permits": 2, "expiring_permits": 4,
+{ "total": 30, "active": 27, "inactive": 3,
+  "by_reason": { "conge": 1, "suspension": 0, "mise_a_pied": 0, "indisponibilite": 0, "accident": 0, "autre": 0, "permis_expire": 2 },
+  "expired_permits": 2, "expiring_permits": 4,
   "without_permit": 1, "with_vehicle": 20, "without_vehicle": 10,
   "by_category": { "A": 0, "B": 7, "C": 9, "D": 10, "E": 2, "none": 2 },
   "expiring_days": 30, "as_of": "2026-10-14" }
@@ -1534,13 +1726,14 @@ KPI en temps réel. Les permis expirés et expirant bientôt ne concernent que l
 
 ### `GET /drivers/expiring-permits`
 
-Alertes : chauffeurs **actifs** dont le permis expire dans `days` jours (1 à 365, **30** par défaut),
+Alertes : chauffeurs **en service** dont le permis expire dans `days` jours (1 à 365, **30** par défaut),
 aujourd'hui compris, du plus proche au plus lointain. **200** : `{ "drivers": [...], "count": 4, "days": 30 }`.
 **400** `"Le délai doit être un nombre entier de jours compris entre 1 et 365."`
 
 ### `GET /drivers/expired-permits`
 
-Chauffeurs **actifs** dont le permis est échu, le plus ancien d'abord. **200** : `{ "drivers": [...], "count": 2 }`.
+Chauffeurs arrêtés par leur seul permis échu (`status_reason` = `permis_expire`), le plus ancien d'abord.
+**200** : `{ "drivers": [...], "count": 2 }`.
 
 ### `GET /drivers/:id`
 
@@ -1567,8 +1760,9 @@ Rôles : `admin`, `supervisor`. Corps : `first_name`, `last_name`, `permit_numbe
 ### `PUT /drivers/:id`
 
 Rôles : `admin`, `supervisor`. Modification **partielle** (au moins un champ ; **400** `"Aucune modification à
-enregistrer."`). Seuls les champs réellement changés sont écrits. Passer à `inactif` un chauffeur qui conduit un
-véhicule est refusé (**409**). Journal d'audit : `driver.update`.
+enregistrer."`). Seuls les champs réellement changés sont écrits. Le statut n'y change pas (**400** `"Le statut
+se change avec « Mettre hors service » ou « Remettre en service » : le motif est enregistré."`). Une catégorie
+de permis qui ne permet plus le véhicule conduit est refusée (**409**). Journal d'audit : `driver.update`.
 
 ### `DELETE /drivers/:id`
 
@@ -1591,7 +1785,9 @@ véhicule, note).
 **Erreurs**
 - **400** `"Le véhicule est requis."`
 - **404** `"Chauffeur introuvable."`, `"Le véhicule #7 n'existe pas."`
-- **409** `"Jean Mbarga est inactif : réactivez-le avant de lui affecter un véhicule."` ;
+- **409** `"Jean Mbarga est hors service (Congé) : remettez-le en service avant de lui affecter un véhicule."` ;
+  `"Le permis de Jean Mbarga a expiré le 13/10/2026 : ce chauffeur est hors service jusqu'au renouvellement du permis."` ;
+  `"Le permis de Jean Mbarga (catégorie C) ne permet pas de conduire un tracteur + semi-remorque : catégorie E exigée."` ;
   `"Jean Mbarga est déjà affecté au véhicule TRSRLT0018."` ;
   `"Le véhicule TRSRLT0018 est déjà conduit par Paul Essomba. …"` ;
   `"Jean Mbarga conduit déjà le véhicule CMSRLT0001. …"` ;
@@ -1608,7 +1804,42 @@ Rôles : `admin`, `supervisor` (`drivers:assign`). Corps facultatif : `reason`. 
   `"Le véhicule TRSRLT0018 est en mission : son chauffeur ne peut pas être retiré avant la fin de la mission."`
 
 L'affectation par le véhicule (`POST /vehicles/:id/assign-driver`) reste disponible ; les deux écrans
-produisent le même résultat en base. Un chauffeur supprimé ou inactif est refusé aux deux endroits.
+produisent le même résultat en base. Un chauffeur supprimé, hors service ou au permis inadapté est refusé aux
+deux endroits.
+
+### `POST /drivers/:id/deactivate`
+
+Rôles : `admin`, `supervisor` (`drivers:update`). Met le chauffeur **hors service**. Corps :
+
+| Champ | Règle |
+|---|---|
+| `reason` | **obligatoire** : `conge`, `suspension`, `mise_a_pied`, `indisponibilite`, `accident` ou `autre` (`permis_expire` est automatique : refusé) |
+| `note` | précision, 500 caractères au plus ; **obligatoire pour `autre`** (3 caractères au moins) |
+| `until` | retour prévu `AAAA-MM-JJ`, facultatif ; à partir d'aujourd'hui, deux ans au plus |
+| `release_vehicle` | `true` : le chauffeur est retiré de son véhicule dans la même transaction (sinon **409** s'il en conduit un) |
+
+Un chauffeur déjà hors service voit son motif, sa précision ou son retour prévu mis à jour. Transaction :
+véhicule puis chauffeur verrouillés (même ordre que les affectations). **200** : le chauffeur (statut réel) avec
+`previous_vehicle` et `previous` (`{ status, status_reason }` d'avant). Journal d'audit : `driver.deactivate`
+(motif, précision, retour prévu, statut d'avant, véhicule libéré).
+
+**Erreurs**
+- **400** `"Le motif est obligatoire."`, `"Précisez le motif « Autre » (3 caractères au moins)."`,
+  `"Le retour prévu (13/10/2026) est déjà passé : choisissez une date à partir du 14/10/2026."`
+- **404** `"Chauffeur introuvable."`
+- **409** `"Jean Mbarga conduit le véhicule TRSRLT0018 : retirez-le de ce véhicule pour le mettre hors service."` ;
+  `"Jean Mbarga est en mission avec le véhicule TRSRLT0018 : terminez la mission avant de le mettre hors service."`
+
+### `POST /drivers/:id/reactivate`
+
+Rôles : `admin`, `supervisor` (`drivers:update`). Sans corps. Remet en service un chauffeur arrêté par un
+responsable (motif, précision et retour prévu effacés). **200** : le chauffeur avec `previous`. Journal d'audit :
+`driver.reactivate` (motif d'avant).
+
+**Erreurs**
+- **404** `"Chauffeur introuvable."`
+- **409** `"Jean Mbarga est déjà en service."` ;
+  `"Le permis de Jean Mbarga a expiré le 01/10/2026 : enregistrez d'abord le permis renouvelé (Modifier) avant de le remettre en service."`
 
 ## Carburant
 
@@ -2140,6 +2371,344 @@ inconnu ou d'un autre rôle est ignoré) ; les lectures d'un autre compte ne son
 
 Marque comme lues toutes les notifications actuelles du compte. **200** : le nouvel état complet.
 
+## Tableau de bord
+
+Quatre routes en **lecture seule**, ouvertes à tous les rôles (`dashboard:read`). Les réponses ne
+contiennent **aucun libellé** : seulement des codes (`40FT`, `PLEIN`, `en_mission`…), des jours
+`AAAA-MM-JJ` et des nombres. L'écran les traduit, dans la langue de l'utilisateur.
+
+**Droits par bloc.** Chaque bloc exige la permission de sa source ; un bloc non autorisé n'est ni
+calculé ni renvoyé (la clé est absente). Un `operator` ne reçoit donc pas `cash` ; seuls `admin` et
+`supervisor` reçoivent `anomalies_carburant` (`fuel:anomalies`).
+
+| Bloc | Permission |
+|---|---|
+| `bookings`, `bookings_en_retard`, `derniers_bookings` | `bookings:read` |
+| `containers`, `containers_par_type`, `containers_par_etat`, `stock_containers_critique`, `derniers_containers_traites` | `containers:read` |
+| `clients` | `clients:read` |
+| `vehicles`, `top5_vehicles_missions`, `vehicles_maintenance_7j` | `vehicles:read` |
+| `drivers`, `permis_expires`, `permis_expirant_30j` | `drivers:read` |
+| `fuel`, `consommation_carburant_par_vehicle`, `derniers_ravitaillements` | `fuel:read` |
+| `anomalies_carburant` | `fuel:anomalies` |
+| `sales`, `ca_evolution_30j`, `top5_clients_ca` | `sales:read` |
+| `cash` | `cash:read` (admin, supervisor, viewer) |
+| `mouvements_in_out_30j` | `movements:read` |
+
+**Période** (`stats` et `charts`) : `date_from` et `date_to`, journées `AAAA-MM-JJ` à l'heure de
+Douala, bornes incluses. Par défaut : **les 30 derniers jours**, aujourd'hui compris. Une seule
+borne suffit (la fin vaut alors aujourd'hui, ou le début 29 jours avant la fin) ; une valeur vide
+vaut « absente ». La fin peut être dans le futur. Maximum **366 jours**.
+
+**400** `"La date de début doit être une date au format AAAA-MM-JJ."` ·
+`"La date de fin doit être une date au format AAAA-MM-JJ."` ·
+`"La date de début ne peut pas être postérieure à la date de fin."` ·
+`"La période ne peut pas dépasser 366 jours."`
+
+**Cache.** Chaque bloc est gardé **5 minutes** en mémoire du serveur (par période, borné à 500
+entrées) ; un échec n'est jamais gardé. `last_updated` est l'heure (ISO 8601) du calcul le plus ancien
+des blocs renvoyés : une valeur peut donc avoir jusqu'à 5 minutes de retard. Avec plusieurs
+instances du serveur, chacune a son cache. Une période ou une base vide donne des **zéros** et des
+listes vides, jamais une erreur.
+
+### `GET /dashboard/stats`
+
+Indicateurs. Les effectifs (`clients`, `vehicles`, `drivers`, `containers`, `bookings`) sont ceux
+**du moment** ; les flux (`fuel`, `sales`, `cash`, `crees_periode`, `traites_periode`) portent sur
+la **période**, sauf `ca_jour` et `ca_mois`, qui suivent toujours le jour et le mois en cours.
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "period": { "date_from": "2026-09-20", "date_to": "2026-10-19", "days": 30 },
+    "currency": "XAF",
+    "last_updated": "2026-10-19T12:56:30.781Z",
+    "bookings": { "total": 115, "en_attente": 28, "en_cours": 19, "cloture": 23, "retard": 45, "conteneurs_restants": 323, "conteneurs_en_retard": 118, "crees_periode": 48 },
+    "containers": {
+      "total": 517,
+      "par_type": { "40HC": 0, "40FT": 178, "20FT": 175, "10FT": 164 },
+      "par_etat": { "PLEIN": 423, "VIDE": 94 },
+      "par_statut": { "en_attente": 323, "en_cours": 0, "traite": 194 },
+      "traites": 194,
+      "non_traites": 323,
+      "traites_periode": 11
+    },
+    "clients": { "total": 52, "par_type": { "intermediaire": 15, "imp_exp": 18, "hinterland": 0, "particulier": 19 } },
+    "vehicles": {
+      "total": 31,
+      "par_type": { "TRACTEUR_SEMI": 22, "PORTEUR": 7, "REMORQUE": 2 },
+      "par_statut": { "disponible": 25, "en_mission": 0, "maintenance": 6 }
+    },
+    "drivers": { "total": 30, "actifs": 30, "inactifs": 0, "permis_expires": 0, "permis_expirant": 0, "permis_expirant_jours": 30, "sans_permis": 2 },
+    "fuel": { "ravitaillements": 3, "total_litres": 470.5, "total_montant": 390100, "cout_moyen_litre": 829.12 },
+    "sales": { "total_ventes": 4, "ca_periode": 1200000, "ca_jour": 300000, "ca_mois": 800000.5 },
+    "cash": { "solde_actuel": 1250000.5, "total_in": 500000, "total_out": 120000 }
+  },
+  "error": null
+}
+```
+
+- `bookings` : statut **calculé**, identique à `GET /bookings/stats` (`retard` : conteneurs restants
+  après la date de fin, heure de Douala). `crees_periode` : bookings créés pendant la période.
+- `containers` : `traites` / `non_traites` sur tous les conteneurs ; `traites_periode` : traitements
+  de la période (mouvements `IN` non annulés). Les quatre types figurent toujours, même à zéro.
+- `clients.par_type` : les quatre catégories (`intermediaire`, `imp_exp`, `hinterland`,
+  `particulier`) ; `vehicles.par_type` : `TRACTEUR_SEMI` et `PORTEUR`, plus `REMORQUE` (ancien type)
+  seulement s'il en reste. `par_statut` compte les véhicules non supprimés.
+- `drivers` : les permis ne comptent que les chauffeurs **actifs** ; `permis_expirant` : échéance
+  dans les `permis_expirant_jours` (30) jours, aujourd'hui compris.
+- `fuel.cout_moyen_litre` : montant total ÷ litres totaux (moyenne pondérée), `0` sans litre. Les
+  ravitaillements supprimés sont ignorés.
+- `sales.total_ventes` : nombre de ventes de la période ; `ca_*` : somme de `total_amount`.
+- `cash.solde_actuel` : solde du registre (dernière écriture). `total_in` / `total_out` : les
+  écritures de la période **sans** les écritures corrigées ni leurs contre-écritures (elles
+  s'annulent), pour qu'une erreur de saisie ne gonfle ni l'un ni l'autre.
+- Montants en francs CFA (`currency` : `XAF`), arrondis au centime.
+
+### `GET /dashboard/charts`
+
+Données prêtes pour **Chart.js** : `{ labels, datasets: [{ data }], unit }`. `unit` : `XAF` (montants),
+`L` (litres) ou `count` (nombre). Les séries par jour ont **un point par jour** de la période (zéro
+les jours sans donnée), jours triés. Les clés `ca_evolution_30j` et `mouvements_in_out_30j` gardent leur
+nom mais suivent la période demandée (30 jours par défaut).
+
+| Clé | Contenu |
+|---|---|
+| `ca_evolution_30j` | chiffre d'affaires par jour (`sale_date`) |
+| `containers_par_type` | `40HC`, `40FT`, `20FT`, `10FT` (état du moment) |
+| `containers_par_etat` | `PLEIN`, `VIDE` (état du moment) |
+| `mouvements_in_out_30j` | deux jeux de données `label: "IN"` et `label: "OUT"`, mouvements non annulés par jour de Douala |
+| `top5_clients_ca` | 5 meilleurs clients par chiffre d'affaires de la période (ventes sans client ignorées) |
+| `top5_vehicles_missions` | 5 véhicules ayant commencé le plus de missions (missions annulées exclues) |
+| `consommation_carburant_par_vehicle` | litres par véhicule, 10 plus gros consommateurs |
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "period": { "date_from": "2026-10-17", "date_to": "2026-10-19", "days": 3 },
+    "currency": "XAF",
+    "last_updated": "2026-10-19T12:56:31.460Z",
+    "ca_evolution_30j": { "labels": ["2026-10-17", "2026-10-18", "2026-10-19"], "datasets": [{ "data": [0, 150000, 300000] }], "unit": "XAF" },
+    "containers_par_type": { "labels": ["40HC", "40FT", "20FT", "10FT"], "datasets": [{ "data": [0, 178, 175, 164] }], "unit": "count" },
+    "containers_par_etat": { "labels": ["PLEIN", "VIDE"], "datasets": [{ "data": [423, 94] }], "unit": "count" },
+    "mouvements_in_out_30j": {
+      "labels": ["2026-10-17", "2026-10-18", "2026-10-19"],
+      "datasets": [{ "label": "IN", "data": [1, 0, 2] }, { "label": "OUT", "data": [0, 0, 0] }],
+      "unit": "count"
+    },
+    "top5_clients_ca": { "labels": ["SOBRO TRANSIT"], "datasets": [{ "data": [900000] }], "unit": "XAF" },
+    "top5_vehicles_missions": { "labels": ["TRSRLT0018"], "datasets": [{ "data": [9] }], "unit": "count" },
+    "consommation_carburant_par_vehicle": { "labels": ["TRSRLT0018"], "datasets": [{ "data": [260.5] }], "unit": "L" }
+  },
+  "error": null
+}
+```
+
+L'application ne crée aujourd'hui que des mouvements `IN` (le traitement d'un conteneur) : la série
+`OUT` reste à zéro tant qu'aucun mouvement de sortie n'existe.
+
+### `GET /dashboard/alerts`
+
+Alertes actives, **sans filtre** (la requête ignore tout paramètre). Chaque liste est bornée à
+**50 éléments** ; `counts` donne le nombre réel de chacune et `total` leur somme. `as_of` est le jour
+de référence (Douala).
+
+| Clé | Contenu | Élément |
+|---|---|---|
+| `bookings_en_retard` | statut calculé « retard », le plus en retard d'abord | `{ id, booking_number, days_late, remaining, client_name }` |
+| `permis_expires` | chauffeurs actifs au permis échu | `{ id, first_name, last_name, permit_expiry, days_overdue }` |
+| `permis_expirant_30j` | permis échéant dans les 30 jours | `{ id, first_name, last_name, permit_expiry, days_left }` |
+| `vehicles_maintenance_7j` | véhicules en maintenance **depuis 7 jours ou plus**, les plus longs d'abord | `{ id, plate_number, days_in_maintenance }` |
+| `anomalies_carburant` | pleins suspects des 30 derniers jours (`fuel:anomalies`) | `{ id, vehicle_plate, anomaly_type, anomaly_types, transaction_date }` |
+| `stock_containers_critique` | types dont les conteneurs **à traiter** dépassent le seuil | `{ type, count, threshold }` |
+
+- `days_late` : jours depuis la date de fin du booking (Douala).
+- `days_in_maintenance` : jours civils à Douala depuis la dernière mise en maintenance du journal
+  d'audit (`vehicle.maintenance_start`) ; à défaut (changement fait autrement), depuis la dernière
+  modification du véhicule.
+- `anomaly_type` : le premier code (`consommation_elevee`, `prix_litre_eleve`) ; `anomaly_types` les
+  contient tous. `counts.anomalies_carburant` compte les **pleins** suspects.
+- Seuil de stock critique : **100** conteneurs à traiter par type (`STOCK_ALERT_THRESHOLDS`, dans
+  `constants/dashboard.js`) ; critique = strictement au-dessus.
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "as_of": "2026-10-19",
+    "last_updated": "2026-10-19T12:56:31.696Z",
+    "counts": { "bookings_en_retard": 45, "permis_expires": 0, "permis_expirant_30j": 0, "vehicles_maintenance_7j": 1, "anomalies_carburant": 0, "stock_containers_critique": 1 },
+    "total": 47,
+    "bookings_en_retard": [{ "id": 147, "booking_number": "LT1400047", "days_late": 488, "remaining": 1, "client_name": "MUNGO IMPORT EXPORT 17" }],
+    "permis_expires": [],
+    "permis_expirant_30j": [],
+    "vehicles_maintenance_7j": [{ "id": 23, "plate_number": "CMSRNO0003", "days_in_maintenance": 13 }],
+    "anomalies_carburant": [],
+    "stock_containers_critique": [{ "type": "20FT", "count": 111, "threshold": 100 }]
+  },
+  "error": null
+}
+```
+
+### `GET /dashboard/activity`
+
+Activité récente, **sans filtre** : les 10 derniers éléments de chaque liste, le plus récent d'abord.
+
+**200**
+
+```json
+{
+  "success": true,
+  "data": {
+    "last_updated": "2026-10-19T12:56:45.789Z",
+    "derniers_containers_traites": [
+      { "id": 1024, "container_number": "MSX232323", "updated_at": "2026-10-17T23:42:14.676Z", "processed_at": "2026-10-17T23:42:14.676Z" }
+    ],
+    "derniers_ravitaillements": [{ "id": 31, "vehicle_plate": "TRSRLT0018", "amount": 215800, "transaction_date": "2026-10-17" }],
+    "derniers_bookings": [{ "id": 219, "booking_number": "ZUI232323", "created_at": "2026-10-17T23:37:18.285Z" }]
+  },
+  "error": null
+}
+```
+
+`processed_at` est l'instant du traitement (c'est lui qui trie) ; `updated_at`, la dernière modification
+de la fiche.
+
+### Pilotage opérationnel
+
+Trois routes en lecture seule (`dashboard:read`, tous les rôles) qui alimentent l'écran « Tableau de
+bord » : clients, bookings, conteneurs et mouvements, sans carburant, ventes ni caisse. Mêmes
+principes que ci-dessus (codes sans libellé, droits par bloc, cache de 5 minutes, heure de Douala),
+avec deux différences :
+
+- **`refresh=1`** recalcule malgré le cache (bouton « Actualiser ») ; `0` ou absent : cache normal.
+  **400** `"Le paramètre « refresh » doit valoir 1 ou 0."`
+- **Pannes isolées** : un bloc en échec vaut `null` et figure dans `unavailable` ; les autres blocs
+  sont servis (200). L'écran affiche « indisponible » à sa place.
+
+| Bloc | Permission |
+|---|---|
+| `bookings`, alertes `bookings_*`, `derniers_bookings` | `bookings:read` |
+| `containers`, alertes `sorties_a_finaliser`, `conteneurs_sans_client` | `containers:read` |
+| `movements`, `derniers_mouvements` | `movements:read` |
+| `clients` | `clients:read` |
+
+#### `GET /dashboard/operations`
+
+Période `date_from` / `date_to` (mêmes règles et mêmes 400 que `stats`), comparée à la **période
+précédente de même longueur** (`previous_period`). Les flux portent sur la période ; les effectifs
+(statuts, parc) sont ceux du moment.
+
+| Indicateur | Définition |
+|---|---|
+| `bookings.actifs` | bookings non supprimés dont le statut calculé n'est pas `cloture` |
+| `bookings.crees` | créés pendant la période (`current`) et la précédente (`previous`) |
+| `bookings.clotures` | clôturés dont la dernière sortie active tombe dans la période |
+| `containers.sur_parc` | dernier mouvement actif = arrivée (IN) ; séjour depuis la première arrivée active |
+| `containers.plus_anciens` | les 5 plus anciens sur le parc (`days_on_yard` : jours civils à Douala) |
+| `movements.entrees` / `sorties` | mouvements IN / OUT actifs datés de la période |
+| `movements.annulations` | mouvements annulés pendant la période |
+| `movements.series` | un point par jour (≤ 62 jours), semaine commençant le lundi (≤ 183 jours) ou mois ; `buckets[].start/end` = jours du pas dans la période |
+| `movements.sejour_sorties` | séjour (première arrivée → dernière sortie) des conteneurs sortis dans la période et toujours dehors ; `reconstitues` = séjours dont une date vient de l'historique reconstitué (durée indicative) |
+| `clients.actifs` | clients dont au moins un conteneur est entré ou sorti dans la période |
+| `clients.top` | les 5 plus actifs (entrées + sorties), avec conteneurs sur le parc et bookings non clôturés / en retard |
+
+**200** (extrait)
+
+```json
+{
+  "success": true,
+  "data": {
+    "period": { "date_from": "2026-09-25", "date_to": "2026-10-24", "days": 30 },
+    "previous_period": { "date_from": "2026-08-26", "date_to": "2026-09-24", "days": 30 },
+    "as_of": "2026-10-24",
+    "last_updated": "2026-10-24T10:00:00.000Z",
+    "unavailable": [],
+    "bookings": { "total": 115, "actifs": 107, "par_statut": { "en_attente": 40, "en_cours": 20, "retard": 47, "cloture": 8 }, "conteneurs_restants": 330, "conteneurs_en_retard": 120, "crees": { "current": 12, "previous": 8 }, "clotures": { "current": 2, "previous": 0 } },
+    "containers": { "total": 517, "par_statut": { "en_attente": 323, "en_cours": 0, "traite": 194 }, "sur_parc": { "total": 323, "par_type": { "40FT": { "PLEIN": 91, "VIDE": 17 } }, "sejour_moyen_jours": 106.8, "sejour_max_jours": 499 }, "plus_anciens": [] },
+    "movements": { "entrees": { "current": 192, "previous": 40 }, "sorties": { "current": 12, "previous": 15 }, "annulations": { "current": 3, "previous": 0 }, "series": { "unit": "day", "buckets": [{ "key": "2026-09-25", "start": "2026-09-25", "end": "2026-09-25" }], "entrees": [2], "sorties": [0] }, "sejour_sorties": { "count": 12, "moyenne_jours": 22.1, "mediane_jours": 5.7, "reconstitues": 12 } },
+    "clients": { "total": 52, "actifs": { "current": 21, "previous": 18 }, "top": [] }
+  },
+  "error": null
+}
+```
+
+#### `GET /dashboard/operations/alerts`
+
+Alertes du moment, de la plus urgente à la moins urgente ; chacune : `key`, `severity` fixe
+(`critical` engagement manqué, `high` action attendue, `medium` donnée manquante ou contradictoire),
+`count` réel et `items` (20 premières lignes, datées).
+
+| `key` | Règle |
+|---|---|
+| `bookings_en_retard` (critical) | statut calculé `retard` ; `days_late` |
+| `bookings_echeance_proche` (high) | conteneurs restants et date de fin dans les 7 prochains jours ; `days_left` |
+| `sorties_a_finaliser` (high) | conteneurs `en_cours` (sortis, traitement non terminé) ; `days_since_exit` |
+| `bookings_sans_echeance` (medium) | conteneurs restants sans date de fin : ne passeront jamais en retard |
+| `bookings_surcharges` (medium) | plus de conteneurs rattachés que prévus |
+| `conteneurs_sans_client` (medium) | conteneurs sans client : hors du suivi par client |
+
+#### `GET /dashboard/operations/activity`
+
+Les 10 derniers mouvements **enregistrés par l'équipe** (`derniers_mouvements` : type, conteneur,
+client, auteur, bon de sortie, `cancelled_at` si annulé ; l'historique reconstitué par la migration
+est exclu) et les 10 derniers bookings (`derniers_bookings` : client, compagnie, auteur).
+
+## Mes téléchargements (exports de modules)
+
+Exports **PDF** (A4 paysage, mis en page) ou **Excel** (.xlsx, valeurs exploitables : nombres et
+dates typés, en-tête figé, filtres automatiques, feuille « Informations ») d'un module :
+`bookings`, `containers`, `clients`, `vehicles`, `drivers`, `fuel`. Chaque compte ne voit et ne gère
+que **ses** exports (authentification seule sur la route, comme les brouillons).
+
+- **Droits** : ceux de l'écran du module (`<module>:read`), vérifiés par le service à la création,
+  au téléchargement et à la mise à jour. Un compte qui a perdu l'accès au module ne relit plus ses
+  exports (**403**) ; il peut encore les renommer ou les supprimer. `available` le signale.
+- **Filtres** : ceux de la liste du module (mêmes clés, même validation Joi que `GET /<module>`,
+  pagination ignorée, clés inconnues retirées). Carburant : mêmes filtres que `GET /fuel/export`,
+  `suspicious` réservé à `fuel:anomalies` (**403**) ; la colonne et le compteur d'anomalies aussi.
+- **Contenu** : en-tête (module, date, auteur), filtres en clair, synthèse du module (cartes de
+  l'écran), puis toutes les lignes, dans l'ordre de la liste. Langue : celle du compte.
+- **Bornes** : 5 000 lignes par export (**400** « Trop d'enregistrements à exporter (n) : affinez
+  les filtres… »), 50 exports conservés par compte (**409**), 20 Mo par fichier.
+- **Conservation** : 90 jours ; « mettre à jour » la remet à zéro. Un export échu n'est plus servi
+  (404) et il est purgé à la création suivante.
+- **Nom** : « Module - JJ/MM/AAAA HH:MM » (heure de Douala), recalculé à chaque mise à jour, sauf
+  s'il a été renommé (`name_customized`).
+- **Journal d'audit** : `export.create`, `export.refresh`, `export.download`, `export.delete`.
+
+| Méthode | Route | Corps / paramètres | Succès |
+|---|---|---|---|
+| POST | `/exports` | `{ module, format: 'pdf'\|'xlsx', filters? }` | 201, métadonnées |
+| GET | `/exports` | `?module=&format=pdf|xlsx&search=&expiring=true&sort=recent|oldest|name|size|expiry&page=1&limit=10` | 200, `{ exports, pagination, facets }` |
+| GET | `/exports/:id/file` | — | 200, le fichier (`Content-Disposition: attachment`, `no-store`) |
+| POST | `/exports/:id/refresh` | — | 200, métadonnées |
+| PATCH | `/exports/:id` | `{ name }` (1 à 120 caractères) | 200, métadonnées |
+| DELETE | `/exports/:id` | — | 200, `{ id }` |
+
+**Filtres de la liste** : `search` cherche dans le nom (sans tenir compte de la casse, 100 caractères au plus, `%` et `_`
+cherchés tels quels) ; `expiring=true` ne garde que les fichiers qui expirent dans les 7 jours ; `sort` : `recent` (défaut),
+`oldest`, `name` (A → Z), `size` (plus gros d'abord), `expiry` (expiration la plus proche). Une valeur inconnue est refusée
+(**400** `"Le format doit être PDF ou Excel."`, `"Tri inconnu."`), jamais transmise à la base.
+
+**`facets`** : les nombres qui alimentent les filtres, calculés par le serveur sur **tous** les exports conservés du compte,
+pas sur la page affichée — `by_module` et `by_format` (`{ valeur: nombre }`, valeurs absentes = 0) et `expiring`. Chaque
+décompte tient compte des autres filtres mais pas du sien : le nombre d'un module reste visible quand un autre module est choisi.
+`views` (`{ all, xlsx, pdf, expiring }`) alimente les cartes « Tous / Excel / PDF / Expire bientôt » : une seule requête,
+module et recherche appliqués, mais ni le format ni `expiring` — chaque carte garde son nombre quand une autre est choisie.
+
+Métadonnées d'un export (jamais le contenu dans une liste) : `id`, `module`, `format`, `name`,
+`name_customized`, `filters`, `filters_text` (liste seulement : filtres en clair), `language`,
+`size_bytes`, `row_count`, `generated_at`, `expires_at`, `created_at`, `available`.
+**404** `"Téléchargement introuvable ou expiré."` pour un export inconnu, expiré ou d'un autre compte.
+
 ## Récapitulatif des routes
 
 | Méthode | Route | Rôles | Succès |
@@ -2150,6 +2719,19 @@ Marque comme lues toutes les notifications actuelles du compte. **200** : le nou
 | GET | `/notifications` | connecté (contenu selon les droits) | 200 |
 | POST | `/notifications/read` | connecté (son état de lecture) | 200 |
 | POST | `/notifications/read-all` | connecté (son état de lecture) | 200 |
+| GET | `/dashboard/stats` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/dashboard/charts` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/dashboard/alerts` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/dashboard/activity` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/dashboard/operations` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/dashboard/operations/alerts` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/dashboard/operations/activity` | tous les rôles (blocs selon les droits) | 200 |
+| GET | `/exports` | connecté (ses exports) | 200 |
+| POST | `/exports` | connecté + lecture du module exporté | 201 |
+| GET | `/exports/:id/file` | connecté (son export) + lecture du module | 200 |
+| POST | `/exports/:id/refresh` | connecté (son export) + lecture du module | 200 |
+| PATCH | `/exports/:id` | connecté (son export) | 200 |
+| DELETE | `/exports/:id` | connecté (son export) | 200 |
 | PATCH | `/auth/me` | connecté | 200 |
 | POST | `/auth/logout` | connecté | 200 |
 | POST | `/auth/change-password` | connecté | 200 |
@@ -2186,8 +2768,15 @@ Marque comme lues toutes les notifications actuelles du compte. **200** : le nou
 | POST | `/containers` | admin, supervisor, operator | 201 |
 | PUT | `/containers/:id` | admin, supervisor, operator (ses conteneurs non traités) | 200 |
 | DELETE | `/containers/:id` | admin | 204 |
-| POST | `/containers/:id/mark-processed` | admin, supervisor, operator | 200 |
+| GET | `/containers/:id/exit-documents` | connecté | 200 |
+| POST | `/containers/:id/exit` | admin, supervisor, operator | 201 |
+| POST | `/containers/:id/return` | admin, supervisor, operator | 200 |
+| POST | `/containers/:id/mark-treated` | admin, supervisor, operator | 200 |
+| POST | `/containers/:id/cancel-exit` | admin, supervisor | 200 |
 | POST | `/containers/:id/cancel-processing` | admin, supervisor | 200 |
+| GET | `/exit-documents/:id` · `/:id/pdf` · `/destinations` | connecté | 200 |
+| GET · POST · DELETE | `/exit-documents/:id/links` · `/:id/links/:linkId` | admin, supervisor, operator | 200 · 201 |
+| GET | `/public/exit-documents/:token` · `/:token/pdf` · `/verify/:number/:code` | public (débit limité) | 200 |
 | GET | `/container-movements` | connecté | 200 |
 | GET | `/container-movements/:id` | connecté | 200 |
 | GET | `/vehicles` | connecté | 200 |
@@ -2210,6 +2799,8 @@ Marque comme lues toutes les notifications actuelles du compte. **200** : le nou
 | DELETE | `/drivers/:id` | admin | 204 |
 | POST | `/drivers/:id/assign-vehicle` | admin, supervisor | 200 |
 | POST | `/drivers/:id/unassign-vehicle` | admin, supervisor | 200 |
+| POST | `/drivers/:id/deactivate` | admin, supervisor | 200 |
+| POST | `/drivers/:id/reactivate` | admin, supervisor | 200 |
 | GET | `/fuel` | connecté | 200 |
 | GET | `/fuel/stats` | connecté | 200 |
 | GET | `/fuel/stats/vehicle/:vehicleId` | connecté | 200 |

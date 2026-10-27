@@ -1,4 +1,5 @@
 import { forwardRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { EyeIcon, EyeOffIcon } from './icons';
 
 /**
@@ -19,6 +20,7 @@ const PasswordInput = forwardRef(function PasswordInput(
   { id, label, error, hint, hintId, autoComplete = 'current-password', defaultVisible = false, ...inputProps },
   ref
 ) {
+  const { t } = useTranslation('auth');
   const [visible, setVisible] = useState(defaultVisible);
   const errorId = `${id}-erreur`;
   const ownHintId = `${id}-aide`;
@@ -47,7 +49,7 @@ const PasswordInput = forwardRef(function PasswordInput(
         <button
           type="button"
           onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+          aria-label={visible ? t('password.hide') : t('password.show')}
           aria-pressed={visible}
           aria-controls={id}
           className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center rounded-r-lg text-slate-500 transition-colors duration-150 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"

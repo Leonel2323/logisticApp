@@ -330,7 +330,11 @@ describe('ContainerNew — date du moment, expéditeur et destinataire', () => {
     const arrival = screen.getByLabelText(/date d'arrivée/i);
     expect(arrival).toHaveValue('2026-10-16T09:45');
     expect(arrival).toBeEnabled();
-    expect(screen.getByText('Pré-remplie avec la date et l’heure actuelles ; modifiable avant l’enregistrement.')).toBeInTheDocument();
+    // L'arrivée est enregistrée comme un mouvement IN, à cette date.
+    expect(
+      screen.getByText('Mouvement IN enregistré à cette date. Pré-remplie avec la date et l’heure actuelles ; modifiable avant l’enregistrement.')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Facultatif. L’arrivée est enregistrée comme un mouvement IN, à l’heure de Douala.')).toBeInTheDocument();
   });
 
   it('separates the sender from the consignee and sends the consignee chosen', async () => {

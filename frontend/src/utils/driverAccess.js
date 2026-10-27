@@ -2,6 +2,9 @@
 // les actions ne s'affichent que pour qui peut agir, et un refus prévisible est expliqué
 // avant l'envoi. Le serveur reste juge (403, 409).
 
+import { AUTO_STATUS_REASON, statusReasonLabel } from './driverTypes';
+import { formatDate } from './date';
+
 /** @param {(permission: string) => boolean} can */
 export const canEditDriver = (can) => can('drivers:update');
 
@@ -28,9 +31,36 @@ export function deleteBlockedHint(driver) {
   return null;
 }
 
-/** Un chauffeur inactif ne reçoit plus de véhicule (409) : on le dit avant. */
+/** Mettre hors service ou remettre en service : comme modifier la fiche (drivers:update). */
+export const canChangeDriverStatus = (can) => can('drivers:update');
+
+/** Un chauffeur hors service (motif choisi ou permis échu) ne reçoit plus de véhicule (409) : on le dit avant. */
 export function assignBlockedReason(driver) {
-  return driver.status === 'inactif' ? 'Ce chauffeur est inactif : réactivez-le avant de lui affecter un véhicule.' : null;
+  if (driver.status !== 'inactif') return null;
+  if (driver.status_reason === AUTO_STATUS_REASON) return "Le permis de ce chauffeur a expiré : il est hors service jusqu'à son renouvellement.";
+  const reason = statusReasonLabel(driver);
+  return `Ce chauffeur est hors service${reason ? ` (${reason})` : ''} : remettez-le en service avant de lui affecter un véhicule.`;
+}
+
+/** Même refus, en quelques mots (infobulle d'une ligne de tableau), ou null. */
+export function assignBlockedHint(driver) {
+  if (driver.status !== 'inactif') return null;
+  const reason = statusReasonLabel(driver);
+  return `Affectation impossible : hors service${reason ? ` (${reason})` : ''}`;
+}
+
+/** Pendant une mission, le chauffeur ne peut pas être arrêté (409) : la mission se termine d'abord. */
+export function deactivateBlockedReason(driver) {
+  return driver.vehicle?.status === 'en_mission'
+    ? `En mission avec le véhicule ${driver.vehicle.plate_number} : terminez la mission avant de le mettre hors service.`
+    : null;
+}
+
+/** Permis échu : le renouvellement passe avant la remise en service (409). */
+export function reactivateBlockedReason(driver) {
+  return driver.permit_status === 'expired' && driver.permit_expiry
+    ? `Son permis a expiré le ${formatDate(driver.permit_expiry.slice(0, 10))} : enregistrez d'abord le permis renouvelé (Modifier).`
+    : null;
 }
 
 /**

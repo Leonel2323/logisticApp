@@ -38,6 +38,10 @@ function adminWrite(resource) {
 }
 
 const PERMISSIONS = Object.freeze({
+  // Tableau de bord : ouvert à tous les rôles ; chaque bloc exige ensuite la permission de sa source
+  // (dashboardService), si bien qu'un rôle ne voit jamais ce qu'il ne pourrait pas lire ailleurs.
+  'dashboard:read': EVERYONE,
+
   'users:read': MANAGERS,
   'users:create': ADMIN,
   'users:update': ADMIN,

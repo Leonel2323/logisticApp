@@ -1,0 +1,36 @@
+{
+  "skipToContent": "Skip to content",
+  "sidebar": "Sidebar",
+  "mainNavigation": "Main navigation",
+  "menuNavigation": "Navigation menu",
+  "mainMenu": "Main menu",
+  "openMenu": "Open the menu",
+  "closeMenu": "Close the menu",
+  "myProfile": "My profile",
+  "myProfileLabel": "My profile: ",
+  "logout": "Sign out",
+  "notifications": "Notifications",
+  "notificationsUnread": "Notifications, {{unread}}",
+  "unread_one": "{{count}} unread",
+  "unread_other": "{{count}} unread",
+  "links": {
+    "dashboard": "Dashboard",
+    "bookings": "Bookings",
+    "containers": "Containers",
+    "clients": "Clients",
+    "vehicles": "Vehicles",
+    "drivers": "Drivers",
+    "fuel": "Fuel",
+    "import": "File import",
+    "accounts": "Accounts"
+  },
+  "breadcrumb": "Breadcrumb",
+  "brandHome": "FORTRANS Logistics, dashboard",
+  "collapse": "Collapse the menu",
+  "expand": "Expand the menu",
+  "groups": {
+    "operations": "Operations",
+    "fleet": "Fleet",
+    "administration": "Administration"
+  }
+}

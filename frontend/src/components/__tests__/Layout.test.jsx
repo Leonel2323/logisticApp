@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../../i18n';
 import Layout from '../Layout';
 
 const { useAuth, logout, useNotifications } = vi.hoisted(() => ({ useAuth: vi.fn(), logout: vi.fn(), useNotifications: vi.fn() }));
@@ -17,6 +18,7 @@ function renderLayout(path = '/bookings') {
         <Route element={<Layout />}>
           <Route path="/bookings" element={<h1>Page bookings</h1>} />
           <Route path="/containers" element={<h1>Page conteneurs</h1>} />
+          <Route path="/dashboard" element={<h1>Page tableau de bord</h1>} />
         </Route>
       </Routes>
     </MemoryRouter>
@@ -41,6 +43,8 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.style.overflow = '';
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 describe('Layout — structure', () => {
@@ -65,7 +69,6 @@ describe('Layout — structure', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Tableau de bord',
-      'Notifications',
       'Bookings',
       'Conteneurs',
       'Clients',
@@ -76,6 +79,15 @@ describe('Layout — structure', () => {
     ]);
   });
 
+  it('does not repeat the sections of « Mon profil » in the menu (they open from the profile)', () => {
+    renderLayout();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    ['Notifications', 'Mes téléchargements', 'Mes accès', 'Sécurité', 'Informations personnelles', 'Compte professionnel'].forEach((label) => {
+      expect(within(nav).queryByRole('link', { name: new RegExp(`^${label}`) })).not.toBeInTheDocument();
+    });
+  });
+
   it('only lists the pages the user may open (permissions from the server, not the role)', () => {
     // Superviseur sans délégation : pas d'import ; aucun droit sur le carburant.
     asUser(['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read'], { id: 2, role: 'supervisor', full_name: 'Test Exemple' });
@@ -84,7 +96,6 @@ describe('Layout — structure', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Tableau de bord',
-      'Notifications',
       'Bookings',
       'Conteneurs',
       'Clients',
@@ -206,15 +217,16 @@ describe('Layout — déconnexion', () => {
 });
 
 describe('Layout — notifications', () => {
-  it('shows the unread count next to « Notifications » in the sidebar, read in words', () => {
+  it('keeps the bell at the top of the sidebar, with the unread count read in words', () => {
     useNotifications.mockReturnValue({ unreadCount: 3 });
     renderLayout();
 
-    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
-    const link = within(nav).getByRole('link', { name: /^Notifications/ });
+    const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
+    const link = within(sidebar).getByRole('link', { name: /^Notifications/ });
     expect(link).toHaveAttribute('href', '/notifications');
     expect(link).toHaveAccessibleName('Notifications, 3 non lues');
     expect(within(link).getByText('3')).toHaveAttribute('aria-hidden', 'true');
+    expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   });
 
   it('caps the badge at « 9+ » and hides it when everything is read', () => {
@@ -225,8 +237,8 @@ describe('Layout — notifications', () => {
 
     useNotifications.mockReturnValue({ unreadCount: 0 });
     renderLayout();
-    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
-    expect(within(nav).getByRole('link', { name: 'Notifications' })).toBeInTheDocument();
+    const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
+    expect(within(sidebar).getByRole('link', { name: 'Notifications' })).toBeInTheDocument();
     expect(screen.queryByText('9+')).not.toBeInTheDocument();
   });
 
@@ -236,5 +248,200 @@ describe('Layout — notifications', () => {
 
     const bar = screen.getByRole('banner');
     expect(within(bar).getByRole('link', { name: 'Notifications, 1 non lue' })).toHaveAttribute('href', '/notifications');
+  });
+});
+
+describe('Layout — langue', () => {
+  const sidebar = () => within(screen.getByRole('navigation', { name: 'Navigation principale' }));
+
+  it('names the menu in French by default, with the plural of the unread count', () => {
+    useNotifications.mockReturnValue({ unreadCount: 3 });
+    renderLayout();
+
+    expect(sidebar().getAllByRole('link').map((link) => link.textContent.replace(/, .*$/, '').replace(/\d+\+?$/, ''))).toEqual(
+      expect.arrayContaining(['Tableau de bord', 'Bookings', 'Conteneurs', 'Clients', 'Véhicules', 'Chauffeurs', 'Carburant', 'Import de fichiers'])
+    );
+    // Barre latérale et barre du haut : le même lien aux deux endroits.
+    expect(screen.getAllByRole('link', { name: 'Notifications, 3 non lues' })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Aller au contenu' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Barre latérale' })).toBeInTheDocument();
+  });
+
+  it('says « 1 non lue » for a single unread notification', () => {
+    useNotifications.mockReturnValue({ unreadCount: 1 });
+    renderLayout();
+
+    expect(screen.getAllByRole('link', { name: 'Notifications, 1 non lue' })).toHaveLength(2);
+  });
+
+  it('is entirely in English for an English interface: menu, landmarks, buttons and unread count', async () => {
+    await setLanguage('en');
+    useNotifications.mockReturnValue({ unreadCount: 3 });
+    renderLayout();
+
+    const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    expect(nav.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
+    expect(nav.getByRole('link', { name: 'Containers' })).toHaveAttribute('href', '/containers');
+    expect(nav.getByRole('link', { name: 'Vehicles' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Drivers' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Fuel' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'File import' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Notifications, 3 unread' })).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#contenu');
+    expect(screen.getByRole('complementary', { name: 'Sidebar' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Sign out' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Open the menu' })).toBeInTheDocument();
+    // Le nom du compte garde le rôle dans la langue en cours.
+    expect(screen.getAllByText('Administrator').length).toBeGreaterThan(0);
+  });
+
+  it('opens a drawer named in English, with a close button named in English', async () => {
+    await setLanguage('en');
+    renderLayout();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open the menu' }));
+
+    expect(screen.getByRole('dialog', { name: 'Main menu' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Navigation menu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close the menu' })).toBeInTheDocument();
+  });
+
+  it('is redrawn when the language changes while the page is displayed', async () => {
+    renderLayout();
+    expect(screen.getAllByText('Conteneurs').length).toBeGreaterThan(0);
+
+    await setLanguage('en');
+
+    expect(await screen.findAllByText('Containers')).not.toHaveLength(0);
+    expect(screen.queryByText('Conteneurs')).not.toBeInTheDocument();
+  });
+
+  it('never hides a link the role may use, in either language', async () => {
+    await setLanguage('en');
+    asUser(['bookings:read']);
+    renderLayout();
+
+    const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    expect(nav.getByRole('link', { name: 'Bookings' })).toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: 'Containers' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Layout — menu latéral premium', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Navigation principale' });
+  const sidebar = () => screen.getByRole('complementary', { name: 'Barre latérale' });
+
+  it('puts an icon on the left of every label', () => {
+    asUser([...ALL, 'users:read']);
+    renderLayout();
+
+    const links = within(nav()).getAllByRole('link');
+    expect(links).toHaveLength(9);
+    links.forEach((link) => {
+      const icon = link.querySelector('svg');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      // L'icône précède le libellé.
+      expect(link.firstElementChild).toContainElement(icon);
+    });
+  });
+
+  it('groups the pages by trade, in lists named for screen readers only, the dashboard first and alone', () => {
+    asUser([...ALL, 'users:read']);
+    renderLayout();
+
+    const lists = within(nav()).getAllByRole('list');
+    expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual([null, 'Exploitation', 'Flotte', 'Administration']);
+    // Aucun titre de groupe visible : de simples séparateurs libèrent la place.
+    ['Exploitation', 'Flotte', 'Administration'].forEach((title) => expect(within(nav()).queryByText(title)).not.toBeInTheDocument());
+    expect(within(lists[0]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Tableau de bord']);
+    expect(within(lists[1]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Bookings', 'Conteneurs', 'Clients']);
+    expect(within(lists[2]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Véhicules', 'Chauffeurs', 'Carburant']);
+    expect(within(lists[3]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Import de fichiers', 'Comptes']);
+  });
+
+  it('hides a group whose pages are all forbidden, separator included', () => {
+    asUser(['bookings:read']);
+    renderLayout();
+
+    expect(within(nav()).getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual([null, 'Exploitation']);
+    expect(within(nav()).getAllByTestId('nav-separator')).toHaveLength(1);
+  });
+
+  it('makes the FORTRANS brand a way back to the dashboard, in the sidebar and in the mobile bar', () => {
+    renderLayout();
+
+    expect(within(sidebar()).getByRole('link', { name: 'FORTRANS Logistics, tableau de bord' })).toHaveAttribute('href', '/dashboard');
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'FORTRANS Logistics, tableau de bord' })).toHaveAttribute('href', '/dashboard');
+    expect(sidebar()).toHaveTextContent('FORTRANS');
+    expect(document.body).not.toHaveTextContent(/SOBRO/i);
+  });
+
+  it('brings back the dashboard period last chosen in this tab', () => {
+    window.sessionStorage.setItem('sobro:dashboard-search', 'periode=90');
+    renderLayout();
+
+    expect(within(nav()).getByRole('link', { name: 'Tableau de bord' })).toHaveAttribute('href', '/dashboard?periode=90');
+    expect(within(sidebar()).getByRole('link', { name: 'FORTRANS Logistics, tableau de bord' })).toHaveAttribute('href', '/dashboard?periode=90');
+  });
+
+  it('collapses into a rail of icons, still named for screen readers, and remembers it', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderLayout();
+
+    const toggle = within(sidebar()).getByRole('button', { name: 'Réduire le menu' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(toggle);
+
+    expect(within(sidebar()).getByRole('button', { name: 'Déployer le menu' })).toHaveAttribute('aria-expanded', 'false');
+    expect(sidebar()).toHaveAttribute('data-collapsed', 'true');
+    expect(within(nav()).getByRole('link', { name: 'Bookings' })).toHaveAttribute('href', '/bookings');
+    expect(within(sidebar()).getByRole('link', { name: /Mon profil/ })).toBeInTheDocument();
+    expect(within(sidebar()).getByRole('button', { name: 'Déconnexion' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('sobro:sidebar-collapsed')).toBe('1');
+
+    unmount();
+    renderLayout();
+    expect(sidebar()).toHaveAttribute('data-collapsed', 'true');
+    await user.click(within(sidebar()).getByRole('button', { name: 'Déployer le menu' }));
+    expect(sidebar()).toHaveAttribute('data-collapsed', 'false');
+    expect(window.localStorage.getItem('sobro:sidebar-collapsed')).toBe('0');
+  });
+
+  it('goes back to the dashboard with the keys G then D', async () => {
+    const user = userEvent.setup();
+    renderLayout('/bookings');
+
+    await user.keyboard('gd');
+    expect(await screen.findByRole('heading', { name: 'Page tableau de bord' })).toBeInTheDocument();
+  });
+
+  it('ignores the shortcut while typing in a field, or with a modifier key', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/bookings']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/bookings" element={<input aria-label="Recherche" />} />
+            <Route path="/dashboard" element={<h1>Page tableau de bord</h1>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('textbox', { name: 'Recherche' }));
+    await user.keyboard('gd');
+    expect(screen.queryByRole('heading', { name: 'Page tableau de bord' })).toBeNull();
+
+    await user.click(document.body);
+    await user.keyboard('{Control>}g{/Control}d');
+    expect(screen.queryByRole('heading', { name: 'Page tableau de bord' })).toBeNull();
+  });
+
+  it('shows the shortcut beside « Tableau de bord », hidden from screen readers', () => {
+    renderLayout();
+
+    // Dessiné en CSS (attribut) : le texte du lien reste « Tableau de bord ».
+    const hint = within(nav()).getByRole('link', { name: 'Tableau de bord' }).querySelector('[data-shortcut="G D"]');
+    expect(hint.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 });

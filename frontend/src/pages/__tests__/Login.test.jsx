@@ -45,6 +45,13 @@ describe('Login', () => {
     expect(login).not.toHaveBeenCalled();
   });
 
+  it('shows the FORTRANS brand', () => {
+    renderLogin();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'FORTRANS Logistics' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/SOBRO/i);
+  });
+
   it('logs in and goes to the dashboard', async () => {
     const user = userEvent.setup();
     login.mockResolvedValue({ id: 1 });
@@ -90,7 +97,7 @@ describe('Login', () => {
 
 describe('Login — session et confort', () => {
   it('explains why the user was sent back to the login page', () => {
-    auth.current.sessionNotice = 'Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.';
+    auth.current.sessionNotice = 'auth:session.refused';
     renderLogin();
 
     expect(screen.getByRole('status')).toHaveTextContent('Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.');
@@ -122,5 +129,81 @@ describe('Login — session et confort', () => {
     expect(password).toHaveAttribute('autocomplete', 'current-password');
     await user.click(screen.getByRole('button', { name: 'Afficher le mot de passe' }));
     expect(password).toHaveAttribute('type', 'text');
+  });
+});
+
+describe('Login — langue', () => {
+  it('offers the choice of the language before signing in, French being the current one', () => {
+    renderLogin();
+
+    const group = screen.getByRole('group', { name: 'Choix de la langue' });
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Français' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('switches the whole page to English from that choice, and back', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    expect(screen.getByText('Sign in to your workspace')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('you@sobro.cm')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Français' }));
+    expect(screen.getByRole('button', { name: 'Se connecter' })).toBeInTheDocument();
+  });
+
+  it('validates the fields in English', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    await user.type(screen.getByLabelText('Email'), 'pas-un-email');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(screen.getByText('Invalid email address.')).toBeInTheDocument();
+    expect(screen.getByText('The password is required.')).toBeInTheDocument();
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it('shows the server message as it comes (the server answers in the language of the browser)', async () => {
+    const user = userEvent.setup();
+    login.mockRejectedValue({ response: { status: 401, data: { error: 'Incorrect email or password.' } } });
+    renderLogin();
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    await user.type(screen.getByLabelText('Email'), 'admin@example.com');
+    await user.type(screen.getByLabelText('Password'), 'mauvais');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect email or password.');
+  });
+
+  it('says in English when the server cannot be reached', async () => {
+    const user = userEvent.setup();
+    login.mockRejectedValue(new Error('Network Error'));
+    renderLogin();
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    await user.type(screen.getByLabelText('Email'), 'admin@example.com');
+    await user.type(screen.getByLabelText('Password'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to reach the server. Please try again later.');
+  });
+
+  it('writes the session notice in the language in use, even if it was raised in the other one', async () => {
+    auth.current.sessionNotice = 'auth:session.refused';
+    const user = userEvent.setup();
+    renderLogin();
+    expect(screen.getByRole('status')).toHaveTextContent('Votre session a expiré');
+
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Your session has expired or your account has been deactivated. Sign in again.');
   });
 });

@@ -15,9 +15,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * @param {() => void} props.onClose
  * @param {boolean} [props.busy=false] - action en cours : fermeture impossible
  * @param {import('react').RefObject} [props.initialFocusRef]
- * @param {'md'|'lg'} [props.size='md']
+ * @param {'md'|'lg'|'xl'} [props.size='md'] - xl : formulaire en plusieurs étapes (champs côte à côte)
+ * @param {'dialog'|'alertdialog'} [props.role='dialog'] - alertdialog : message qui exige une réponse (erreur, avertissement)
+ * @param {import('react').ReactNode} [props.icon] - pastille d'icône au-dessus du titre ; titre et texte sont alors centrés
  */
-export default function Modal({ open, title, description, onClose, busy = false, initialFocusRef, size = 'md', children }) {
+export default function Modal({ open, title, description, onClose, busy = false, initialFocusRef, size = 'md', role = 'dialog', icon, children }) {
   const ids = useId();
   const titleId = `${ids}-titre`;
   const descriptionId = `${ids}-description`;
@@ -73,20 +75,21 @@ export default function Modal({ open, title, description, onClose, busy = false,
       />
       <div
         ref={dialogRef}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         onKeyDown={handleKeyDown}
         className={`relative flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-900/5 transition duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none sm:p-6 ${
-          size === 'lg' ? 'max-w-xl' : 'max-w-md'
+          size === 'xl' ? 'max-w-2xl' : size === 'lg' ? 'max-w-xl' : 'max-w-md'
         }`}
       >
-        <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+        {icon && <div className="mb-4 flex justify-center">{icon}</div>}
+        <h2 id={titleId} className={`text-lg font-semibold text-slate-900 ${icon ? 'text-center' : ''}`}>
           {title}
         </h2>
         {description && (
-          <p id={descriptionId} className="mt-1.5 text-sm text-slate-600">
+          <p id={descriptionId} className={`mt-1.5 text-sm text-slate-600 ${icon ? 'wrap-break-word text-center' : ''}`}>
             {description}
           </p>
         )}

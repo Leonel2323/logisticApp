@@ -75,6 +75,13 @@ describe('list', () => {
     expect(value).toMatchObject({ type: '40HC', category: 'reefer' });
     expect(list.validate({ category: 'citerne' }, OPTIONS).error).toBeDefined();
   });
+
+  it('filters on the last movement: on the yard (IN) or out (OUT)', () => {
+    expect(list.validate({ movement: 'IN' }, OPTIONS).value.movement).toBe('IN');
+    expect(list.validate({ movement: 'OUT' }, OPTIONS).value.movement).toBe('OUT');
+    expect(list.validate({ movement: 'in' }, OPTIONS).error).toBeDefined();
+    expect(list.validate({ movement: 'SORTIE' }, OPTIONS).error).toBeDefined();
+  });
 });
 
 describe('type', () => {
@@ -131,5 +138,44 @@ describe('expéditeur et destinataire', () => {
     const { error } = create.validate({ ...VALID, consignee_client_id: 3000000000 }, OPTIONS);
 
     expect(error.details[0].message).toBe("L'identifiant du client destinataire est trop grand.");
+  });
+});
+
+describe('lifecycle', () => {
+  it('filters the list by status', () => {
+    ['en_attente', 'en_cours', 'traite'].forEach((status) => expect(list.validate({ status }, OPTIONS).error).toBeUndefined());
+    expect(list.validate({ status: 'perdu' }, OPTIONS).error).toBeDefined();
+  });
+
+  it('never accepts a status, a processing flag or a movement from a creation or an update', () => {
+    const entry = { status: 'traite', is_processed: true, last_movement_type: 'OUT', departure_datetime: '2026-10-01T10:00:00Z' };
+
+    expect(create.validate({ ...VALID, ...entry }, OPTIONS).value).toEqual(expect.not.objectContaining({ status: 'traite' }));
+    ['status', 'is_processed', 'last_movement_type', 'departure_datetime'].forEach((field) => {
+      expect(create.validate({ ...VALID, ...entry }, OPTIONS).value).not.toHaveProperty(field);
+      expect(update.validate({ merchandise: 'Café', ...entry }, OPTIONS).value).not.toHaveProperty(field);
+    });
+  });
+});
+
+describe('arrival', () => {
+  it('can be given at creation (the date of the IN movement)', () => {
+    const { error, value } = create.validate({ ...VALID, arrival_datetime: '2026-10-19T08:30:00.000Z' }, OPTIONS);
+
+    expect(error).toBeUndefined();
+    expect(value.arrival_datetime).toBeInstanceOf(Date);
+  });
+
+  it('cannot be changed afterwards: it is recorded as a movement, and the history is append-only', () => {
+    const { error } = update.validate({ arrival_datetime: '2026-10-19T08:30:00.000Z' }, OPTIONS);
+
+    expect(error.details.map((detail) => detail.message)).toEqual([
+      "L'arrivée est enregistrée avec le conteneur : elle ne peut plus être modifiée.",
+    ]);
+  });
+
+  it('still lets the other fields change, and refuses an arrival sent with them', () => {
+    expect(update.validate({ merchandise: 'Café' }, OPTIONS).error).toBeUndefined();
+    expect(update.validate({ merchandise: 'Café', arrival_datetime: '2026-10-19T08:30:00.000Z' }, OPTIONS).error).toBeDefined();
   });
 });

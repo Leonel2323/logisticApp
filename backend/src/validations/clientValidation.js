@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const { CLIENT_TYPES, DEFAULT_CLIENT_TYPE } = require('../constants/clientTypes');
+const { emailAddress } = require('./emailValidation');
 
 // Catégorie inconnue : les libellés vus à l'écran, jamais les codes techniques.
 const CATEGORY_MESSAGE = 'La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier.';
@@ -38,10 +39,7 @@ const fields = {
       'string.max': `Le second numéro ne doit pas dépasser ${PHONE_INPUT_MAX} caractères.`,
       'any.invalid': 'Le second numéro doit être différent du premier.',
     }),
-  email: Joi.string().trim().email().max(255).allow('', null).messages({
-    'string.email': "L'adresse e-mail n'est pas valide.",
-    'string.max': "L'adresse e-mail ne doit pas dépasser 255 caractères.",
-  }),
+  email: emailAddress().allow('', null),
   country: Joi.string().trim().max(100).allow('', null).messages({
     'string.max': 'Le pays ne doit pas dépasser 100 caractères.',
   }),

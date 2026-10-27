@@ -11,6 +11,7 @@ import {
   LEGACY_TRAILER_OPTION,
   LEGACY_TRAILER_TYPE,
   TRACTOR_SEMI_TYPE,
+  VEHICLE_TYPE_LABELS,
   VEHICLE_TYPE_OPTIONS,
   VEHICLE_YEAR_MIN,
   formatMileage,
@@ -18,6 +19,7 @@ import {
 } from '../utils/vehicleTypes';
 import { vehicleErrorField } from '../utils/vehicleApiErrors';
 import { formatPhone } from '../utils/phone';
+import { permitFitsVehicle, permitMismatch, requiredPermitText } from '../utils/driverPermit';
 
 const INT_MAX = 2147483647;
 
@@ -210,6 +212,13 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
     watch,
     formState: { errors },
   } = form.methods;
+  const drivers = useDrivers({ enabled: mode === 'create' });
+  // Le permis du chauffeur choisi doit permettre le type (le serveur refuserait : 409).
+  const driverPermitError = (value, vehicleType) => {
+    const driver = value && (drivers.data ?? []).find((item) => String(item.id) === value);
+    const mismatch = driver && permitMismatch(driver, vehicleType);
+    return mismatch ? `${driverName(driver)} — ${mismatch.charAt(0).toLowerCase()}${mismatch.slice(1)}` : true;
+  };
   const type = watch('type');
   const plate = watch('plate_number');
   const trailerPlate = watch('trailer_plate_number');
@@ -242,7 +251,11 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
             {...register('type', {
               required: 'Le type de véhicule est requis.',
               // La règle de la semi-remorque dépend du type : contrôlée de nouveau au changement.
-              onChange: () => form.methods.formState.touchedFields.trailer_plate_number && form.methods.trigger('trailer_plate_number'),
+              // Idem pour le permis du chauffeur choisi.
+              onChange: () => {
+                if (form.methods.formState.touchedFields.trailer_plate_number) form.methods.trigger('trailer_plate_number');
+                if (form.methods.getValues('driver_id')) form.methods.trigger('driver_id');
+              },
             })}
             options={typeOptions}
             value={type}
@@ -349,15 +362,18 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
           id="chauffeur"
           icon={<UserIcon className="h-5 w-5" />}
           title="Chauffeur"
-          description="Facultatif. Seuls les chauffeurs libres sont proposés ; l’affectation se change ensuite depuis la fiche."
+          description="Facultatif. Seuls les chauffeurs libres, en service et au permis adapté au type sont proposés ; l’affectation se change ensuite depuis la fiche."
           last
         >
           <div className="sm:col-span-2">
             <Controller
               name="driver_id"
               control={control}
+              rules={{ validate: (value, values) => driverPermitError(value, values.type) }}
               render={({ field, fieldState }) => (
                 <FreeDriverSelect
+                  drivers={drivers}
+                  vehicleType={type}
                   value={field.value}
                   onChange={(next) => {
                     field.onChange(next);
@@ -374,17 +390,26 @@ export default function VehicleForm({ mode, title, description, breadcrumb, defa
   );
 }
 
-/** Chauffeurs libres (sans véhicule actif), recherche dans la liste. */
-function FreeDriverSelect({ value, onChange, error }) {
-  const drivers = useDrivers();
-  // Libres : actifs et sans véhicule (un chauffeur inactif ne reçoit plus de véhicule).
-  const free = (drivers.data ?? []).filter((driver) => !driver.vehicle_id && driver.status !== 'inactif');
+/**
+ * Chauffeurs libres (sans véhicule actif, en service) dont le permis permet le type choisi,
+ * recherche dans la liste. Un chauffeur déjà choisi reste nommé si le type change : la règle
+ * du champ dit alors pourquoi il ne convient plus.
+ */
+function FreeDriverSelect({ drivers, vehicleType, value, onChange, error }) {
+  const available = (drivers.data ?? []).filter((driver) => !driver.vehicle_id && driver.status !== 'inactif');
+  const free = available.filter((driver) => permitFitsVehicle(driver.permit_category, vehicleType));
+  const unfit = available.length - free.length;
+  const requirement = requiredPermitText(vehicleType);
   const options = free.map((driver) => ({
     value: String(driver.id),
     label: driverName(driver),
     hint: driver.phone ? formatPhone(driver.phone) : 'Sans téléphone',
   }));
-  const selected = free.find((driver) => String(driver.id) === value);
+  const selected = available.find((driver) => String(driver.id) === value);
+  const permitHint =
+    requirement && unfit > 0
+      ? `${VEHICLE_TYPE_LABELS[vehicleType]} : seuls les chauffeurs au permis de ${requirement} sont proposés (${unfit} écarté${unfit > 1 ? 's' : ''}).`
+      : undefined;
   return (
     <Combobox
       id="driver_id"
@@ -396,7 +421,7 @@ function FreeDriverSelect({ value, onChange, error }) {
       onChange={onChange}
       placeholder="Aucun pour l’instant — rechercher…"
       emptyMessage={free.length === 0 ? 'Aucun chauffeur libre.' : 'Aucun chauffeur ne correspond.'}
-      hint={drivers.isError ? 'Liste des chauffeurs indisponible : vous pourrez en affecter un depuis la fiche.' : undefined}
+      hint={drivers.isError ? 'Liste des chauffeurs indisponible : vous pourrez en affecter un depuis la fiche.' : permitHint}
       error={error}
       disabled={drivers.isError}
     />

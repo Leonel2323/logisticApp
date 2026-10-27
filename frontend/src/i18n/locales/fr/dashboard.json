@@ -1,0 +1,285 @@
+{
+  "title": "Tableau de bord",
+  "views": {
+    "direction": "Vue direction",
+    "operations": "Vue exploitation",
+    "readonly": "Consultation"
+  },
+  "summary": {
+    "loading": "Analyse de la situation…",
+    "allClear": "Aucun retard, aucune échéance proche ni sortie à finaliser : l’exploitation est à jour.",
+    "attention": "À traiter en priorité : {{items}}.",
+    "late_one": "{{count}} booking en retard",
+    "late_other": "{{count}} bookings en retard",
+    "dueSoon_one": "{{count}} échéance dans les 7 jours",
+    "dueSoon_other": "{{count}} échéances dans les 7 jours",
+    "pendingExits_one": "{{count}} sortie à finaliser",
+    "pendingExits_other": "{{count}} sorties à finaliser"
+  },
+  "period": {
+    "label": "Période analysée",
+    "presets": {
+      "7": "7 jours",
+      "30": "30 jours",
+      "90": "90 jours",
+      "365": "12 mois",
+      "perso": "Dates"
+    },
+    "range": "Du {{from}} au {{to}}",
+    "comparedWith_one": "comparé au jour précédent",
+    "comparedWith_other": "comparé aux {{count}} jours précédents",
+    "from": "Du",
+    "to": "Au",
+    "apply": "Appliquer",
+    "cancel": "Annuler",
+    "errors": {
+      "required": "Indiquez une date de début et une date de fin.",
+      "order": "La date de début doit précéder la date de fin.",
+      "length": "La période ne peut pas dépasser {{max}} jours."
+    }
+  },
+  "refresh": {
+    "action": "Actualiser",
+    "running": "Actualisation…",
+    "updatedAt": "Données calculées à {{time}}",
+    "done": "Données actualisées à {{time}}."
+  },
+  "states": {
+    "unavailable": "Ces données sont momentanément indisponibles. Le reste du tableau de bord est à jour.",
+    "unavailableShort": "Indisponible pour le moment",
+    "retry": "Réessayer"
+  },
+  "kpis": {
+    "label": "Indicateurs clés",
+    "open": "Voir la liste",
+    "late": "Bookings en retard",
+    "lateHint_one": "{{count}} conteneur encore à enlever",
+    "lateHint_other": "{{count}} conteneurs encore à enlever",
+    "active": "Bookings actifs",
+    "activeHint": "{{en_cours}} en cours · {{en_attente}} en attente",
+    "onYard": "Conteneurs sur le parc",
+    "onYardHint": "Séjour moyen : {{days}} j",
+    "arrivals": "Entrées",
+    "exits": "Sorties",
+    "inPeriod": "Mouvements sur la période",
+    "activeClients": "Clients actifs",
+    "activeClientsHint": "sur {{total}} clients enregistrés"
+  },
+  "delta": {
+    "percent": "{{value}} %",
+    "new_one": "+{{count}}",
+    "new_other": "+{{count}}",
+    "none": "Stable",
+    "versus_one": "vs {{previous}} le jour précédent",
+    "versus_other": "vs {{previous}} les {{count}} jours précédents"
+  },
+  "alerts": {
+    "title": "À traiter en priorité",
+    "description": "Situation au {{date}}, de la plus urgente à la moins urgente.",
+    "descriptionLoading": "Ce qui demande une intervention.",
+    "listLabel": "Alertes",
+    "total_one": "{{count}} point",
+    "total_other": "{{count}} points",
+    "countLabel_one": "{{count}} élément",
+    "countLabel_other": "{{count}} éléments",
+    "none": "Rien à signaler : aucun retard, aucune échéance proche, aucune donnée à compléter.",
+    "someUnavailable": "Certaines alertes n’ont pas pu être vérifiées.",
+    "noClient": "Sans client",
+    "showMore_one": "Afficher {{count}} de plus",
+    "showMore_other": "Afficher {{count}} de plus",
+    "showLess": "Afficher moins",
+    "partial": "Les {{shown}} premiers sur {{count}}",
+    "openList_one": "Voir dans la liste",
+    "openList_other": "Voir les {{count}} dans la liste",
+    "severity": {
+      "critical": "Critique",
+      "high": "Prioritaire",
+      "medium": "À vérifier"
+    },
+    "meta": {
+      "daysLate_one": "{{count}} jour de retard",
+      "daysLate_other": "{{count}} jours de retard",
+      "remaining_one": "{{count}} conteneur à enlever",
+      "remaining_other": "{{count}} conteneurs à enlever",
+      "dueToday": "Échéance aujourd’hui",
+      "dueIn_one": "Échéance demain ({{date}})",
+      "dueIn_other": "Échéance dans {{count}} jours ({{date}})",
+      "exitedAgo_one": "Sorti il y a {{count}} jour",
+      "exitedAgo_other": "Sorti il y a {{count}} jours",
+      "overAttached": "{{attached}} conteneurs rattachés pour {{planned}} prévus",
+      "booking": "Booking {{number}}",
+      "noBooking": "Sans booking"
+    },
+    "types": {
+      "bookings_en_retard": {
+        "title": "Bookings en retard",
+        "rule": "Date de fin dépassée alors que des conteneurs restent à enlever."
+      },
+      "bookings_echeance_proche": {
+        "title": "Échéances dans les 7 jours",
+        "rule": "Conteneurs restant à enlever et date de fin dans les 7 prochains jours : risque de retard."
+      },
+      "sorties_a_finaliser": {
+        "title": "Sorties à finaliser",
+        "rule": "Conteneurs sortis dont le traitement n’a pas été marqué terminé."
+      },
+      "bookings_sans_echeance": {
+        "title": "Bookings sans date de fin",
+        "rule": "Des conteneurs restent à enlever, mais sans date de fin le retard ne peut pas être détecté.",
+        "fix": "Compléter"
+      },
+      "bookings_surcharges": {
+        "title": "Bookings dépassant la quantité prévue",
+        "rule": "Plus de conteneurs rattachés que de conteneurs prévus."
+      },
+      "conteneurs_sans_client": {
+        "title": "Conteneurs sans client",
+        "rule": "Ils échappent au suivi par client.",
+        "fix": "Compléter"
+      }
+    }
+  },
+  "chart": {
+    "title": "Entrées et sorties du parc",
+    "description": "{{unit}}, du {{from}} au {{to}}.",
+    "unitsPer": {
+      "day": "Par jour",
+      "week": "Par semaine",
+      "month": "Par mois"
+    },
+    "units": {
+      "day": "Jour",
+      "week": "Semaine",
+      "month": "Mois"
+    },
+    "weekOf": "sem. du {{day}}",
+    "label": "Graphique des entrées et sorties : flèches gauche et droite pour parcourir",
+    "legend": "Légende",
+    "series": {
+      "entrees": "Entrées",
+      "sorties": "Sorties"
+    },
+    "summary": "{{entrees}} entrées et {{sorties}} sorties sur la période, détail par {{unit}}.",
+    "showTable": "Voir les données",
+    "hideTable": "Masquer les données",
+    "tableCaption": "Entrées et sorties par période",
+    "empty": "Aucun mouvement sur cette période.",
+    "cancellations_one": "{{count}} mouvement annulé sur la période (non compté).",
+    "cancellations_other": "{{count}} mouvements annulés sur la période (non comptés)."
+  },
+  "bookings": {
+    "title": "Bookings par statut",
+    "description": "Situation actuelle, statuts calculés par le serveur.",
+    "empty": "Aucun booking enregistré.",
+    "statuses": {
+      "retard": "En retard",
+      "en_cours": "En cours",
+      "en_attente": "En attente",
+      "cloture": "Clôturés"
+    },
+    "flows": {
+      "crees": "Créés sur la période",
+      "clotures": "Clôturés sur la période"
+    },
+    "remaining_one": "{{count}} conteneur reste à enlever, dont {{late}} sur des bookings en retard.",
+    "remaining_other": "{{count}} conteneurs restent à enlever, dont {{late}} sur des bookings en retard."
+  },
+  "yard": {
+    "title": "Parc à conteneurs",
+    "description": "Conteneurs présents : leur dernier mouvement est une entrée.",
+    "openList": "Voir le parc",
+    "onYard": "Sur le parc",
+    "averageStay": "Séjour moyen",
+    "longestStay": "Plus long",
+    "days": "{{value}} j",
+    "tableCaption": "Conteneurs sur le parc par type et par état",
+    "type": "Type",
+    "share": "Part du parc",
+    "total": "Total",
+    "states": {
+      "PLEIN": "Plein",
+      "VIDE": "Vide"
+    },
+    "empty": "Aucun conteneur sur le parc.",
+    "oldest": "Les plus anciens sur le parc",
+    "exitStay": "Séjour des conteneurs sortis sur la période",
+    "noExit": "Aucun conteneur sorti sur la période.",
+    "exitStayValues_one": "Moyenne {{average}} j · médiane {{median}} j ({{count}} sortie).",
+    "exitStayValues_other": "Moyenne {{average}} j · médiane {{median}} j ({{count}} sorties).",
+    "reconstructed_one": "Indicatif : {{count}} séjour sur {{total}} part d’une date d’arrivée reprise de l’historique.",
+    "reconstructed_other": "Indicatif : {{count}} séjours sur {{total}} partent d’une date d’arrivée reprise de l’historique."
+  },
+  "clients": {
+    "title": "Clients les plus actifs",
+    "description": "Classés par mouvements sur la période, avec leur situation actuelle.",
+    "activeOf": "clients actifs sur {{total}}",
+    "empty": "Aucun client n’a eu de mouvement sur cette période.",
+    "tableCaption": "Clients les plus actifs de la période",
+    "late_one": "{{count}} en retard",
+    "late_other": "{{count}} en retard",
+    "columns": {
+      "name": "Client",
+      "entrees": "Entrées",
+      "sorties": "Sorties",
+      "sur_parc": "Sur le parc",
+      "bookings_actifs": "Bookings actifs",
+      "bookings_retard": "En retard"
+    },
+    "types": {
+      "intermediaire": "Intermédiaire",
+      "imp_exp": "IMP/EXP",
+      "hinterland": "Hinterland",
+      "particulier": "Particulier"
+    }
+  },
+  "activity": {
+    "title": "Activité récente",
+    "description": "Dernières opérations enregistrées par l’équipe (l’historique repris lors de la migration n’y figure pas).",
+    "movements": "Derniers mouvements",
+    "bookings": "Derniers bookings",
+    "noMovement": "Aucun mouvement enregistré.",
+    "noBooking": "Aucun booking enregistré.",
+    "cancelled": "Annulé",
+    "unknownAuthor": "Auteur non renseigné",
+    "movementTypes": {
+      "IN": "Entrée",
+      "OUT": "Sortie"
+    },
+    "sources": {
+      "app": "Auteur non renseigné",
+      "import": "Import de fichier",
+      "migration": "Reprise de données"
+    }
+  },
+  "search": {
+    "label": "Recherche rapide",
+    "placeholder": "Booking, conteneur ou client…",
+    "clear": "Effacer la recherche",
+    "tooShort_one": "Saisissez au moins {{count}} caractère.",
+    "tooShort_other": "Saisissez au moins {{count}} caractères.",
+    "loading": "Recherche…",
+    "failed": "La recherche n’a pas abouti. Réessayez dans un instant.",
+    "none": "Aucun résultat.",
+    "results_one": "{{count}} résultat. Flèches haut et bas pour choisir, Entrée pour ouvrir.",
+    "results_other": "{{count}} résultats. Flèches haut et bas pour choisir, Entrée pour ouvrir.",
+    "groups": {
+      "bookings": "Bookings",
+      "containers": "Conteneurs",
+      "clients": "Clients"
+    }
+  },
+  "actions": {
+    "title": "Accès rapides",
+    "newBooking": "Nouveau booking",
+    "newContainer": "Enregistrer un conteneur",
+    "newClient": "Ajouter un client",
+    "lateBookings": "Bookings en retard",
+    "onYard": "Conteneurs sur le parc",
+    "exited": "Conteneurs sortis"
+  },
+  "method": {
+    "title": "Comment lire ces chiffres",
+    "observed": "Tous les indicateurs sont calculés par le serveur à partir des bookings, conteneurs et mouvements enregistrés, à l’heure de Douala. Les flux portent sur la période choisie et sont comparés à la période précédente de même durée ; les effectifs (parc, statuts) sont ceux du moment.",
+    "forecasts": "Aucune valeur n’est estimée : les prévisions (IA) viendront s’ajouter séparément, avec leurs limites."
+  }
+}

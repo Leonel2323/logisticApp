@@ -32,10 +32,15 @@ const joiPrefs = {
   errors: { wrap: { label: false, array: false } },
 };
 
-/** Assemble plusieurs erreurs Joi en phrases lisibles. */
-function formatJoiError(error) {
+/**
+ * Assemble plusieurs erreurs Joi en phrases lisibles.
+ * @param {import('joi').ValidationError} error
+ * @param {(message: string) => string} [translate] - traduit chaque message avant l'assemblage
+ */
+function formatJoiError(error, translate = (message) => message) {
   return error.details
-    .map(({ message }) => (/[.!?]$/.test(message) ? message : `${message}.`))
+    .map(({ message }) => translate(message))
+    .map((message) => (/[.!?]$/.test(message) ? message : `${message}.`))
     .join(' ');
 }
 

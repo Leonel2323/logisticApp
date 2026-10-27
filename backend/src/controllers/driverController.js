@@ -12,7 +12,7 @@ const driverId = (req) => Number(req.params.id);
 // Sans paramètre de liste, GET /drivers garde sa forme historique : tous les chauffeurs, en
 // tableau (sélecteur d'affectation). Dès qu'un filtre ou une page est demandé, la liste est
 // paginée : { drivers, pagination }.
-const LIST_PARAMS = ['status', 'permit_category', 'permit_status', 'has_vehicle', 'search', 'page', 'limit'];
+const LIST_PARAMS = ['status', 'status_reason', 'permit_category', 'permit_status', 'has_vehicle', 'search', 'page', 'limit'];
 
 async function list(req, res, next) {
   try {
@@ -195,8 +195,61 @@ async function unassignVehicle(req, res, next) {
   }
 }
 
+// Mise hors service : le journal garde le motif, la précision, le retour prévu, le statut d'avant et le
+// véhicule dont le chauffeur a été retiré dans la même opération.
+async function deactivate(req, res, next) {
+  try {
+    const id = driverId(req);
+    const driver = await audit.record(
+      req,
+      {
+        action: 'driver.deactivate',
+        resource: 'drivers',
+        resourceId: id,
+        details: (d) => ({
+          full_name: d.full_name,
+          reason: d.status_reason,
+          note: d.status_note ?? null,
+          until: d.status_until ?? null,
+          previous_status: d.previous?.status ?? null,
+          previous_reason: d.previous?.status_reason ?? null,
+          released_vehicle_id: d.previous_vehicle?.id ?? null,
+          released_plate_number: d.previous_vehicle?.plate_number ?? null,
+        }),
+      },
+      (trx) => driverModel.setOutOfService(id, req.body, req.user.id, trx)
+    );
+    if (!driver) return failure(res, NOT_FOUND, 404);
+    return success(res, driver);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function reactivate(req, res, next) {
+  try {
+    const id = driverId(req);
+    const driver = await audit.record(
+      req,
+      {
+        action: 'driver.reactivate',
+        resource: 'drivers',
+        resourceId: id,
+        details: (d) => ({ full_name: d.full_name, previous_reason: d.previous?.status_reason ?? null }),
+      },
+      (trx) => driverModel.putBackInService(id, req.user.id, trx)
+    );
+    if (!driver) return failure(res, NOT_FOUND, 404);
+    return success(res, driver);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   list,
+  deactivate,
+  reactivate,
   stats,
   expiringPermits,
   expiredPermits,

@@ -404,10 +404,10 @@ describe('create / update — numéro déjà utilisé', () => {
     expect(bookings.insert).not.toHaveBeenCalled();
   });
 
-  it('create returns the new booking with the "en_cours" status (no container yet)', async () => {
+  it('create returns the new booking « en attente » (no container yet)', async () => {
     mockTables({ client: { id: 999 }, inserted: { id: 1, ...NEW_BOOKING } });
 
-    await expect(bookingModel.create(NEW_BOOKING)).resolves.toMatchObject({ status: 'en_cours' });
+    await expect(bookingModel.create(NEW_BOOKING)).resolves.toMatchObject({ status: 'en_attente' });
   });
 
   it('update refuses a number used by another booking (409), excluding itself', async () => {

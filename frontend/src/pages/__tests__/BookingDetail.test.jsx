@@ -7,7 +7,7 @@ import LocationProbe from '../../test/LocationProbe';
 
 // Seuls les hooks de données sont simulés : la page et ses composants
 // (StatCard, Table, StatusBadge...) sont rendus pour de vrai.
-const { useBookingStats, useDeleteBooking, deleteMutate, showToast, useContainers, useMarkContainerProcessed, markProcessedMutate, useCancelContainerProcessing, cancelMutate, useAuth } = vi.hoisted(() => ({
+const { useBookingStats, useDeleteBooking, deleteMutate, showToast, useContainers, useCancelContainerProcessing, cancelMutate, useAuth } = vi.hoisted(() => ({
   useDeleteBooking: vi.fn(),
   deleteMutate: vi.fn(),
   showToast: vi.fn(),
@@ -16,21 +16,20 @@ const { useBookingStats, useDeleteBooking, deleteMutate, showToast, useContainer
   useAuth: vi.fn(),
   useBookingStats: vi.fn(),
   useContainers: vi.fn(),
-  useMarkContainerProcessed: vi.fn(),
-  markProcessedMutate: vi.fn(),
 }));
 
 vi.mock('../../hooks/useBookings', () => ({ useBookingStats, useDeleteBooking }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
-vi.mock('../../hooks/useContainers', () => ({ useContainers, useMarkContainerProcessed, useCancelContainerProcessing }));
+vi.mock('../../hooks/useContainers', () => ({ useContainers, useCancelContainerProcessing }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
-// Fenêtre « Marquer traité » : recherche de véhicules et chauffeurs simulée (aucun appel réseau).
-vi.mock('../../hooks/useVehicles', () => ({
-  useVehicleSearch: () => ({ vehicles: [], total: 0, isLoading: false, isError: false, searching: false, onSearch: () => {}, refetch: () => {} }),
-}));
-vi.mock('../../hooks/useDrivers', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useDrivers: () => ({ data: [], isLoading: false, isError: false, refetch: () => {} }),
+// La fenêtre de sortie a ses propres tests : ici, on vérifie qu'elle s'ouvre pour le bon conteneur.
+vi.mock('../../components/exits/ExitContainerDialog', () => ({
+  default: ({ open, container, bookingId, canShare, canAssign }) =>
+    open ? (
+      <div role="dialog" aria-label="stub-sortie">
+        sortie de {container.container_number} · booking {String(bookingId)} · partage {String(canShare)} · affectation {String(canAssign)}
+      </div>
+    ) : null,
 }));
 
 // Superviseur : crée des conteneurs, les traite et annule un traitement.
@@ -120,7 +119,6 @@ beforeEach(() => {
     isLoading: false,
     isError: false,
   });
-  useMarkContainerProcessed.mockReturnValue({ mutate: markProcessedMutate, isPending: false });
   useCancelContainerProcessing.mockReturnValue({ mutate: cancelMutate, isPending: false, reset: vi.fn() });
   useDeleteBooking.mockReturnValue({ mutate: deleteMutate, isPending: false });
   asUser();
@@ -238,19 +236,15 @@ describe('BookingDetail — calculs affichés', () => {
 });
 
 describe('BookingDetail — interactions', () => {
-  it('« Marquer traité » appelle la mutation useMarkContainerProcessed pour ce conteneur', async () => {
+  it('« Sortie » ouvre la fenêtre de sortie de ce conteneur, avec le booking pour la mise à jour des stats', async () => {
     const user = userEvent.setup();
     renderPage();
 
     const row = screen.getByRole('row', { name: /MSCU0000001/ });
-    await user.click(within(row).getByRole('button', { name: 'Marquer traité MSCU0000001' }));
-    const dialog = screen.getByRole('dialog', { name: 'Marquer traité MSCU0000001' });
-    await user.click(within(dialog).getByRole('button', { name: 'Marquer traité' }));
+    await user.click(within(row).getByRole('button', { name: 'Enregistrer la sortie MSCU0000001' }));
 
-    expect(useMarkContainerProcessed).toHaveBeenCalled();
-    expect(markProcessedMutate).toHaveBeenCalledTimes(1);
-    // bookingId (clé des stats, telle que dans l'URL) et type : mise à jour immédiate des stats.
-    expect(markProcessedMutate.mock.calls[0][0]).toEqual({ id: 501, data: {}, bookingId: '103', type: '40FT', inlineError: true });
+    // bookingId (clé des stats, telle que dans l'URL) : mise à jour immédiate des stats si la sortie traite le conteneur.
+    expect(screen.getByRole('dialog', { name: 'stub-sortie' })).toHaveTextContent('sortie de MSCU0000001 · booking 103 · partage true · affectation false');
   });
 
   it('montre sur téléphone une carte par conteneur : lien, type, état en clair, traitement et action', async () => {
@@ -266,15 +260,15 @@ describe('BookingDetail — interactions', () => {
     expect(cards[1]).toHaveTextContent('Traité');
     expect(within(cards[1]).getByRole('button', { name: 'Annuler le traitement de MSCU0000002' })).toBeInTheDocument();
 
-    await user.click(within(cards[0]).getByRole('button', { name: 'Marquer traité MSCU0000001' }));
-    expect(screen.getByRole('dialog', { name: 'Marquer traité MSCU0000001' })).toBeInTheDocument();
+    await user.click(within(cards[0]).getByRole('button', { name: 'Enregistrer la sortie MSCU0000001' }));
+    expect(screen.getByRole('dialog', { name: 'stub-sortie' })).toBeInTheDocument();
   });
 
-  it('ne propose pas « Marquer traité » pour un conteneur déjà traité', () => {
+  it('ne propose pas la sortie pour un conteneur déjà traité', () => {
     renderPage();
 
     const row = screen.getByRole('row', { name: /MSCU0000002/ });
-    expect(within(row).queryByRole('button', { name: /marquer traité/i })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /enregistrer la sortie/i })).not.toBeInTheDocument();
   });
 
   it('« Ajouter un conteneur » redirige vers le formulaire avec le booking présélectionné', async () => {
@@ -327,18 +321,6 @@ describe('BookingDetail — états intermédiaires', () => {
     expect(screen.getByRole('status', { name: 'Chargement du booking' })).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('pendant un traitement, la fenêtre bloque un second envoi (pas de double traitement)', async () => {
-    const user = userEvent.setup();
-    useMarkContainerProcessed.mockReturnValue({ mutate: markProcessedMutate, isPending: true, variables: { id: 501 } });
-    renderPage();
-
-    await user.click(within(screen.getByRole('row', { name: /MSCU0000001/ })).getByRole('button', { name: 'Marquer traité MSCU0000001' }));
-
-    const dialog = screen.getByRole('dialog', { name: 'Marquer traité MSCU0000001' });
-    expect(within(dialog).getByRole('button', { name: 'Traitement…' })).toBeDisabled();
-    expect(within(dialog).getByRole('button', { name: 'Annuler' })).toBeDisabled();
-  });
-
   it('pagine les conteneurs par 10 et annonce leur nombre', async () => {
     const user = userEvent.setup();
     useContainers.mockReturnValue({
@@ -378,11 +360,11 @@ describe('BookingDetail — droits', () => {
     expect(screen.getByRole('row', { name: /MSCU0000001/ })).toBeInTheDocument();
   });
 
-  it("l'opérateur traite, sans pouvoir annuler un traitement", () => {
+  it("l'opérateur enregistre les sorties, sans pouvoir annuler un traitement", () => {
     asUser(['containers:create', 'containers:process']);
     renderPage();
 
-    expect(within(screen.getByRole('row', { name: /MSCU0000001/ })).getByRole('button', { name: /marquer traité/i })).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /MSCU0000001/ })).getByRole('button', { name: /enregistrer la sortie/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /annuler le traitement/i })).not.toBeInTheDocument();
   });
 });
@@ -592,10 +574,13 @@ describe('BookingDetail — filtres des conteneurs (type, état, statut)', () =>
 
     await user.selectOptions(within(section).getByLabelText('État'), 'VIDE');
     await user.selectOptions(within(section).getByLabelText('Statut'), 'en_attente');
-    expect(useContainers).toHaveBeenLastCalledWith({ booking_id: '103', type: '20FT', state: 'VIDE', is_processed: false, page: 1, limit: 10 });
+    expect(useContainers).toHaveBeenLastCalledWith({ booking_id: '103', type: '20FT', state: 'VIDE', status: 'en_attente', page: 1, limit: 10 });
+
+    await user.selectOptions(within(section).getByLabelText('Statut'), 'en_cours');
+    expect(useContainers).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'en_cours' }));
 
     await user.selectOptions(within(section).getByLabelText('Statut'), 'traite');
-    expect(useContainers).toHaveBeenLastCalledWith(expect.objectContaining({ is_processed: true }));
+    expect(useContainers).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'traite' }));
   });
 
   it('explains an empty result caused by the filters, and clears them', async () => {
@@ -643,7 +628,7 @@ describe('BookingDetail — filtres des conteneurs dans l’URL', () => {
   it('restores the filters and page from the URL (back from a form)', () => {
     renderPage('/bookings/103?type=20FT&status=en_attente&page=2');
 
-    expect(useContainers).toHaveBeenLastCalledWith({ booking_id: '103', type: '20FT', is_processed: false, page: 2, limit: 10 });
+    expect(useContainers).toHaveBeenLastCalledWith({ booking_id: '103', type: '20FT', status: 'en_attente', page: 2, limit: 10 });
     expect(within(screen.getByRole('region', { name: /Conteneurs/ })).getByLabelText('Statut')).toHaveValue('en_attente');
   });
 

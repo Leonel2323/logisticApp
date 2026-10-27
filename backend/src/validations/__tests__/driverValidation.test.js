@@ -1,4 +1,4 @@
-const { create, update, list, missions, expiring, assignVehicle, unassignVehicle } = require('../driverValidation');
+const { create, update, list, missions, expiring, assignVehicle, unassignVehicle, deactivate, reactivate } = require('../driverValidation');
 const { joiPrefs } = require('../joiMessages');
 
 // Mêmes options que le middleware validate.
@@ -21,8 +21,15 @@ describe('create', () => {
     expect(value).toEqual({ ...BASE });
   });
 
-  it('keeps an explicit status', () => {
-    expect(check(create, { ...BASE, status: 'inactif' }).value.status).toBe('inactif');
+  it('keeps an explicit status « actif »', () => {
+    expect(check(create, { ...BASE, status: 'actif' }).value.status).toBe('actif');
+  });
+
+  it('refuses a driver created out of service: the reason is given from his record', () => {
+    expect(messages(check(create, { ...BASE, status: 'inactif' }))).toEqual([
+      'Un nouveau chauffeur est enregistré en service : mettez-le hors service ensuite depuis sa fiche, avec un motif.',
+    ]);
+    expect(messages(check(create, { ...BASE, status: 'suspendu' }))).toEqual(['Le statut doit être actif ou inactif.']);
   });
 
   it.each(['first_name', 'last_name', 'permit_number', 'permit_category', 'permit_expiry'])('requires %s', (field) => {
@@ -105,10 +112,10 @@ describe('email', () => {
     expect(messages(check(create, { ...BASE, email: 'pas-un-email' }))).toEqual(["L'adresse e-mail n'est pas valide."]);
   });
 
-  it('refuses an address over 255 characters', () => {
+  it('refuses an address over 254 characters', () => {
     const long = `${'a'.repeat(250)}@sobro.cm`;
 
-    expect(messages(check(create, { ...BASE, email: long }))).toEqual(expect.arrayContaining([expect.stringContaining('255')]));
+    expect(messages(check(create, { ...BASE, email: long }))).toEqual(expect.arrayContaining([expect.stringContaining('254')]));
   });
 });
 
@@ -232,6 +239,16 @@ describe('list', () => {
     expect(check(list, { search: '' }).value).toEqual({});
   });
 
+  it.each(['conge', 'suspension', 'mise_a_pied', 'indisponibilite', 'accident', 'autre', 'permis_expire'])('filters the reason %s', (status_reason) => {
+    expect(check(list, { status_reason }).value).toEqual({ status_reason });
+  });
+
+  it('refuses an unknown reason', () => {
+    expect(messages(check(list, { status_reason: 'x' }))).toEqual([
+      'Le motif doit être conge, suspension, mise_a_pied, indisponibilite, accident, autre ou permis_expire.',
+    ]);
+  });
+
   it.each([
     [{ status: 'x' }, 'Le statut doit être actif ou inactif.'],
     [{ permit_category: 'Z' }, 'La catégorie du permis doit être A, B, C, D ou E.'],
@@ -293,6 +310,46 @@ describe('assignVehicle', () => {
     expect(messages(check(assignVehicle, { vehicle_id: 7, reason: 'x'.repeat(501) }))).toEqual([
       'La note ne doit pas dépasser 500 caractères.',
     ]);
+  });
+});
+
+describe('deactivate', () => {
+  it('accepts a reason alone, without releasing any vehicle by default', () => {
+    const { error, value } = check(deactivate, { reason: 'conge' });
+
+    expect(error).toBeUndefined();
+    expect(value).toEqual({ reason: 'conge', release_vehicle: false });
+  });
+
+  it('keeps the details, the expected return and the release of the vehicle', () => {
+    const { error, value } = check(deactivate, { reason: 'accident', note: '  Choc au parc  ', until: '2026-11-02', release_vehicle: 'true' });
+
+    expect(error).toBeUndefined();
+    expect(value).toEqual({ reason: 'accident', note: 'Choc au parc', until: '2026-11-02', release_vehicle: true });
+  });
+
+  it('treats an empty note or return date as absent', () => {
+    expect(check(deactivate, { reason: 'conge', note: '', until: '' }).value).toEqual({ reason: 'conge', release_vehicle: false });
+    expect(check(deactivate, { reason: 'conge', note: null, until: null }).value).toEqual({ reason: 'conge', release_vehicle: false });
+  });
+
+  it.each([
+    [{}, 'Le motif est obligatoire.'],
+    [{ reason: '' }, 'Le motif est obligatoire.'],
+    [{ reason: 'permis_expire' }, 'Motif invalide : Congé, Suspension, Mise à pied, Indisponibilité temporaire, Accident ou Autre motif.'],
+    [{ reason: 'autre' }, 'Précisez le motif « Autre » (3 caractères au moins).'],
+    [{ reason: 'autre', note: ' ab ' }, 'Précisez le motif « Autre » (3 caractères au moins).'],
+    [{ reason: 'conge', note: 'x'.repeat(501) }, 'La précision ne doit pas dépasser 500 caractères.'],
+    [{ reason: 'conge', until: '2026-02-30' }, 'La date de retour prévu doit être une date valide au format AAAA-MM-JJ.'],
+    [{ reason: 'conge', release_vehicle: 'peut-être' }, 'Le retrait du véhicule doit valoir oui ou non.'],
+  ])('refuses %j', (body, message) => {
+    expect(messages(check(deactivate, body))).toEqual([message]);
+  });
+});
+
+describe('reactivate', () => {
+  it('takes no field', () => {
+    expect(check(reactivate, { status: 'actif' }).value).toEqual({});
   });
 });
 

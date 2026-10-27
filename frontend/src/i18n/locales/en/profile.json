@@ -1,0 +1,132 @@
+{
+  "title": "My profile",
+  "intro": "Your account, your security and your documents in one place.",
+  "identity": "Identity",
+  "importDelegated": "Import delegated",
+  "modules_one": "{{count}} module",
+  "modules_other": "{{count}} modules",
+  "passwordHint": "At least 12 characters. Pasting and password managers are accepted.",
+  "accessHint": "Defined by your role. Only an administrator can change them.",
+  "form": {
+    "fullName": "Full name",
+    "email": "Email address",
+    "save": "Save",
+    "saving": "Saving…",
+    "toast": "Profile updated.",
+    "errors": {
+      "required": "The full name is required.",
+      "tooShort": "The full name must contain at least {{count}} characters.",
+      "tooLong": "The full name must not exceed {{count}} characters.",
+      "generic": "The profile could not be saved. Try again."
+    }
+  },
+  "access": {
+    "none": "No access for now.",
+    "rightsOn": "Rights on {{label}}",
+    "showMore_one": "Show the other access",
+    "showMore_other": "Show the {{count}} other accesses",
+    "showLess": "Show less"
+  },
+  "language": {
+    "title": "Language",
+    "hint": "Language of the interface and of the server messages. It follows your account, on all your devices.",
+    "saved": "Language updated.",
+    "error": "The language could not be saved. Try again."
+  },
+  "hub": {
+    "list": "Profile sections",
+    "settings": "Profile settings: personal information",
+    "status": {
+      "active": "Active account",
+      "temporary": "Password to change"
+    }
+  },
+  "unread_one": "{{count}} unread",
+  "unread_other": "{{count}} unread",
+  "menu": {
+    "personal": {
+      "title": "Personal information",
+      "subtitle": "Identity, email and language"
+    },
+    "security": {
+      "title": "Security",
+      "subtitle": "Password and sign-in"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "subtitle": "Your alerts, read and unread"
+    },
+    "account": {
+      "title": "Professional account",
+      "subtitle": "Role and account status"
+    },
+    "downloads": {
+      "title": "My downloads",
+      "subtitle": "Your PDF and Excel exports"
+    },
+    "access": {
+      "title": "My access",
+      "subtitle": "What your role allows you to do"
+    }
+  },
+  "breadcrumb": {
+    "profile": "My profile"
+  },
+  "personal": {
+    "title": "Personal information",
+    "intro": "Your identity, your email address and the language of the interface.",
+    "nameSection": "Identity",
+    "emailSection": "Email address",
+    "languageSection": "Language"
+  },
+  "email": {
+    "current": "Current email address",
+    "hint": "It is your sign-in identifier.",
+    "change": "Change address",
+    "dialogTitle": "Change my email address",
+    "dialogIntro": "This address is your sign-in identifier. Confirm with your current password.",
+    "newLabel": "New email address",
+    "passwordLabel": "Current password",
+    "passwordRequired": "The current password is required.",
+    "same": "This is already your current address.",
+    "submit": "Save the address",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "toast": "Email address updated.",
+    "generic": "The address could not be changed. Try again.",
+    "errors": {
+      "required": "The email address is required.",
+      "invalid": "The email address is not valid.",
+      "tooLong": "The email address must not exceed 254 characters."
+    },
+    "serverMessages": {
+      "taken": "This email is already in use.",
+      "invalid": "The email address is not valid."
+    }
+  },
+  "security": {
+    "title": "Security",
+    "intro": "Choose a strong password that only you know."
+  },
+  "professional": {
+    "title": "Professional account",
+    "intro": "Your role, your status and the delegations of your account.",
+    "role": "Role",
+    "status": "Account status",
+    "statusActive": "Active",
+    "statusTemporary": "Temporary password to change",
+    "importLabel": "File import",
+    "importDelegated": "Delegated to your account",
+    "importOwn": "Allowed by your role",
+    "importNone": "Not allowed",
+    "since": "Account created on",
+    "email": "Sign-in identifier",
+    "roleHint": "Only an administrator can change your role.",
+    "editEmail": "Change the email address"
+  },
+  "accessPage": {
+    "title": "My access",
+    "intro": "What your role allows you to do in each module."
+  },
+  "sectionsNav": "Profile sections"
+}

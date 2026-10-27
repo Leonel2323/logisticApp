@@ -45,3 +45,13 @@ export function assignVehicle(id, { vehicle_id, reason }) {
 export function unassignVehicle(id, { reason } = {}) {
   return unwrapResponse(api.post(`/drivers/${id}/unassign-vehicle`, reason ? { reason } : {}));
 }
+
+/** Met hors service (admin, supervisor) : { reason, note?, until?, release_vehicle? }, tracé au journal d'audit. */
+export function deactivateDriver(id, data) {
+  return unwrapResponse(api.post(`/drivers/${id}/deactivate`, data));
+}
+
+/** Remet en service (admin, supervisor) ; refusé tant que le permis est échu. */
+export function reactivateDriver(id) {
+  return unwrapResponse(api.post(`/drivers/${id}/reactivate`));
+}

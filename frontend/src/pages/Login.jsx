@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import LanguageSwitch from '../components/LanguageSwitch';
 import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 
@@ -8,6 +10,7 @@ function isValidEmail(value) {
 }
 
 export default function Login() {
+  const { t } = useTranslation('auth');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -26,10 +29,10 @@ export default function Login() {
   const validate = () => {
     const errors = {};
     if (!isValidEmail(email)) {
-      errors.email = 'Adresse email invalide.';
+      errors.email = t('login.errors.invalidEmail');
     }
     if (!password) {
-      errors.password = 'Le mot de passe est requis.';
+      errors.password = t('login.errors.passwordRequired');
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -49,9 +52,10 @@ export default function Login() {
       navigate(from, { replace: true });
     } catch (err) {
       if (!err.response) {
-        setError('Impossible de contacter le serveur. Veuillez réessayer plus tard.');
+        setError(t('login.errors.unreachable'));
       } else {
-        setError(err.response.data?.error || 'Email ou mot de passe incorrect.');
+        // Le serveur répond dans la langue du navigateur (en-tête Accept-Language) avant la connexion.
+        setError(err.response.data?.error || t('login.errors.wrongCredentials'));
       }
     } finally {
       setLoading(false);
@@ -63,16 +67,16 @@ export default function Login() {
       <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-lg font-bold text-white">
-            S
+            F
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">SOBRO Logistics</h1>
-          <p className="mt-1 text-sm text-slate-500">Connectez-vous à votre espace</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t('appName', { ns: 'common' })}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t('login.subtitle')}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {sessionNotice && (
             <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-              {sessionNotice}
+              {t(sessionNotice)}
             </p>
           )}
           {error && (
@@ -83,7 +87,7 @@ export default function Login() {
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="email" className="text-sm font-medium text-slate-700">
-              Email
+              {t('login.email')}
             </label>
             <input
               id="email"
@@ -92,7 +96,7 @@ export default function Login() {
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="vous@sobro.cm"
+              placeholder={t('login.emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={fieldErrors.email ? true : undefined}
@@ -110,7 +114,7 @@ export default function Login() {
 
           <PasswordInput
             id="password"
-            label="Mot de passe"
+            label={t('login.password')}
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -122,9 +126,12 @@ export default function Login() {
             disabled={loading}
             className="min-h-11 w-full cursor-pointer rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? 'Connexion...' : 'Se connecter'}
+            {loading ? t('login.submitting') : t('login.submit')}
           </button>
         </form>
+        <div className="mt-6 flex justify-center">
+          <LanguageSwitch />
+        </div>
       </div>
     </main>
   );

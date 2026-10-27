@@ -7,11 +7,12 @@ const FIELD_PATTERNS = [
   ['email', /e-mail/i],
   // « Le numéro de permis « X » est déjà attribué à Paul… », « Numéro de permis invalide ».
   ['permit_number', /numéro de permis/i],
+  // « Le permis de X (catégorie D) ne permet pas de conduire un tracteur… » (véhicule conduit).
   ['permit_category', /catégorie/i],
   // « Ce permis est déjà expiré… », « Date d'expiration invalide… », « …trop lointaine ».
   ['permit_expiry', /expiration|déjà expiré/i],
-  // « Statut invalide… », « …avant de le passer en « inactif » ».
-  ['status', /\bstatut\b|« inactif »/i],
+  // Le statut n'est plus un champ du formulaire (fiche : « Mettre hors service ») : ses refus
+  // s'affichent en haut.
 ];
 
 /**

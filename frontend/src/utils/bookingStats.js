@@ -24,7 +24,8 @@ export function applyProcessedContainer(stats, type) {
 
   return {
     ...stats,
-    booking: { ...stats.booking, status: done ? 'cloture' : stats.booking.status },
+    // Le traitement a commencé : « en cours » (« en retard » reste prioritaire), « clôturé » s'il est fini.
+    booking: { ...stats.booking, status: done ? 'cloture' : stats.booking.status === 'retard' ? 'retard' : 'en_cours' },
     details: stats.details.map((row) => (row.type === type ? withOneMoreProcessed(row) : row)),
     total,
     alerts: {
@@ -41,7 +42,7 @@ export function markContainerProcessedInList(list, containerId) {
   return {
     ...list,
     containers: list.containers.map((container) =>
-      container.id === containerId ? { ...container, is_processed: true } : container
+      container.id === containerId ? { ...container, is_processed: true, status: 'traite', last_movement_type: 'OUT' } : container
     ),
   };
 }
@@ -53,8 +54,8 @@ function withOneLessProcessed(row) {
 
 /**
  * Stats après l'annulation du traitement d'un conteneur du type donné : il repasse de
- * QTE_ENL à SOLDE. Le booking redevient « en cours », ou « en retard » si sa date de fin
- * est dépassée. Renvoie l'objet d'origine si aucun conteneur de ce type n'est traité.
+ * QTE_ENL à SOLDE. Le booking est « en retard » si sa date de fin est dépassée, sinon « en cours »
+ * s'il reste des conteneurs traités, « en attente » si plus rien n'a commencé. Renvoie l'objet d'origine si aucun conteneur de ce type n'est traité.
  * @param {string} today - date du jour à Douala (AAAA-MM-JJ), comme le serveur
  */
 export function revertProcessedContainer(stats, type, today) {
@@ -66,7 +67,7 @@ export function revertProcessedContainer(stats, type, today) {
 
   return {
     ...stats,
-    booking: { ...stats.booking, status: late ? 'retard' : 'en_cours' },
+    booking: { ...stats.booking, status: late ? 'retard' : total.qte_enl > 0 ? 'en_cours' : 'en_attente' },
     details: stats.details.map((row) => (row.type === type ? withOneLessProcessed(row) : row)),
     total,
     alerts: { ...stats.alerts, is_late: late, is_almost_done: total.pct >= 80 },
@@ -79,7 +80,7 @@ export function markContainerUnprocessedInList(list, containerId) {
   return {
     ...list,
     containers: list.containers.map((container) =>
-      container.id === containerId ? { ...container, is_processed: false } : container
+      container.id === containerId ? { ...container, is_processed: false, status: 'en_attente', last_movement_type: 'IN' } : container
     ),
   };
 }

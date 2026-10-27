@@ -1,5 +1,5 @@
 const Joi = require('joi');
-const { PLANNED_QUANTITY_MAX, BOOKING_NUMBER_PATTERN } = require('../constants/bookings');
+const { PLANNED_QUANTITY_MAX, BOOKING_NUMBER_PATTERN, BOOKING_STATUSES } = require('../constants/bookings');
 
 // Champs d'un booking, tels que l'import Excel les accepte (fichiers anciens : sans date de
 // fin ni nombre de conteneurs prévus). L'application est plus stricte (create, update).
@@ -93,7 +93,7 @@ const update = Joi.object({
   .messages({ 'object.min': 'Aucune modification fournie.' });
 
 const list = Joi.object({
-  status: Joi.string().valid('en_cours', 'cloture', 'retard'),
+  status: Joi.string().valid(...BOOKING_STATUSES),
   shipping_company: Joi.string().min(1).max(100),
   client_id: Joi.number().integer().positive().max(2147483647),
   search: Joi.string().min(1).max(100),

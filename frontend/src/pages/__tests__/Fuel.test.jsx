@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
+vi.mock('../../hooks/useExports', () => import('../../test/exportsMock'));
+import { exportsMock } from '../../test/exportsMock';
 vi.mock('../../hooks/useFuel', () => ({
   useFuelTransactions: h.useFuelTransactions,
   useFuelAnomalies: h.useFuelAnomalies,
@@ -423,62 +425,57 @@ describe('suppression', () => {
   });
 });
 
-describe('export CSV', () => {
-  it('exports every filtered transaction (no pagination) and downloads the file', async () => {
+describe('export (PDF / Excel, Mes téléchargements)', () => {
+  it('exports every filtered transaction (no pagination), as PDF or Excel', async () => {
     const user = userEvent.setup();
-    // jsdom n'implémente pas les URL de Blob : seules ces deux méthodes sont simulées.
-    const createObjectURL = vi.fn(() => 'blob:csv');
-    const revokeObjectURL = vi.fn();
-    URL.createObjectURL = createObjectURL;
-    URL.revokeObjectURL = revokeObjectURL;
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    h.exportMutate.mockImplementation((_filters, { onSuccess }) => onSuccess({ blob: new Blob(['x']), filename: 'carburant_2026-08-01_2026-08-31.csv' }));
+    exportsMock.create.mockImplementation((_payload, { onSuccess }) => onSuccess({ name: 'Carburant - 24/10/2026 11:02' }));
     renderPage('/fuel?date_from=2026-08-01&date_to=2026-08-31&page=2');
 
-    await user.click(screen.getByRole('button', { name: 'Exporter en CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Exporter' }));
+    await user.click(screen.getByRole('menuitem', { name: /PDF/ }));
 
-    expect(h.exportMutate).toHaveBeenCalledWith({ date_from: '2026-08-01', date_to: '2026-08-31' }, expect.any(Object));
-    expect(click).toHaveBeenCalled();
-    // Libéré après le lancement du téléchargement, jamais avant.
-    await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:csv'));
-    expect(h.showToast).toHaveBeenCalledWith('Export prêt : carburant_2026-08-01_2026-08-31.csv');
+    expect(exportsMock.create).toHaveBeenCalledWith(
+      { module: 'fuel', format: 'pdf', filters: { date_from: '2026-08-01', date_to: '2026-08-31' } },
+      expect.any(Object)
+    );
+    expect(h.showToast).toHaveBeenCalledWith('Export prêt : « Carburant - 24/10/2026 11:02 ». Il est aussi dans Mes téléchargements.');
+
+    await user.click(screen.getByRole('button', { name: 'Exporter' }));
+    await user.click(screen.getByRole('menuitem', { name: /Excel/ }));
+    expect(exportsMock.create).toHaveBeenLastCalledWith(expect.objectContaining({ format: 'xlsx' }), expect.any(Object));
   });
 
   it('exports only the suspicious transactions when they are the ones shown', async () => {
     const user = userEvent.setup();
     renderPage('/fuel?suspectes=1');
 
-    await user.click(screen.getByRole('button', { name: 'Exporter en CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Exporter' }));
+    await user.click(screen.getByRole('menuitem', { name: /PDF/ }));
 
-    expect(h.exportMutate).toHaveBeenCalledWith({ suspicious: true }, expect.any(Object));
+    expect(exportsMock.create).toHaveBeenCalledWith({ module: 'fuel', format: 'pdf', filters: { suspicious: true } }, expect.any(Object));
   });
 
-  it('explains a refused export in French', async () => {
+  it('explains a refused export with the server message', async () => {
     const user = userEvent.setup();
-    h.exportMutate.mockImplementation((_filters, { onError }) => onError(new Error('Trop de transactions à exporter (12 345)…')));
+    exportsMock.create.mockImplementation((_payload, { onError }) => onError(new Error('Trop de transactions à exporter (12 345)…')));
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Exporter en CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Exporter' }));
+    await user.click(screen.getByRole('menuitem', { name: /Excel/ }));
 
     expect(h.showToast).toHaveBeenCalledWith('Trop de transactions à exporter (12 345)…', 'error');
   });
 
-  it('cannot export an empty selection, and says why', () => {
+  it('cannot export an empty selection, and says why before the attempt', async () => {
+    const user = userEvent.setup();
     mockList({ transactions: [], total: 0 });
     renderPage();
 
-    const button = screen.getByRole('button', { name: 'Exporter en CSV' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'Aucune transaction à exporter.');
-  });
-
-  it('shows the export in progress', () => {
-    h.useExportFuel.mockReturnValue({ mutate: h.exportMutate, isPending: true });
-    renderPage();
-
-    const button = screen.getByRole('button', { name: 'Exporter en CSV' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveTextContent('Export…');
+    const button = screen.getByRole('button', { name: 'Exporter' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('title', 'Aucun enregistrement à exporter avec ces filtres.');
+    await user.click(button);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
 

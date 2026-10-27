@@ -23,6 +23,8 @@ jest.mock('../models/driverModel', () => ({
   findForAudit: jest.fn(),
   assignVehicle: jest.fn(),
   unassignVehicle: jest.fn(),
+  setOutOfService: jest.fn(),
+  putBackInService: jest.fn(),
   getMissions: jest.fn(),
   getStats: jest.fn(),
   getExpiringPermits: jest.fn(),
@@ -460,5 +462,119 @@ describe('POST /api/drivers/:id/unassign-vehicle', () => {
 
   it('is forbidden to the operator (403)', async () => {
     expect((await request(app).post('/api/drivers/4/unassign-vehicle').set('Authorization', asOperator)).status).toBe(403);
+  });
+});
+
+describe('GET /api/drivers?status_reason=', () => {
+  it('filters the drivers out of service by reason, the expired permit included', async () => {
+    driverModel.findPage.mockResolvedValue({ data: [], pagination: { ...pagination, total: 0, totalPages: 0 } });
+
+    const res = await request(app).get('/api/drivers?status_reason=permis_expire').set('Authorization', asViewer);
+
+    expect(res.status).toBe(200);
+    expect(driverModel.findPage).toHaveBeenCalledWith({ status_reason: 'permis_expire' });
+  });
+});
+
+describe('POST /api/drivers/:id/deactivate', () => {
+  const out = {
+    ...DRIVER,
+    status: 'inactif',
+    status_reason: 'conge',
+    status_note: 'Congé annuel',
+    status_until: '2026-11-02',
+    vehicle: null,
+    previous_vehicle: { id: 7, plate_number: 'TRSRLT0018' },
+    previous: { status: 'actif', status_reason: null },
+  };
+
+  it('puts the driver out of service in the audited transaction: reason, details, return, vehicle released, author', async () => {
+    driverModel.setOutOfService.mockResolvedValue(out);
+
+    const res = await request(app)
+      .post('/api/drivers/4/deactivate')
+      .set('Authorization', asSupervisor)
+      .send({ reason: 'conge', note: ' Congé annuel ', until: '2026-11-02', release_vehicle: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual(out);
+    expect(driverModel.setOutOfService).toHaveBeenCalledWith(4, { reason: 'conge', note: 'Congé annuel', until: '2026-11-02', release_vehicle: true }, 2, 'trx');
+    expect(lastAudit(out)).toMatchObject({
+      action: 'driver.deactivate',
+      resource: 'drivers',
+      resourceId: 4,
+      details: {
+        full_name: 'Jean Mbarga',
+        reason: 'conge',
+        note: 'Congé annuel',
+        until: '2026-11-02',
+        previous_status: 'actif',
+        previous_reason: null,
+        released_vehicle_id: 7,
+        released_plate_number: 'TRSRLT0018',
+      },
+    });
+  });
+
+  it('refuses a missing or automatic reason (400) without reaching the model', async () => {
+    const send = (body) => request(app).post('/api/drivers/4/deactivate').set('Authorization', asAdmin).send(body);
+    const [missing, automatic] = [await send({}), await send({ reason: 'permis_expire' })];
+
+    expect([missing.status, missing.body.error]).toEqual([400, 'Le motif est obligatoire.']);
+    expect(automatic.status).toBe(400);
+    expect(driverModel.setOutOfService).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an unknown driver and passes the refusals through (409)', async () => {
+    driverModel.setOutOfService
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(businessError(409, 'Jean Mbarga conduit le véhicule TRSRLT0018 : retirez-le de ce véhicule pour le mettre hors service.'));
+    const send = () => request(app).post('/api/drivers/4/deactivate').set('Authorization', asAdmin).send({ reason: 'suspension' });
+
+    const [missing, busy] = [await send(), await send()];
+
+    expect([missing.status, missing.body.error]).toEqual([404, 'Chauffeur introuvable.']);
+    expect(busy.status).toBe(409);
+  });
+
+  it('is forbidden to the operator and the viewer (403)', async () => {
+    const send = (as) => request(app).post('/api/drivers/4/deactivate').set('Authorization', as).send({ reason: 'conge' });
+
+    expect((await send(asOperator)).status).toBe(403);
+    expect((await send(asViewer)).status).toBe(403);
+    expect(driverModel.setOutOfService).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/drivers/:id/reactivate', () => {
+  const back = { ...DRIVER, status: 'actif', status_reason: null, previous: { status: 'inactif', status_reason: 'accident' } };
+
+  it('puts the driver back in service in the audited transaction, naming the former reason', async () => {
+    driverModel.putBackInService.mockResolvedValue(back);
+
+    const res = await request(app).post('/api/drivers/4/reactivate').set('Authorization', asAdmin);
+
+    expect(res.status).toBe(200);
+    expect(driverModel.putBackInService).toHaveBeenCalledWith(4, 1, 'trx');
+    expect(lastAudit(back)).toMatchObject({
+      action: 'driver.reactivate',
+      resourceId: 4,
+      details: { full_name: 'Jean Mbarga', previous_reason: 'accident' },
+    });
+  });
+
+  it('answers 404 for an unknown driver and 409 when the permit must be renewed first', async () => {
+    driverModel.putBackInService.mockResolvedValueOnce(null).mockRejectedValueOnce(businessError(409, 'Le permis de Jean Mbarga a expiré le 01/10/2026.'));
+
+    const missing = await request(app).post('/api/drivers/99/reactivate').set('Authorization', asAdmin);
+    const expired = await request(app).post('/api/drivers/4/reactivate').set('Authorization', asAdmin);
+
+    expect(missing.status).toBe(404);
+    expect([expired.status, expired.body.error]).toEqual([409, 'Le permis de Jean Mbarga a expiré le 01/10/2026.']);
+  });
+
+  it('is forbidden to the operator (403)', async () => {
+    expect((await request(app).post('/api/drivers/4/reactivate').set('Authorization', asOperator)).status).toBe(403);
+    expect(driverModel.putBackInService).not.toHaveBeenCalled();
   });
 });

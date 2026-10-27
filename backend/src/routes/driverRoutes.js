@@ -10,6 +10,8 @@ const {
   expiring,
   assignVehicle,
   unassignVehicle,
+  deactivate,
+  reactivate,
 } = require('../validations/driverValidation');
 const { idParamSchema } = require('../validations/commonValidation');
 
@@ -42,5 +44,8 @@ router.post(
   validate(unassignVehicle),
   driverController.unassignVehicle
 );
+// Mise hors service (motif obligatoire) et remise en service, tracées au journal d'audit.
+router.post('/:id/deactivate', requirePermission('drivers:update'), validate(deactivate), driverController.deactivate);
+router.post('/:id/reactivate', requirePermission('drivers:update'), validate(reactivate), driverController.reactivate);
 
 module.exports = router;

@@ -57,3 +57,38 @@ describe('validate', () => {
     expect(run(schema, {}).error).toBe('Le numéro de booking est requis. La compagnie maritime est requise.');
   });
 });
+
+describe('validate — langue du compte', () => {
+  function runIn(language, schema, body) {
+    const req = { body, headers: {}, user: { language } };
+    const res = mockRes();
+    validate(schema)(req, res, jest.fn());
+    return { error: res.json.mock.calls[0]?.[0]?.error, status: res.status.mock.calls[0]?.[0] };
+  }
+
+  it('answers in English for an English account, each message translated before they are joined', () => {
+    const schema = Joi.object({ booking_id: Joi.number().required(), limit: Joi.number().integer().min(1) });
+    const { error, status } = runIn('en', schema, { limit: 0 });
+
+    expect(status).toBe(400);
+    expect(error).toBe('booking_id is required. limit must be greater than or equal to 1.');
+  });
+
+  it('translates the messages written in the schemas too', () => {
+    const schema = Joi.object({ x: Joi.string().required().messages({ 'any.required': 'Le véhicule est requis pour une sortie.' }) });
+    expect(runIn('en', schema, {}).error).toBe('A vehicle is required for an exit.');
+  });
+
+  it('stays in French for a French account', () => {
+    const { error } = runIn('fr', Joi.object({ booking_id: Joi.number().required() }), {});
+    expect(error).toBe('booking_id est requis.');
+  });
+
+  it('keeps an untranslated message in French while the others are translated', () => {
+    const schema = Joi.object({
+      a: Joi.string().required().messages({ 'any.required': 'Phrase non traduite.' }),
+      b: Joi.number().required(),
+    });
+    expect(runIn('en', schema, {}).error).toBe('Phrase non traduite. b is required.');
+  });
+});

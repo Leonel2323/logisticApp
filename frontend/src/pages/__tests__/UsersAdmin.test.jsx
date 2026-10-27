@@ -323,6 +323,55 @@ describe('UsersAdmin — modification', () => {
     expect(mocks.updateUser).toHaveBeenCalledWith({ id: 2, data: { role: 'operator', can_import: false }, successMessage: 'Compte de Paul Mbarga mis à jour.' });
   });
 
+  it('lets the admin correct the e-mail of an account: normalised, and sent alone', async () => {
+    const user = userEvent.setup();
+    mocks.updateUser.mockResolvedValue({});
+    renderPage();
+
+    await user.click(within(row('Jean Eto')).getByRole('button', { name: 'Modifier le compte de Jean Eto' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modifier le compte' });
+    const email = within(dialog).getByLabelText('Adresse e-mail');
+    expect(email).toHaveValue('compte3@example.com');
+
+    await user.clear(email);
+    await user.type(email, '  Jean.Eto@Sobro.CM ');
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    expect(mocks.updateUser).toHaveBeenCalledWith({ id: 3, data: { email: 'jean.eto@sobro.cm' }, successMessage: 'Compte de Jean Eto mis à jour.' });
+  });
+
+  it('refuses a malformed e-mail under the field, without calling the server', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(within(row('Jean Eto')).getByRole('button', { name: 'Modifier le compte de Jean Eto' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modifier le compte' });
+    const email = within(dialog).getByLabelText('Adresse e-mail');
+    await user.clear(email);
+    await user.type(email, 'jean@sobro');
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    expect(await within(dialog).findByText("L'adresse e-mail n'est pas valide.")).toBeInTheDocument();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('puts the server refusal (address already used) under the e-mail field', async () => {
+    const user = userEvent.setup();
+    mocks.updateUser.mockRejectedValue(new Error('Cet email est déjà utilisé.'));
+    renderPage();
+
+    await user.click(within(row('Jean Eto')).getByRole('button', { name: 'Modifier le compte de Jean Eto' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modifier le compte' });
+    const email = within(dialog).getByLabelText('Adresse e-mail');
+    await user.clear(email);
+    await user.type(email, 'compte1@example.com');
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    expect(await within(dialog).findByText('Cet email est déjà utilisé.')).toBeInTheDocument();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('on one\'s own account, the role cannot be changed (explained)', async () => {
     const user = userEvent.setup();
     renderPage();

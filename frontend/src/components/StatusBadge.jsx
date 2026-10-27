@@ -1,10 +1,12 @@
 const DEFAULT_COLOR_MAP = {
+  en_attente: 'bg-amber-50 text-amber-800 ring-amber-600/20',
   en_cours: 'bg-blue-50 text-blue-700 ring-blue-600/20',
   cloture: 'bg-green-50 text-green-700 ring-green-600/20',
   retard: 'bg-red-50 text-red-700 ring-red-600/20',
 };
 
 const DEFAULT_LABEL_MAP = {
+  en_attente: 'En attente',
   en_cours: 'En cours',
   cloture: 'Clôturé',
   retard: 'En retard',
@@ -12,7 +14,7 @@ const DEFAULT_LABEL_MAP = {
 
 /**
  * Badge de statut générique et réutilisable. Par défaut, couleurs/libellés
- * des statuts de booking (en_cours=bleu, cloture=vert, retard=rouge) ;
+ * des statuts de booking (en_attente=ambre, en_cours=bleu, cloture=vert, retard=rouge) ;
  * passer `colorMap`/`labelMap` pour réutiliser ce composant avec d'autres
  * statuts (véhicules, conteneurs, etc.).
  *

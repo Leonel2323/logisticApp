@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DriverDetail from '../DriverDetail';
+import { todayInDouala } from '../../utils/date';
 import LocationProbe from '../../test/LocationProbe';
 
 const h = vi.hoisted(() => ({
@@ -11,6 +12,8 @@ const h = vi.hoisted(() => ({
   useDeleteDriver: vi.fn(),
   useAssignVehicle: vi.fn(),
   useUnassignVehicle: vi.fn(),
+  useDeactivateDriver: vi.fn(),
+  useReactivateDriver: vi.fn(),
   useFreeVehicles: vi.fn(),
   deleteMutate: vi.fn(),
   unassignMutate: vi.fn(),
@@ -25,6 +28,8 @@ vi.mock('../../hooks/useDrivers', () => ({
   useDeleteDriver: h.useDeleteDriver,
   useAssignVehicle: h.useAssignVehicle,
   useUnassignVehicle: h.useUnassignVehicle,
+  useDeactivateDriver: h.useDeactivateDriver,
+  useReactivateDriver: h.useReactivateDriver,
 }));
 vi.mock('../../hooks/useVehicles', () => ({ useFreeVehicles: h.useFreeVehicles }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: h.useAuth }));
@@ -34,7 +39,8 @@ const ADMIN = ['drivers:read', 'drivers:create', 'drivers:update', 'drivers:dele
 const VIEWER = ['drivers:read'];
 const asUser = (permissions = ADMIN) => h.useAuth.mockReturnValue({ user: { id: 1 }, can: (p) => permissions.includes(p) });
 
-const inDays = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+// Jours comptés depuis la date du jour à Douala, comme l'écran : la date UTC a un jour de retard entre 23 h et minuit.
+const inDays = (days) => new Date(Date.parse(`${todayInDouala()}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 const DRIVER = {
   id: 4,
@@ -139,6 +145,8 @@ beforeEach(() => {
   h.useDeleteDriver.mockReturnValue({ mutate: h.deleteMutate, isPending: false });
   h.useAssignVehicle.mockReturnValue({ mutate: vi.fn(), isPending: false });
   h.useUnassignVehicle.mockReturnValue({ mutate: h.unassignMutate, isPending: false });
+  h.useDeactivateDriver.mockReturnValue({ mutate: vi.fn(), isPending: false });
+  h.useReactivateDriver.mockReturnValue({ mutate: vi.fn(), isPending: false });
   h.useFreeVehicles.mockReturnValue({ vehicles: [], total: 0, isLoading: false, isError: false, searching: false, refetch: vi.fn(), onSearch: vi.fn() });
 });
 
@@ -209,21 +217,24 @@ describe('DriverDetail — alerte de permis', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('shows a red banner for an expired permit, advising to renew or deactivate', () => {
-    mockDriver({ ...DRIVER, permit_expiry: inDays(-4) });
+  it('says that an expired permit puts the driver out of service automatically, and leads to its renewal', async () => {
+    mockDriver({ ...DRIVER, permit_expiry: inDays(-4), permit_status: 'expired', status: 'inactif', status_reason: 'permis_expire', status_auto: true });
     renderPage();
 
     const banner = screen.getByRole('alert');
+    expect(banner).toHaveTextContent('Hors service : permis expiré');
     expect(banner).toHaveTextContent(/Expiré depuis le/);
-    expect(banner).toHaveTextContent('ne doit plus conduire');
+    expect(banner).toHaveTextContent('Il sera remis en service dès que le permis renouvelé sera enregistré.');
     expect(banner.className).toMatch(/red/);
+    await userEvent.click(within(banner).getByRole('link', { name: 'Renouveler le permis' }));
+    expect(location()).toBe('/drivers/4/edit');
   });
 
-  it('tells an inactive driver to renew before resuming', () => {
-    mockDriver({ ...DRIVER, status: 'inactif', permit_expiry: inDays(-4) });
+  it('tells a driver stopped for another reason that the permit must be renewed before resuming', () => {
+    mockDriver({ ...DRIVER, status: 'inactif', status_reason: 'conge', permit_expiry: inDays(-4), permit_status: 'expired' });
     renderPage();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('le permis devra être renouvelé avant sa reprise');
+    expect(screen.getByRole('alert')).toHaveTextContent('Le permis devra être renouvelé avant sa reprise.');
   });
 
   it('shows an orange banner when the permit expires within 30 days', () => {
@@ -266,13 +277,23 @@ describe('DriverDetail — véhicule', () => {
     expect(within(section).getByRole('button', { name: 'Voir' })).toBeInTheDocument();
   });
 
-  it('explains why an inactive driver gets no vehicle, without a button', () => {
-    mockDriver({ ...DRIVER, status: 'inactif' });
+  it('explains why a driver out of service gets no vehicle, without a button', () => {
+    mockDriver({ ...DRIVER, status: 'inactif', status_reason: 'suspension' });
     renderPage();
 
     const section = screen.getByRole('region', { name: 'Véhicule' });
-    expect(section).toHaveTextContent('Ce chauffeur est inactif : réactivez-le avant de lui affecter un véhicule.');
+    expect(section).toHaveTextContent('Ce chauffeur est hors service (Suspension) : remettez-le en service avant de lui affecter un véhicule.');
     expect(within(section).queryByRole('button', { name: 'Affecter un véhicule' })).not.toBeInTheDocument();
+  });
+
+  it('warns when the permit does not allow the vehicle the driver drives: its exits are refused', () => {
+    mockDriver({ ...DRIVER, permit_category: 'C', vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' } });
+    renderPage();
+
+    const section = screen.getByRole('region', { name: 'Véhicule' });
+    expect(section).toHaveTextContent('Permis non conforme');
+    expect(section).toHaveTextContent('Permis de catégorie C : un tracteur + semi-remorque exige la catégorie E.');
+    expect(section).toHaveTextContent('Les sorties avec ce véhicule seront refusées');
   });
 
   it('only tells a viewer who can assign', () => {
@@ -282,6 +303,75 @@ describe('DriverDetail — véhicule', () => {
     const section = screen.getByRole('region', { name: 'Véhicule' });
     expect(section).toHaveTextContent('Un administrateur ou un superviseur peut en affecter un.');
     expect(screen.queryByRole('button', { name: 'Véhicule' })).not.toBeInTheDocument();
+  });
+});
+
+describe('DriverDetail — hors service', () => {
+  const STOPPED = {
+    ...DRIVER,
+    status: 'inactif',
+    status_reason: 'accident',
+    status_note: 'Accrochage au parc',
+    status_until: '2099-01-15',
+    status_changed_at: '2026-10-10T08:00:00.000Z',
+    status_changed_by_name: 'Bruno Sup',
+  };
+
+  it('offers a manager to put a driver in service out of service', async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hors service' }));
+
+    expect(screen.getByRole('dialog', { name: 'Mettre Jean Mbarga hors service' })).toBeInTheDocument();
+  });
+
+  it('shows the reason, its details, since when, by whom and the expected return, with the badge', () => {
+    mockDriver(STOPPED);
+    renderPage();
+
+    expect(screen.getByText('Inactif')).toBeInTheDocument();
+    const panel = screen.getByRole('region', { name: 'Hors service : Accident' });
+    expect(panel).toHaveTextContent('Accrochage au parc');
+    expect(panel).toHaveTextContent(/Depuis le 10\/10\/2026 .* par Bruno Sup/);
+    expect(panel).toHaveTextContent('Retour prévu le 15/01/2099');
+  });
+
+  it('flags an expected return that has passed', () => {
+    mockDriver({ ...STOPPED, status_until: '2020-01-15' });
+    renderPage();
+
+    expect(screen.getByRole('region', { name: 'Hors service : Accident' })).toHaveTextContent('Retour prévu le 15/01/2020 (dépassé)');
+  });
+
+  it('puts the driver back in service, or changes the stop, from the panel', async () => {
+    mockDriver(STOPPED);
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Hors service' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remettre en service' }));
+    expect(screen.getByRole('dialog', { name: 'Remettre Jean Mbarga en service' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+
+    await userEvent.click(screen.getByRole('button', { name: "Modifier l'arrêt" }));
+    expect(screen.getByRole('dialog', { name: "Modifier l'arrêt de Jean Mbarga" })).toBeInTheDocument();
+  });
+
+  it('does not offer to put back in service a driver stopped by his expired permit', () => {
+    mockDriver({ ...DRIVER, permit_expiry: inDays(-4), permit_status: 'expired', status: 'inactif', status_reason: 'permis_expire', status_auto: true });
+    renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Remettre en service' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hors service' })).not.toBeInTheDocument();
+  });
+
+  it('shows the stop to a viewer, without any action', () => {
+    asUser(VIEWER);
+    mockDriver(STOPPED);
+    renderPage();
+
+    expect(screen.getByRole('region', { name: 'Hors service : Accident' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remettre en service' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Modifier l'arrêt" })).not.toBeInTheDocument();
   });
 });
 

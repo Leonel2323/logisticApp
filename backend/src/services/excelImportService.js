@@ -395,16 +395,18 @@ function createWriter(dryRun, existingContainers, userId = null) {
       return containers.get(number) ?? null;
     },
     async createContainer(data) {
+      // Un conteneur importé naît « en attente » avec son arrivée (IN) datée de la ligne ; l'origine du
+      // mouvement est « import » (véhicule et chauffeur non exigés, contrairement à la saisie).
       const container = dryRun
-        ? simulate({ is_processed: false, ...data })
-        : await containerModel.create({ ...data, created_by: userId });
+        ? simulate({ is_processed: false, status: 'en_attente', last_movement_type: 'IN', ...data })
+        : await containerModel.create({ ...data, created_by: userId }, undefined, { source: 'import' });
       containers.set(data.container_number, container);
       return container;
     },
     async markProcessed(container, options) {
       // En aperçu, on mémorise une copie « traitée » sans écrire.
       const processed = dryRun
-        ? { ...container, is_processed: true }
+        ? { ...container, is_processed: true, status: 'traite', last_movement_type: 'OUT' }
         : await containerModel.markAsProcessed(container.id, { ...options, user_id: userId });
       containers.set(container.container_number, processed);
       return processed;

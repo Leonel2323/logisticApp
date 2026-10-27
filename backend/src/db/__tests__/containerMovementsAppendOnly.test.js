@@ -16,7 +16,8 @@ describe('container_movements en ajout seul', () => {
     expect(MIGRATION).toContain(`current_setting('${RESET_SETTING}', true) = 'on'`);
 
     const declare = SEED.indexOf(`set_config('${RESET_SETTING}', 'on', true)`);
-    const wipe = SEED.indexOf("trx('container_movements').del()");
+    // Le seed ne vide que l'historique de ses propres conteneurs (jamais celui des données réelles).
+    const wipe = SEED.search(/trx\('container_movements'\)\s*\.whereIn\('container_id', [^)]+\)\s*\.del\(\)/);
     expect(declare).toBeGreaterThan(-1);
     expect(wipe).toBeGreaterThan(declare);
   });

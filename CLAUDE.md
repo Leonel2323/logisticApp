@@ -73,6 +73,7 @@ ai-service/    FastAPI
   ConfirmDialog, Modal, Combobox, FormInput/FormSelect/FormTextarea, icons
 - Pages dans /pages, composants dans /components
 - Formulaires : react-hook-form + validation côté client, le serveur reste juge
+- Niveau premium : skeleton screens, tooltips, accessibilité, responsive
 
 ## Standard qualité UI — TOUS les modules (référence : module Clients)
 
@@ -124,7 +125,7 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 3. Vérification dans le vrai navigateur (Spector) + captures 375 / 768 / 1440 px,
    sans défilement horizontal, console sans erreur.
 4. Aucune écriture en base pour « vérifier » (lecture seule ou transaction annulée).
-5. Relecture indépendante (agent) pour les modules importants, puis correction.
+
 
 ## Commandes
 - `npm run dev` (backend) / `npm run dev` (frontend)
@@ -133,104 +134,89 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 - `npm run import:excel [-- [--dry-run] fichier.xlsx]` (backend) : import Excel ; sans
   chemin, prend l'unique .xlsx de `backend/data/` ; `--dry-run` = aperçu sans écriture
 
-## Règles
-- Numérotation : code client `CLI0001…` (plus grand + 1) ; numéro de booking créé dans
-  l'application `BK0001…` tiré de la séquence `booking_number_seq` (refusé s'il est envoyé à
-  l'API) ; un booking importé (Excel) garde son numéro. Numéro et code non modifiables dans l'UI.
-- Ne jamais exposer password_hash ni erreurs SQL brutes
-- Toujours vérifier les FK avant insertion
-- Toujours ajouter les index sur les colonnes filtrées
-- TDD : tests avant code pour les nouveaux modules
-- Un endpoint par responsabilité métier. Pas de doublon.
+## Statuts métier
 
-## Module Conteneurs — référence (reprise terminée)
+### Booking
+- en_cours : SOLDE > 0 et end_date >= today
+- cloture : QTE_ENL = QTE_BK
+- retard : end_date < today et SOLDE > 0
 
-Reprise faite en 6 phases sans casse (branche `feature/rbac`) : le module est au standard du
-module Clients. Ce qui suit décrit l'état réel ; API.md détaille chaque route.
+### Container
+- PLEIN : conteneur chargé
+- VIDE : conteneur sans marchandise
+- IN : mouvement d'entrée (container_movements.movement_type)
+- OUT : mouvement de sortie (container_movements.movement_type)
 
-### Table containers
-- id, container_number UNIQUE, type, state, category, merchandise, booking_id FK (NOT NULL),
-  client_id FK (facultatif), is_processed (NOT NULL), arrival_datetime, departure_datetime,
-  created_by FK users, created_at, updated_at
-- Pas de `deleted_at` : la suppression est définitive (refusée s'il existe un historique ou
-  une vente liée).
-- Contraintes en base : `containers_type_check`, `containers_state_check`,
-  `containers_category_check`, `containers_number_format_check` (`^[A-Z0-9]{4,50}$`).
-- Index : booking, client, type+état, is_processed, category, created_by ; trigram (GIN) sur
-  container_number, merchandise et bookings.booking_number (recherche).
+### Vehicle
+- disponible : prêt à être affecté
+- en_mission : actuellement en mission
+- maintenance : en réparation
 
-### Valeurs (source unique)
-- `backend/src/constants/containers.js` ↔ `frontend/src/utils/containerTypes.js` (un test de
-  chaque côté vérifie l'alignement, avec la migration côté backend).
-- type : 40HC, 40FT, 20FT, 10FT (ordre des lignes de stats d'un booking)
-- state : PLEIN, VIDE
-- category : standard (défaut), reefer, open_top, flat_rack, conteneur_citerne — indépendante
-  du type : chaque catégorie existe dans chaque type.
+### Driver
+- actif : en service
+- inactif : hors service
 
-### Endpoints
-- GET /api/containers : pagination (10 par défaut) + filtres type, state, category,
-  booking_id, client_id (client **effectif** : celui du conteneur, sinon celui du booking),
-  is_processed, search (n° conteneur, marchandise, n° booking ; ≤ 100 caractères). Chaque
-  ligne porte booking_number, client et client du booking, `has_movements`.
-- GET /api/containers/:id : booking résumé (statut, client ; un booking supprimé reste nommé),
-  client, mouvements nommés (véhicule, chauffeur, auteurs — jamais users.*)
-- POST /api/containers · PUT /api/containers/:id (partiel, corps vide → 400)
-- DELETE /api/containers/:id (409 si mouvement ou vente liée)
-- POST /api/containers/:id/mark-processed : transaction, crée le mouvement IN (409 si déjà
-  traité, y compris en concurrence : index unique « un seul IN actif »)
-- POST /api/containers/:id/cancel-processing : motif obligatoire ; le mouvement IN est
-  **marqué annulé** (qui, quand, pourquoi), jamais supprimé ; 409 si le booking est supprimé.
-  Pas de route `unmark` ni de mouvement OUT pour une annulation (OUT = sortie physique, à venir).
-- GET /api/containers/:id/movements · GET /api/container-movements(/:id) : lecture seule.
+## Focus : Frontend Dashboard avec Graphiques
 
-### Règles métier
-- container_number : normalisé (majuscules, sans espace ni tiret) par Joi ET par le modèle
-  (l'import Excel passe par le modèle) ; unique ; 4 à 50 lettres et chiffres.
-- booking_id obligatoire et actif ; client_id facultatif (à renseigner seulement s'il diffère
-  du client du booking) ; FK véhicule / chauffeur vérifiées au traitement.
-- operator : ne modifie que les conteneurs qu'il a créés et qui ne sont pas traités
-  (`containers:update_any` pour admin et supervisor).
-- Import Excel : « 40'HC » → 40HC ; numéro hors format refusé avec un message lisible.
+### Objectif
+Créer la page /dashboard complète avec KPIs, graphiques (Chart.js), alertes 
+et activité récente. Niveau premium : skeleton screens, animations subtiles,
+responsive, accessibilité.
 
-### Historique des mouvements (ajout seul)
-- Trigger `trg_container_movements_append_only` : DELETE, TRUNCATE et réécriture refusés ; seules
-  l'annulation d'un mouvement actif et la remise à NULL d'un véhicule / chauffeur supprimé
-  passent ; un mouvement naît actif.
-- Le seed de démo vide l'historique en le déclarant dans sa transaction :
-  `SELECT set_config('sobro.allow_history_reset', 'on', true)`.
+### Endpoints backend disponibles (J18)
+- GET /api/dashboard/stats (KPIs globaux)
+- GET /api/dashboard/charts (données graphiques)
+- GET /api/dashboard/alerts (alertes actives)
+- GET /api/dashboard/recent (activité récente)
 
-### Permissions
-- GET : tous connectés (`containers:read`, `movements:read`)
-- POST/PUT : admin + supervisor + operator (operator restreint, voir ci-dessus)
-- DELETE : admin uniquement
-- mark-processed : admin + supervisor + operator (`containers:process`)
-- cancel-processing : admin + supervisor (`containers:unprocess`)
+### Structure de la page /dashboard
+1. **Header** : titre « Tableau de bord » + sélecteur de période (7j, 30j, 90j) + bouton rafraîchir
+2. **Section KPIs** (8 StatCards) :
+   - Bookings total (+ en cours)
+   - Containers total (+ traités)
+   - Clients total
+   - Vehicles total (+ disponibles)
+   - Drivers total (+ actifs)
+   - CA du jour (+ CA mois)
+   - Solde trésorerie
+   - Carburant total (L + FCFA)
+3. **Section Graphiques** (4 graphiques) :
+   - Évolution CA 30j (line chart)
+   - Containers par type (pie chart)
+   - Mouvements IN/OUT 30j (bar chart)
+   - Top 5 clients CA (horizontal bar chart)
+4. **Section Alertes** :
+   - Bookings en retard
+   - Permis expirés
+   - Anomalies carburant
+   - Liste avec badges de sévérité
+5. **Section Activité récente** :
+   - 10 derniers containers traités
+   - 10 derniers ravitaillements
 
-### Frontend
-- Pages : `Containers` (liste), `ContainerDetail` (fiche + chronologie des mouvements),
-  `ContainerNew` / `ContainerEdit` (formulaire partagé `ContainerForm`).
-- Partagés : `ContainerBadges`, `utils/containerAccess` (droits alignés sur le serveur),
-  `hooks/useBookingSearch`, `FilterBar` (`collapsible` : filtres repliés sous 1024 px),
-  `CopyButton` (`compact`).
-- Dates : `utils/date` (`doualaLocalToISO`, `isoToDoualaLocal`, `formatDateTime`), toujours à
-  l'heure de Douala.
-- Cache : `containerKey(id)` en texte ; une mutation rafraîchit listes, stats et fiches de
-  booking, liste des bookings et fiches clients.
+### Composants à créer
+- `KpiCard` (variante de StatCard avec icône + trend)
+- `ChartLine`, `ChartPie`, `ChartBar` (wrappers Chart.js)
+- `AlertList` (liste d'alertes avec badges)
+- `RecentActivity` (liste d'activité)
+- `PeriodSelector` (7j, 30j, 90j)
 
-### Pièges à éviter
-- Ne pas casser les fichiers existants (vérifier git diff avant commit)
-- Ne jamais indexer `backend/.env.example` (il contient localement de vraies valeurs)
-- Toute migration : répétition aller-retour sur la vraie base dans un bloc qui se termine par
-  une exception (rien n'est validé), puis `npm run migrate` ; jamais d'annulation enchaînée
-- Ne pas créer de mouvement à la main : il naît de mark-processed, change par cancel-processing
-- Ne pas recopier les listes de valeurs : passer par les constantes
-- Une URL modifiée à la main ne doit jamais provoquer un 400 (valeurs nettoyées, recherche
-  coupée à 100 caractères)
-- Tester avec Spector / CDP à 320, 375, 768, 1440 px et en paysage, sans aucune écriture en base
+### Pièges à éviter 
+- Ne pas oublier d'installer chart.js et react-chartjs-2
+- Ne pas oublier de gérer le responsive des graphiques (mobile)
+- Ne pas oublier les skeleton screens pendant le chargement
+- Ne pas oublier les filtres de période (7j, 30j, 90j)
+- Ne pas oublier d'invalider le cache après rafraîchissement manuel
+- Ne pas oublier de gérer les périodes vides (graphiques avec zéros)
+- Ne pas oublier l'accessibilité (aria-labels sur les graphiques)
+- Ne pas oublier de tester avec Spector MCP
+- Ne pas oublier le bouton rafraîchir avec feedback visuel
+- Ne pas oublier de formater les nombres (FCFA, litres, %)
+- Ne pas casser la page /dashboard existante (placeholder depuis J4)
 
 ### Économie de tokens
-- Ne pas relire tout le projet : `git status` et MCP Supabase suffisent
-- Utiliser Spector MCP pour l'UI
-- Prompts ciblés : « dans containerModel » plutôt que « dans le backend »
-- Un prompt = une tâche
-- Ne pas régénérer les composants existants (Table, FormInput, etc.)
+- MCP Supabase pour vérifier les données
+- Spector MCP pour l'UI
+- `git status` et `git diff` pour les modifications
+- Prompts ciblés, un prompt = une tâche
+- Ne pas régénérer les composants existants (StatCard, Loader)

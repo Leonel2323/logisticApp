@@ -17,7 +17,17 @@ const VEHICLE = Object.freeze({
   mileage: 250000,
   deleted_at: null,
 });
-const DRIVER = Object.freeze({ id: 12, first_name: 'Jean', last_name: 'Mbarga', phone: '+237699001122' });
+// Permis E valide longtemps : il permet de conduire tous les types de véhicule.
+const DRIVER = Object.freeze({
+  id: 12,
+  first_name: 'Jean',
+  last_name: 'Mbarga',
+  phone: '+237699001122',
+  status: 'actif',
+  status_reason: null,
+  permit_category: 'E',
+  permit_expiry: '2036-05-01',
+});
 
 // Requêtes reconnues par leur SQL compilé (vrai dialecte PostgreSQL de Knex).
 const SELECT_VEHICLE = /^select \* from "vehicles" where "id" = \$1 and "deleted_at" is null/;
@@ -182,7 +192,9 @@ describe('findById', () => {
           driver_phone: '+237699001122',
           driver_permit_number: 'CM-PL-000012',
           driver_permit_category: 'E',
-          driver_permit_expiry: '2027-05-01',
+          driver_permit_expiry: '2036-05-01',
+          driver_status: 'actif',
+          driver_status_reason: null,
           missions_count: 1,
           last_mission_at: '2026-10-01T08:00:00.000Z',
           has_movements: true,
@@ -227,7 +239,10 @@ describe('findById', () => {
           phone: '+237699001122',
           permit_number: 'CM-PL-000012',
           permit_category: 'E',
-          permit_expiry: '2027-05-01',
+          permit_expiry: '2036-05-01',
+          status: 'actif',
+          status_reason: null,
+          status_auto: false,
         },
       })
     );
@@ -364,6 +379,16 @@ describe('create', () => {
     expect(busy.sql).toMatch(/"deleted_at" is null/);
   });
 
+  it('refuses a driver whose permit does not allow the type of the new vehicle (409)', async () => {
+    db.fake.when(SELECT_DRIVER, [{ ...DRIVER, permit_category: 'B' }]);
+
+    await expect(vehicleModel.create({ plate_number: 'TRSRLT0018', type: 'PORTEUR', driver_id: 12 })).rejects.toMatchObject({
+      status: 409,
+      message: 'Le permis de Jean Mbarga (catégorie B) ne permet pas de conduire un camion porteur : catégorie C, D ou E exigée.',
+    });
+    expect(db.fake.find(INSERT_VEHICLE)).toHaveLength(0);
+  });
+
   it('creates a vehicle with a free driver', async () => {
     db.fake.when(SELECT_DRIVER, [DRIVER]).when(INSERT_VEHICLE, [{ ...VEHICLE, driver_id: 12 }]);
 
@@ -427,6 +452,26 @@ describe('update', () => {
     expect(update.sql).toBe(
       'update "vehicles" set "brand" = $1, "mileage" = $2 where "id" = $3 and "deleted_at" is null returning *'
     );
+  });
+
+  it('refuses a new type that the permit of its driver does not allow (409)', async () => {
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, driver_id: 12 }]).when(SELECT_DRIVER, [{ ...DRIVER, permit_category: 'C' }]);
+
+    await expect(vehicleModel.update(7, { type: 'TRACTEUR_SEMI', trailer_plate_number: 'SRCE0122' })).rejects.toMatchObject({
+      status: 409,
+      message:
+        'Le permis de Jean Mbarga (catégorie C) ne permet pas de conduire un tracteur + semi-remorque : catégorie E exigée. ' +
+        'Retirez ce chauffeur du véhicule avant de changer son type.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
+  it('accepts a new type that the permit of its driver allows', async () => {
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, driver_id: 12 }]).when(SELECT_DRIVER, [DRIVER]).when(UPDATE_VEHICLE, [VEHICLE]);
+
+    await vehicleModel.update(7, { type: 'TRACTEUR_SEMI', trailer_plate_number: 'SRCE0122' });
+
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(1);
   });
 
   it('never writes the status directly: it changes through missions and maintenance (400)', async () => {
@@ -604,12 +649,31 @@ describe('assignDriver', () => {
     expect(lookup.sql).toContain('"deleted_at" is null');
   });
 
-  it('refuses an inactive driver (409)', async () => {
-    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(SELECT_DRIVER, [{ ...DRIVER, status: 'inactif' }]);
+  it('refuses a driver out of service (409), naming the reason', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(SELECT_DRIVER, [{ ...DRIVER, status: 'inactif', status_reason: 'indisponibilite' }]);
 
     await expect(vehicleModel.assignDriver(7, 12)).rejects.toMatchObject({
       status: 409,
-      message: 'Jean Mbarga est inactif : réactivez-le avant de lui affecter un véhicule.',
+      message: 'Jean Mbarga est hors service (Indisponibilité temporaire) : remettez-le en service avant de lui affecter un véhicule.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
+  it('refuses a driver whose permit has expired (409)', async () => {
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(SELECT_DRIVER, [{ ...DRIVER, permit_expiry: '2020-01-31' }]);
+
+    await expect(vehicleModel.assignDriver(7, 12)).rejects.toMatchObject({
+      status: 409,
+      message: "Le permis de Jean Mbarga a expiré le 31/01/2020 : ce chauffeur est hors service jusqu'au renouvellement du permis.",
+    });
+  });
+
+  it('refuses a permit category that does not allow this vehicle (409)', async () => {
+    db.fake.when(SELECT_VEHICLE, [{ ...VEHICLE, type: 'TRACTEUR_SEMI' }]).when(SELECT_DRIVER, [{ ...DRIVER, permit_category: 'D' }]);
+
+    await expect(vehicleModel.assignDriver(7, 12)).rejects.toMatchObject({
+      status: 409,
+      message: 'Le permis de Jean Mbarga (catégorie D) ne permet pas de conduire un tracteur + semi-remorque : catégorie E exigée.',
     });
     expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
   });

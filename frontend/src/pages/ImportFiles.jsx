@@ -69,7 +69,7 @@ function Steps({ current }) {
           <li
             key={label}
             aria-current={active ? 'step' : undefined}
-            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium ring-1 ring-inset sm:px-3 sm:text-sm ${
+            className={`flex flex-col items-start gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium ring-1 ring-inset min-[400px]:flex-row min-[400px]:items-center min-[400px]:gap-2 sm:px-3 sm:text-sm ${
               active ? 'bg-slate-900 text-white ring-slate-900' : done ? 'bg-emerald-50 text-emerald-800 ring-emerald-600/20' : 'bg-white text-slate-600 ring-slate-200'
             }`}
           >
@@ -81,7 +81,7 @@ function Steps({ current }) {
             >
               {done ? <CheckIcon className="h-3.5 w-3.5" /> : step}
             </span>
-            <span className="min-w-0">
+            <span className="min-w-0 break-words hyphens-auto">
               {label}
               {done && <span className="sr-only"> (fait)</span>}
             </span>

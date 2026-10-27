@@ -14,6 +14,7 @@ import CardAction from '../components/CardAction';
 import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import { DraftsButton } from '../components/DraftsNotice';
+import ExportMenu from '../components/ExportMenu';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useHereAsReturn } from '../hooks/useReturnTo';
 import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
@@ -202,19 +203,23 @@ export default function Clients() {
             )}
           </p>
         </div>
-        {canCreate && (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <DraftsButton resource="clients" />
-            <button
-              type="button"
-              onClick={() => navigate('/clients/new', { state: { returnTo: here } })}
-              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-            >
-              <PlusIcon className="h-4 w-4" />
-              Nouveau client
-            </button>
-          </div>
-        )}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {/* Export : pour tout compte qui lit le module ; le serveur revérifie le droit. */}
+          <ExportMenu module="clients" filters={filters} empty={data?.pagination?.total === 0} />
+          {canCreate && (
+            <>
+              <DraftsButton resource="clients" />
+              <button
+                type="button"
+                onClick={() => navigate('/clients/new', { state: { returnTo: here } })}
+                className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+              >
+                <PlusIcon className="h-4 w-4" />
+                Nouveau client
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <section aria-label="Indicateurs des clients" className="mt-6">

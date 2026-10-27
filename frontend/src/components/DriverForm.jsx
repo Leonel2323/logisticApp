@@ -4,14 +4,11 @@ import FormLayout from './form/FormLayout';
 import FormSection from './form/FormSection';
 import { AlertIcon, CheckCircleIcon, ShieldIcon, UserIcon } from './icons';
 import { useEntityForm } from '../hooks/useEntityForm';
-import {
-  DEFAULT_DRIVER_STATUS,
-  DRIVER_STATUS_OPTIONS,
-  PERMIT_CATEGORY_OPTIONS,
-  PERMIT_MAX_YEARS,
-} from '../utils/driverTypes';
-import { permitValidity } from '../utils/driverPermit';
+import { PERMIT_CATEGORY_OPTIONS, PERMIT_MAX_YEARS } from '../utils/driverTypes';
+import { permitFitsVehicle, permitValidity, requiredPermitText } from '../utils/driverPermit';
+import { VEHICLE_TYPE_LABELS, VEHICLE_TYPE_OPTIONS } from '../utils/vehicleTypes';
 import { driverErrorField } from '../utils/driverApiErrors';
+import { validateEmail } from '../utils/email';
 import { formatDate, todayInDouala } from '../utils/date';
 import { cameroonE164, formatPhone, isPlausiblePhone } from '../utils/phone';
 
@@ -24,7 +21,6 @@ export const EMPTY_DRIVER = {
   permit_number: '',
   permit_category: '',
   permit_expiry: '',
-  status: DEFAULT_DRIVER_STATUS,
 };
 
 // Libellés repris dans le récapitulatif des erreurs (ordre du formulaire).
@@ -36,11 +32,16 @@ const FIELD_LABELS = {
   permit_number: 'Numéro de permis',
   permit_category: 'Catégorie',
   permit_expiry: "Date d'expiration",
-  status: 'Statut',
 };
 
+// Aide sous la catégorie : ce que chaque type de véhicule exige (mêmes règles que le serveur).
+const CATEGORY_RULES = VEHICLE_TYPE_OPTIONS.filter((option) => requiredPermitText(option.value))
+  .map((option) => `${option.label} : ${requiredPermitText(option.value)}`)
+  .reverse()
+  .join(' · ');
+const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+
 const PERMIT_PATTERN = /^[A-Z0-9][A-Z0-9/-]{2,49}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Numéro de permis tel qu'il sera enregistré (même règle que le serveur) : majuscules, sans espace. */
@@ -78,11 +79,14 @@ function toApi(key, value) {
   return text.trim();
 }
 
-/** Création : les champs facultatifs vides ne sont pas envoyés. */
+/**
+ * Création : les champs facultatifs vides ne sont pas envoyés. Seuls les champs du formulaire
+ * partent (un ancien brouillon peut encore porter un statut : il est ignoré).
+ */
 function buildPayload(values) {
   const payload = {};
-  Object.entries(values).forEach(([key, value]) => {
-    const converted = toApi(key, value);
+  Object.keys(EMPTY_DRIVER).forEach((key) => {
+    const converted = toApi(key, values[key]);
     if (converted !== null && converted !== '') payload[key] = converted;
   });
   return payload;
@@ -97,7 +101,7 @@ function buildPayload(values) {
 function buildChanges(values, dirtyFields, defaults) {
   const changes = {};
   Object.keys(dirtyFields).forEach((key) => {
-    if (!dirtyFields[key]) return;
+    if (!dirtyFields[key] || !(key in EMPTY_DRIVER)) return;
     const next = toApi(key, values[key]);
     const previous = toApi(key, defaults[key] ?? '');
     const same = key === 'phone' ? phoneKey(next ?? '') === phoneKey(previous ?? '') : next === previous;
@@ -126,13 +130,6 @@ function validatePhone(value) {
   const text = String(value ?? '').trim();
   if (!text) return true;
   return isPlausiblePhone(text) || 'Numéro invalide : 8 à 15 chiffres, par exemple 699 00 11 22 ou +237 699 00 11 22.';
-}
-
-function validateEmail(value) {
-  const text = String(value ?? '').trim();
-  if (!text) return true;
-  if (text.length > 255) return "L'adresse e-mail ne doit pas dépasser 255 caractères.";
-  return EMAIL_PATTERN.test(text) || "L'adresse e-mail n'est pas valide (exemple : nom@societe.cm).";
 }
 
 function phoneHint(value) {
@@ -195,8 +192,10 @@ function expiryHint(value) {
  * @param {(driver: Object|null) => void} props.onSaved - null : rien n'avait changé.
  * @param {() => void} props.onLeave - Annuler ou abandonner la saisie.
  * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
+ * @param {{ plate_number: string, type: string }|null} [props.vehicle] - Modification : véhicule
+ *   conduit, dont le type borne la catégorie du permis (le serveur refuserait : 409).
  */
-export default function DriverForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_DRIVER, save, onSaved, onLeave, draft }) {
+export default function DriverForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_DRIVER, save, onSaved, onLeave, draft, vehicle = null }) {
   const labels = LABELS[mode];
   const form = useEntityForm({
     defaultValues,
@@ -227,9 +226,15 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
     return PERMIT_PATTERN.test(permit) || 'Le numéro de permis doit contenir 3 à 50 caractères : lettres, chiffres, « / » ou « - » (ex. CM-PL-000001).';
   }
 
+  // Exigence du véhicule conduit, s'il en a une.
+  const vehicleRequirement = vehicle ? requiredPermitText(vehicle.type) : null;
+
   function validateCategory(value) {
-    if (value) return true;
-    return permitRequired('permit_category') ? 'La catégorie du permis est requise.' : true;
+    if (!value) return permitRequired('permit_category') ? 'La catégorie du permis est requise.' : true;
+    // Une catégorie déjà enregistrée, même non conforme, ne bloque pas le reste de la fiche.
+    if (!vehicleRequirement || value === defaultValues.permit_category || permitFitsVehicle(value, vehicle.type)) return true;
+    const name = squash(`${defaultValues.first_name} ${defaultValues.last_name}`);
+    return `Avec la catégorie ${value}, ${name} ne pourrait plus conduire ${vehicle.plate_number} (${vehicleRequirement} exigée) : retirez-le d’abord de ce véhicule.`;
   }
 
   function validateExpiry(value) {
@@ -307,7 +312,7 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
           placeholder="Ex : jean.mbarga@societe.cm"
           register={register}
           error={errors.email}
-          rules={{ validate: validateEmail }}
+          rules={{ validate: (value) => validateEmail(value) }}
         />
       </FormSection>
 
@@ -315,7 +320,8 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
         id="permis"
         icon={<ShieldIcon className="h-5 w-5" />}
         title="Permis de conduire"
-        description="Numéro, catégorie (A à E) et date de fin de validité. Une alerte prévient 30 jours avant l’échéance."
+        description="Numéro, catégorie (A à E) et date de fin de validité. Une alerte prévient 30 jours avant l’échéance ; un permis expiré met le chauffeur hors service jusqu’au renouvellement."
+        last
       >
         <div className="sm:col-span-2">
           <FormInput
@@ -340,6 +346,11 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
           required={permitRequired('permit_category')}
           placeholder="Sélectionner une catégorie"
           options={PERMIT_CATEGORY_OPTIONS}
+          hint={
+            vehicleRequirement
+              ? `Conduit ${vehicle.plate_number} (${lowerFirst(VEHICLE_TYPE_LABELS[vehicle.type] ?? vehicle.type)}) : ${vehicleRequirement} exigée.`
+              : `${CATEGORY_RULES}.`
+          }
           register={register}
           error={errors.permit_category}
           rules={{ validate: validateCategory }}
@@ -353,24 +364,6 @@ export default function DriverForm({ mode, title, description, breadcrumb, defau
           register={register}
           error={errors.permit_expiry}
           rules={{ validate: validateExpiry }}
-        />
-      </FormSection>
-
-      <FormSection
-        id="statut"
-        icon={<CheckCircleIcon className="h-5 w-5" />}
-        title="Statut"
-        description="Un chauffeur inactif ne reçoit plus de véhicule ; son historique est conservé."
-        last
-      >
-        <FormSelect
-          label="Statut"
-          name="status"
-          required
-          options={DRIVER_STATUS_OPTIONS}
-          register={register}
-          error={errors.status}
-          rules={{ required: 'Le statut est requis.' }}
         />
       </FormSection>
     </FormLayout>

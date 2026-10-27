@@ -11,6 +11,8 @@ const O = 'operator';
 const V = 'viewer';
 const EVERYONE = [A, S, O, V];
 const EXPECTED = {
+  // Tableau de bord : la route est ouverte à tous ; chaque bloc suit la permission de sa source.
+  'dashboard:read': EVERYONE,
   'users:read': [A, S],
   'users:create': [A],
   'users:update': [A],

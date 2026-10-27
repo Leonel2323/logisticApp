@@ -2,11 +2,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as authService from '../services/authService';
 import { setUnauthorizedHandler } from '../services/api';
+import { setLanguage } from '../i18n';
+import { isSupportedLanguage } from '../i18n/languages';
 
 const AuthContext = createContext(null);
 
-const SESSION_REFUSED =
-  'Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.';
+// Clé de traduction (auth:session.refused) : la page de connexion l'affiche dans la langue en cours.
+const SESSION_REFUSED = 'auth:session.refused';
 
 // Seul un refus du serveur met fin à la session. Une coupure réseau, un redémarrage de
 // l'API ou une erreur 5xx ne dit rien de la validité du jeton : on le garde.
@@ -67,6 +69,12 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     checkSession();
   }, [checkSession]);
+
+  // La langue du compte est celle de l'interface, sur tous les appareils : le serveur fait foi. Sans compte
+  // (connexion, déconnexion) la langue en cours est conservée.
+  useEffect(() => {
+    if (isSupportedLanguage(user?.language)) setLanguage(user.language);
+  }, [user?.language]);
 
   // Réseau revenu : nouvelle tentative sans attendre un clic.
   useEffect(() => {

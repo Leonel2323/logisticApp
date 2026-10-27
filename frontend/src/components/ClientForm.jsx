@@ -9,6 +9,7 @@ import { useEntityForm } from '../hooks/useEntityForm';
 import { CLIENT_TYPE_DESCRIPTIONS, CLIENT_TYPE_SELECT_OPTIONS } from '../utils/clientTypes';
 import { cameroonE164, formatPhone, isPlausiblePhone, phoneDigits } from '../utils/phone';
 import { clientErrorField } from '../utils/clientApiErrors';
+import { validateEmail } from '../utils/email';
 
 /** Valeurs d'un formulaire vierge (création). */
 export const EMPTY_CLIENT = {
@@ -37,7 +38,6 @@ const FIELD_LABELS = {
   country: 'Pays',
 };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
 const maxLength = (value, label) => ({ value, message: `${label} ne doit pas dépasser ${value} caractères.` });
@@ -153,7 +153,7 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
             id="identite"
             icon={<UserIcon className="h-5 w-5" />}
             title="Identité"
-            description="Raison sociale ou nom complet, et la relation avec SOBRO."
+            description="Raison sociale ou nom complet, et la relation avec FORTRANS."
           >
             <div className="sm:col-span-2">
               <FormInput
@@ -237,8 +237,7 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
                 register={register}
                 error={errors.email}
                 rules={{
-                  validate: (value) => !value.trim() || EMAIL_PATTERN.test(value.trim()) || "L'adresse e-mail n'est pas valide.",
-                  maxLength: maxLength(255, "L'adresse e-mail"),
+                  validate: (value) => validateEmail(value),
                 }}
               />
             </div>

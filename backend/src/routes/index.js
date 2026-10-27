@@ -18,6 +18,10 @@ const userRoutes = require('./userRoutes');
 const auditRoutes = require('./auditRoutes');
 const notificationRoutes = require('./notificationRoutes');
 const draftRoutes = require('./draftRoutes');
+const exportRoutes = require('./exportRoutes');
+const dashboardRoutes = require('./dashboardRoutes');
+const exitDocumentRoutes = require('./exitDocumentRoutes');
+const publicExitRoutes = require('./publicExitRoutes');
 
 const router = express.Router();
 
@@ -41,5 +45,10 @@ router.use('/users', userRoutes);
 router.use('/audit-logs', auditRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/drafts', draftRoutes);
+router.use('/exports', exportRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/exit-documents', exitDocumentRoutes);
+// Sans compte : lien de partage d'un bon et vérification de son QR (débit limité).
+router.use('/public', publicExitRoutes);
 
 module.exports = router;

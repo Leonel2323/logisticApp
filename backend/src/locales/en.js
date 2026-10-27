@@ -1,0 +1,286 @@
+// Messages du serveur en anglais. Le code écrit ses messages en français (source de vérité, tel qu'il
+// l'a toujours fait) ; pour un compte en anglais, la réponse est traduite ici, d'après le message
+// français : correspondance exacte, puis modèles (avec des valeurs variables : numéro, plaque,
+// nombre). Un message absent de ce catalogue reste en français : jamais de réponse vide ni d'erreur.
+// Chaque module traduit ses messages avec son écran ; un test vérifie que chaque entrée exacte existe
+// encore dans le code (aucune entrée morte après une reformulation).
+
+const EXACT = {
+  // ─── Authentification et droits ───
+  'En-tête Authorization manquant ou invalide.': 'Authorization header missing or invalid.',
+  'Token invalide ou expiré.': 'Invalid or expired token.',
+  'Compte désactivé ou introuvable.': 'Account deactivated or not found.',
+  'Vous devez changer votre mot de passe avant de continuer.': 'You must change your password before continuing.',
+  'Accès refusé : permissions insuffisantes.': 'Access denied: insufficient permissions.',
+  'Email ou mot de passe incorrect.': 'Incorrect email or password.',
+  'Ce compte est désactivé. Contactez un administrateur.': 'This account is deactivated. Contact an administrator.',
+  'Utilisateur introuvable.': 'User not found.',
+  'Mot de passe modifié.': 'Password changed.',
+  'Déconnexion réussie.': 'Signed out.',
+
+  // ─── Erreurs générales ───
+  'Erreur interne du serveur.': 'Internal server error.',
+  'Opération impossible : une donnée liée est introuvable ou encore utilisée.': 'Operation not possible: a related record is missing or still in use.',
+  'Cette valeur existe déjà.': 'This value already exists.',
+  'Valeur non autorisée par les règles de la base de données.': 'Value not allowed by the database rules.',
+  'Une valeur obligatoire est manquante.': 'A required value is missing.',
+  'Format de donnée invalide.': 'Invalid data format.',
+  'Une valeur dépasse la longueur autorisée.': 'A value exceeds the allowed length.',
+  'Une valeur numérique dépasse les limites autorisées.': 'A numeric value exceeds the allowed limits.',
+
+  // ─── Comptes et profil ───
+  "Impossible : c'est le dernier administrateur actif.": 'Not possible: this is the last active administrator.',
+  "La délégation de l'import Excel est réservée aux supervisors.": 'Excel import delegation is reserved for supervisors.',
+  'Cet email est déjà utilisé.': 'This email is already in use.',
+  'Le mot de passe actuel est incorrect.': 'The current password is incorrect.',
+  'Vous ne pouvez pas désactiver votre propre compte.': 'You cannot deactivate your own account.',
+  'Vous ne pouvez pas modifier votre propre rôle.': 'You cannot change your own role.',
+  'Aucune modification à enregistrer.': 'No changes to save.',
+  'La langue doit être fr (français) ou en (anglais).': 'The language must be fr (French) or en (English).',
+  "L'adresse e-mail doit être une chaîne de caractères.": 'The email address must be a string.',
+  "L'adresse e-mail est requise.": 'The email address is required.',
+  "L'adresse e-mail n'est pas valide.": 'The email address is not valid.',
+  "L'adresse e-mail ne doit pas dépasser 254 caractères.": 'The email address must not exceed 254 characters.',
+  "Le mot de passe actuel est requis pour changer d'adresse e-mail.": 'The current password is required to change the email address.',
+  'Le mot de passe doit être une chaîne de caractères.': 'The password must be a string.',
+  'Le mot de passe est requis.': 'The password is required.',
+  'Le mot de passe actuel est requis.': 'The current password is required.',
+  'Le mot de passe actuel doit être une chaîne de caractères.': 'The current password must be a string.',
+  "Le nouveau mot de passe doit être différent de l'actuel.": 'The new password must be different from the current one.',
+  'Le nom complet doit être une chaîne de caractères.': 'The full name must be a string.',
+  'Le nom complet est requis.': 'The full name is required.',
+  'Le rôle est requis.': 'The role is required.',
+  'Le rôle doit être admin, supervisor, operator ou viewer.': 'The role must be admin, supervisor, operator or viewer.',
+
+  // ─── Pagination, identifiants, dates ───
+  "L'identifiant est requis.": 'The identifier is required.',
+  "L'identifiant doit être un nombre.": 'The identifier must be a number.',
+  "L'identifiant doit être un entier.": 'The identifier must be an integer.',
+  "L'identifiant doit être un entier positif.": 'The identifier must be a positive integer.',
+  "L'identifiant est trop grand.": 'The identifier is too large.',
+  'La page doit être un entier supérieur ou égal à 1.': 'The page must be an integer greater than or equal to 1.',
+  'Le nombre de lignes par page doit être compris entre 1 et 100.': 'The number of rows per page must be between 1 and 100.',
+  'La date de début ne peut pas être postérieure à la date de fin.': 'The start date cannot be after the end date.',
+  'Le paramètre « refresh » doit valoir 1 ou 0.': 'The “refresh” parameter must be 1 or 0.',
+
+  // ─── Tableau de bord ───
+
+  // ─── Cycle de vie des conteneurs ───
+  'Conteneur introuvable.': 'Container not found.',
+  'Mouvement introuvable.': 'Movement not found.',
+  'Ce conteneur est déjà marqué comme traité.': 'This container is already marked as processed.',
+  "Ce conteneur n'est pas marqué comme traité.": 'This container is not marked as processed.',
+  'Ce conteneur est déjà sorti : enregistrez son retour avant une nouvelle sortie.': 'This container has already left: record its return before a new exit.',
+  'Ce conteneur est déjà sur le parc.': 'This container is already on the yard.',
+  'Ce conteneur est traité : annulez son traitement avant de le remettre sur le parc.': 'This container is processed: cancel its processing before putting it back on the yard.',
+  "Seul un conteneur sorti peut être marqué comme traité : enregistrez d'abord sa sortie.": 'Only a container that has left can be marked as processed: record its exit first.',
+  'Impossible : le booking de ce conteneur a été supprimé.': "Not possible: this container's booking has been deleted.",
+  'Impossible de supprimer un conteneur ayant des mouvements associés.': 'Cannot delete a container that has movements.',
+  'Impossible de supprimer un conteneur lié à une vente.': 'Cannot delete a container linked to a sale.',
+  'Le véhicule est requis pour une sortie.': 'A vehicle is required for an exit.',
+  "Le chauffeur est requis : ce véhicule n'a pas de chauffeur affecté, choisissez-en un.": 'A driver is required: this vehicle has no assigned driver, choose one.',
+  "Ce conteneur vient d'être modifié par une autre personne : actualisez la page.": 'This container has just been changed by someone else: refresh the page.',
+  "L'arrivée est enregistrée avec le conteneur : elle ne peut plus être modifiée.": 'The arrival is recorded with the container: it can no longer be changed.',
+  "Le motif de l'annulation est requis.": 'The reason for the cancellation is required.',
+  "Ce conteneur n'est pas sorti : il n'y a aucune sortie à annuler.": 'This container has not left: there is no exit to cancel.',
+
+  // ─── Bons de sortie et liens de partage ───
+  'Bon de sortie introuvable.': 'Exit slip not found.',
+  'Lien de partage introuvable.': 'Share link not found.',
+  'Ce bon est annulé : il ne peut plus être partagé.': 'This slip is cancelled: it can no longer be shared.',
+  'Ce lien est invalide, expiré ou a été révoqué.': 'This link is invalid, expired or has been revoked.',
+  'Bon introuvable ou code de vérification incorrect.': 'Slip not found or incorrect verification code.',
+  'Trop de requêtes : patientez un instant, puis réessayez.': 'Too many requests: wait a moment, then try again.',
+  'Lien invalide.': 'Invalid link.',
+  'Numéro de bon invalide.': 'Invalid slip number.',
+  'Code de vérification invalide.': 'Invalid verification code.',
+  'Le type de destination est requis.': 'The destination type is required.',
+  'Le motif de sortie est requis.': 'The reason for the exit is required.',
+  'Précisez le motif de la sortie.': 'Specify the reason for the exit.',
+  'Le navire est requis pour un export.': 'The vessel is required for an export.',
+  'Le navire ne concerne que les exports.': 'The vessel only applies to exports.',
+  'Le numéro de voyage ne concerne que les exports.': 'The voyage number only applies to exports.',
+  'Indiquez si le conteneur est traité.': 'Say whether the container is processed.',
+  'La langue doit être fr ou en.': 'The language must be fr or en.',
+  'Le paramètre download doit être 0 ou 1.': 'The download parameter must be 0 or 1.',
+  'La durée de validité doit être un nombre d’heures.': 'The validity period must be a number of hours.',
+  'La durée de validité doit être un nombre entier d’heures.': 'The validity period must be a whole number of hours.',
+  'Les observations sont requises.': 'The remarks are required.',
+  'Les observations doivent être une chaîne de caractères.': 'The remarks must be a string.',
+  'Le numéro de plomb est obligatoire pour un conteneur plein.': 'The seal number is required for a full container.',
+  'Choisissez le chauffeur à affecter au véhicule.': 'Choose the driver to assign to the vehicle.',
+  "L'affectation du chauffeur doit être oui ou non.": 'The driver assignment must be yes or no.',
+  "Vous n'avez pas le droit d'affecter un chauffeur à un véhicule.": 'You are not allowed to assign a driver to a vehicle.',
+  // Mes téléchargements (exports de modules).
+  'Accès refusé : vous ne pouvez pas exporter ce module.': 'Access denied: you cannot export this module.',
+  'Le fichier dépasserait 20 Mo : affinez les filtres.': 'The file would exceed 20 MB: narrow the filters.',
+  'Vous n’avez plus accès à ce module : ce téléchargement n’est plus disponible.': 'You no longer have access to this module: this download is no longer available.',
+  'Les filtres de ce téléchargement ne sont plus valables : créez un nouvel export depuis le module.':
+    'The filters of this download are no longer valid: create a new export from the module.',
+  'Téléchargement introuvable ou expiré.': 'Download not found or expired.',
+  'Module inconnu : export impossible.': 'Unknown module: export impossible.',
+  'Le module à exporter est obligatoire.': 'The module to export is required.',
+  'Le format doit être PDF ou Excel.': 'The format must be PDF or Excel.',
+  'Tri inconnu.': 'Unknown sort order.',
+  'Le filtre « expire bientôt » doit être vrai ou faux.': 'The « expires soon » filter must be true or false.',
+  'Le format est obligatoire.': 'The format is required.',
+  'Les filtres doivent être un objet.': 'The filters must be an object.',
+  'Le nom ne peut pas être vide.': 'The name cannot be empty.',
+  'Le nom est obligatoire.': 'The name is required.',
+};
+
+// Modèles : [expression sur le message français, fonction qui rend le message anglais].
+// Libellés des champs d'une sortie, pour les messages construits (validations/exitValidation.js).
+const EXIT_FIELDS = {
+  'Le nom de la destination': 'destination name',
+  "L'adresse de la destination": 'destination address',
+  'La précision du motif': 'reason details',
+  'Le nom du navire': 'vessel name',
+  'Le numéro de voyage': 'voyage number',
+  'Le numéro de plomb': 'seal number',
+  'Le véhicule': 'vehicle',
+  'Le chauffeur': 'driver',
+  'Le bon de sortie': 'exit slip',
+  'Le lien': 'link',
+};
+// « a, b ou c » → « a, b or c ».
+const orList = (list) => list.replace(/ ou ([^ ]+)$/, ' or $1');
+
+// Motifs d'un chauffeur hors service et types de véhicule, pour les refus d'une sortie (utils/driverEligibility.js).
+const DRIVER_REASONS = {
+  Congé: 'Leave',
+  Suspension: 'Suspension',
+  'Mise à pied': 'Lay-off',
+  'Indisponibilité temporaire': 'Temporarily unavailable',
+  Accident: 'Accident',
+  'Autre motif': 'Other reason',
+};
+const VEHICLE_PHRASES = { 'un tracteur + semi-remorque': 'a tractor + semi-trailer', 'un camion porteur': 'a rigid truck' };
+
+const PATTERNS = [
+  [/^Route introuvable : (.+)$/, (m) => `Route not found: ${m[1]}`],
+  [/^Le nom complet doit contenir au moins (\d+) caractères\.$/, (m) => `The full name must contain at least ${m[1]} characters.`],
+  [/^Le nom complet ne doit pas dépasser (\d+) caractères\.$/, (m) => `The full name must not exceed ${m[1]} characters.`],
+  [/^(Le mot de passe temporaire|Le nouveau mot de passe) doit contenir au moins (\d+) caractères\.$/, (m) => `${m[1] === 'Le nouveau mot de passe' ? 'The new password' : 'The temporary password'} must contain at least ${m[2]} characters.`],
+  [/^(Le mot de passe temporaire|Le nouveau mot de passe) ne doit pas dépasser (\d+) octets\.$/, (m) => `${m[1] === 'Le nouveau mot de passe' ? 'The new password' : 'The temporary password'} must not exceed ${m[2]} bytes.`],
+  [/^La période ne peut pas dépasser (\d+) jours\.$/, (m) => `The period cannot exceed ${m[1]} days.`],
+  // Mes téléchargements : plafonds (nombres écrits à la française : « 5 001 »).
+  [
+    /^Trop d'enregistrements à exporter \(([\d ]+)\) : affinez les filtres pour en exporter ([\d ]+) au plus\.$/,
+    (m) => `Too many records to export (${m[1].replace(/ /g, ',')}): narrow the filters to export ${m[2].replace(/ /g, ',')} at most.`,
+  ],
+  [
+    /^Vous conservez déjà (\d+) téléchargements : supprimez-en un pour en créer un nouveau\.$/,
+    (m) => `You already keep ${m[1]} downloads: delete one to create a new one.`,
+  ],
+  [/^Le nom ne doit pas dépasser (\d+) caractères\.$/, (m) => `The name must not exceed ${m[1]} characters.`],
+  // Messages construits avec un libellé (passwordSchema, daySchema, tableau de bord).
+  [/^(Le mot de passe temporaire|Le nouveau mot de passe) est requis\.$/, (m) => `The ${m[1] === 'Le nouveau mot de passe' ? 'new' : 'temporary'} password is required.`],
+  [/^(Le mot de passe temporaire|Le nouveau mot de passe) doit être une chaîne de caractères\.$/, (m) => `The ${m[1] === 'Le nouveau mot de passe' ? 'new' : 'temporary'} password must be a string.`],
+  [/^La date de (début|fin) doit être une date au format AAAA-MM-JJ\.$/, (m) => `The ${m[1] === 'début' ? 'start' : 'end'} date must be a date in YYYY-MM-DD format.`],
+  [/^La date de (début|fin) est requise\.$/, (m) => `The ${m[1] === 'début' ? 'start' : 'end'} date is required.`],
+  [/^Le véhicule (\S+) est déjà en mission : terminez-la avant de lui confier un autre conteneur\.$/, (m) => `Vehicle ${m[1]} is already on a mission: end it before assigning another container.`],
+  [/^Le véhicule (\S+) est en maintenance : il ne peut pas partir en mission\.$/, (m) => `Vehicle ${m[1]} is under maintenance: it cannot go on a mission.`],
+  [/^Le véhicule (\S+) vient de partir en mission : actualisez la page, puis choisissez-en un autre\.$/, (m) => `Vehicle ${m[1]} has just left on a mission: refresh the page, then choose another.`],
+  [/^(\S+) est une remorque seule \(ancien type\) : choisissez le tracteur qui la tire, ou un camion porteur\.$/, (m) => `${m[1]} is a lone trailer (former type): choose the tractor that pulls it, or a rigid truck.`],
+  [/^Le camion porteur (\S+) transporte des conteneurs de 20 pieds au plus : ce conteneur est un (\S+)\. Choisissez un tracteur \+ semi-remorque\.$/, (m) => `Rigid truck ${m[1]} only carries containers of 20 feet or less: this container is a ${m[2]}. Choose a tractor + semi-trailer.`],
+  [
+    /^Le chauffeur (.+) est hors service \((.+)\) : choisissez un chauffeur en service\.$/,
+    (m) => `Driver ${m[1]} is out of service (${DRIVER_REASONS[m[2]] ?? m[2]}): choose a driver in service.`,
+  ],
+  [
+    /^Le permis de (.+) a expiré le (\d{2}\/\d{2}\/\d{4}) : ce chauffeur est hors service jusqu'au renouvellement du permis\.$/,
+    (m) => `The licence of ${m[1]} expired on ${m[2]}: this driver is out of service until the licence is renewed.`,
+  ],
+  [
+    /^Le permis de (.+) \(catégorie ([A-E])\) ne permet pas de conduire (un tracteur \+ semi-remorque|un camion porteur) : catégorie (.+) exigée\.$/,
+    (m) => `The licence of ${m[1]} (category ${m[2]}) does not allow driving ${VEHICLE_PHRASES[m[3]]}: category ${orList(m[4])} required.`,
+  ],
+  [
+    /^La catégorie du permis de (.+) n'est pas renseignée : complétez sa fiche avant de lui confier (un tracteur \+ semi-remorque|un camion porteur)\.$/,
+    (m) => `The licence category of ${m[1]} is not filled in: complete the record before entrusting them with ${VEHICLE_PHRASES[m[2]]}.`,
+  ],
+  [/^Le véhicule #(\d+) n'existe pas\.$/, (m) => `Vehicle #${m[1]} does not exist.`],
+  [/^Le chauffeur #(\d+) n'existe pas\.$/, (m) => `Driver #${m[1]} does not exist.`],
+  [/^Le booking #(\d+) n'existe pas\.$/, (m) => `Booking #${m[1]} does not exist.`],
+  [/^Le client #(\d+) n'existe pas\.$/, (m) => `Client #${m[1]} does not exist.`],
+  [/^Le numéro de conteneur "(.+)" est déjà utilisé\.$/, (m) => `Container number "${m[1]}" is already in use.`],
+  // Bons de sortie : messages construits avec une constante ou un libellé.
+  [/^Ce bon a déjà (\d+) liens actifs : révoquez-en un avant d'en créer un autre\.$/, (m) => `This slip already has ${m[1]} active links: revoke one before creating another.`],
+  [
+    /^(Le nom de la destination|L'adresse de la destination|La précision du motif|Le nom du navire|Le numéro de voyage|Le numéro de plomb) ne doit pas dépasser (\d+) caractères\.$/,
+    (m) => `The ${EXIT_FIELDS[m[1]]} must not exceed ${m[2]} characters.`,
+  ],
+  [/^Les observations doivent contenir au moins (\d+) caractères\.$/, (m) => `The remarks must contain at least ${m[1]} characters.`],
+  [/^Les observations ne doivent pas dépasser (\d+) caractères\.$/, (m) => `The remarks must not exceed ${m[1]} characters.`],
+  [
+    /^Le véhicule (\S+) a déjà un chauffeur affecté : l'affectation durable ne concerne qu'un véhicule sans chauffeur\.$/,
+    (m) => `Vehicle ${m[1]} already has an assigned driver: a lasting assignment only applies to a vehicle without a driver.`,
+  ],
+  [
+    /^(Le nom de la destination|L'adresse de la destination|La précision du motif|Le nom du navire|Le numéro de voyage|Le numéro de plomb|Le véhicule|Le chauffeur|Le bon de sortie|Le lien) doit être une chaîne de caractères\.$/,
+    (m) => `The ${EXIT_FIELDS[m[1]]} must be a string.`,
+  ],
+  [/^(Le véhicule|Le chauffeur|Le bon de sortie|Le lien) doit être un nombre\.$/, (m) => `The ${EXIT_FIELDS[m[1]]} must be a number.`],
+  [/^(Le véhicule|Le chauffeur|Le bon de sortie|Le lien) doit être un nombre entier\.$/, (m) => `The ${EXIT_FIELDS[m[1]]} must be a whole number.`],
+  [/^(Le véhicule|Le chauffeur|Le bon de sortie|Le lien) doit être un nombre positif\.$/, (m) => `The ${EXIT_FIELDS[m[1]]} must be a positive number.`],
+  [/^(Le véhicule|Le chauffeur|Le bon de sortie|Le lien) est trop grand\.$/, (m) => `The ${EXIT_FIELDS[m[1]]} is too large.`],
+  [/^Le motif de l'annulation doit contenir au moins (\d+) caractères\.$/, (m) => `The reason for the cancellation must contain at least ${m[1]} characters.`],
+  [/^Le motif de l'annulation ne doit pas dépasser (\d+) caractères\.$/, (m) => `The reason for the cancellation must not exceed ${m[1]} characters.`],
+  [/^Le motif de l'annulation doit être une chaîne de caractères\.$/, () => 'The reason for the cancellation must be a string.'],
+  [/^Le nom de la destination est requis\.$/, () => 'The destination name is required.'],
+  [/^Le type de destination doit être (.+)\.$/, (m) => `The destination type must be ${orList(m[1])}.`],
+  [/^Le motif doit être (.+)\.$/, (m) => `The reason must be ${orList(m[1])}.`],
+  [/^La durée de validité doit être d'au moins (\d+) heures?\.$/, (m) => `The validity period must be at least ${m[1]} hour${m[1] === '1' ? '' : 's'}.`],
+  [/^La durée de validité ne doit pas dépasser (\d+) heures\.$/, (m) => `The validity period must not exceed ${m[1]} hours.`],
+  [/^La recherche ne doit pas dépasser (\d+) caractères\.$/, (m) => `The search must not exceed ${m[1]} characters.`],
+  // Rapport d'un mouvement : identifiants du conteneur et du mouvement (containerValidation.movementParams).
+  [
+    /^L'identifiant du (conteneur|mouvement) (doit être un nombre|doit être un entier|doit être un entier positif|est trop grand|est requis)\.$/,
+    (m) => {
+      const rules = {
+        'doit être un nombre': 'must be a number',
+        'doit être un entier': 'must be an integer',
+        'doit être un entier positif': 'must be a positive integer',
+        'est trop grand': 'is too large',
+        'est requis': 'is required',
+      };
+      return `The ${m[1] === 'conteneur' ? 'container' : 'movement'} identifier ${rules[m[2]]}.`;
+    },
+  ],
+];
+
+// Messages Joi par défaut (validations/joiMessages.js) : « {{#label}} » est ici le nom technique du champ
+// (booking_id, quantity…), jamais un nom en français. Ils ne couvrent que ces messages-là : une phrase
+// écrite à la main dans un schéma passe par EXACT ou par un modèle plus haut.
+const LABEL = String.raw`([A-Za-z0-9_.[\]]+)`;
+const joi = (tail, make) => [new RegExp(`^${LABEL} ${tail}$`), make];
+const DOT = String.raw`\.`;
+const NUMBER = String.raw`(\d+)`;
+PATTERNS.push(
+  joi(`est requis${DOT}`, (m) => `${m[1]} is required.`),
+  joi(`doit être l'une des valeurs suivantes : (.+)${DOT}`, (m) => `${m[1]} must be one of the following values: ${m[2]}.`),
+  joi(`contient une valeur interdite${DOT}`, (m) => `${m[1]} contains a forbidden value.`),
+  joi(`doit être une chaîne de caractères${DOT}`, (m) => `${m[1]} must be a string.`),
+  joi(`ne doit pas être vide${DOT}`, (m) => `${m[1]} must not be empty.`),
+  joi(`doit contenir au moins ${NUMBER} caractères${DOT}`, (m) => `${m[1]} must contain at least ${m[2]} characters.`),
+  joi(`ne doit pas dépasser ${NUMBER} caractères${DOT}`, (m) => `${m[1]} must not exceed ${m[2]} characters.`),
+  joi(`doit être une adresse email valide${DOT}`, (m) => `${m[1]} must be a valid email address.`),
+  joi(`doit être alphanumérique${DOT}`, (m) => `${m[1]} must be alphanumeric.`),
+  joi(`n'a pas le format attendu${DOT}`, (m) => `${m[1]} does not have the expected format.`),
+  joi(`doit être un nombre${DOT}`, (m) => `${m[1]} must be a number.`),
+  joi(`doit être un entier${DOT}`, (m) => `${m[1]} must be an integer.`),
+  joi(`doit être positif${DOT}`, (m) => `${m[1]} must be positive.`),
+  joi(`doit être supérieur ou égal à (.+)${DOT}`, (m) => `${m[1]} must be greater than or equal to ${m[2]}.`),
+  joi(`doit être inférieur ou égal à (.+)${DOT}`, (m) => `${m[1]} must be less than or equal to ${m[2]}.`),
+  joi(`doit être vrai ou faux${DOT}`, (m) => `${m[1]} must be true or false.`),
+  joi(`doit être une date valide${DOT}`, (m) => `${m[1]} must be a valid date.`),
+  joi(`doit être une date au format ISO 8601${DOT}`, (m) => `${m[1]} must be a date in ISO 8601 format.`),
+  joi(`est antérieure à la date minimale autorisée${DOT}`, (m) => `${m[1]} is before the minimum allowed date.`),
+  joi(`est postérieure à la date maximale autorisée${DOT}`, (m) => `${m[1]} is after the maximum allowed date.`),
+  joi(`doit être une liste${DOT}`, (m) => `${m[1]} must be a list.`),
+  joi(`doit être un objet${DOT}`, (m) => `${m[1]} must be an object.`),
+  joi(`n'est pas autorisé${DOT}`, (m) => `${m[1]} is not allowed.`)
+);
+
+module.exports = { EXACT, PATTERNS };

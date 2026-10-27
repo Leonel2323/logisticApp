@@ -1,298 +1,221 @@
-import { render, screen, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../../i18n';
 import Profile from '../Profile';
 
-const { useAuth, useUpdateProfile, useChangePassword, updateProfile, changePassword } = vi.hoisted(() => ({
-  useAuth: vi.fn(),
-  useUpdateProfile: vi.fn(),
-  useChangePassword: vi.fn(),
-  updateProfile: vi.fn(),
-  changePassword: vi.fn(),
-}));
+const { useAuth, useNotifications } = vi.hoisted(() => ({ useAuth: vi.fn(), useNotifications: vi.fn() }));
 
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
-vi.mock('../../hooks/useAccount', () => ({ useUpdateProfile, useChangePassword }));
+vi.mock('../../hooks/useNotifications', () => ({ useNotifications }));
 
 const SUPERVISOR = {
   id: 2,
   email: 'superviseur@example.com',
   full_name: 'Awa Ndjock',
   role: 'supervisor',
+  is_active: true,
   can_import: true,
-  permissions: ['bookings:read', 'bookings:create', 'containers:read', 'containers:process', 'imports:create'],
+  must_change_password: false,
+  permissions: ['bookings:read', 'containers:read', 'imports:create'],
 };
 
-function renderPage(user = SUPERVISOR) {
+function Probe() {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+}
+
+function renderPage(user = SUPERVISOR, url = '/profil') {
   useAuth.mockReturnValue({ user, permissions: user.permissions });
   return render(
-    <MemoryRouter>
-      <Profile />
+    <MemoryRouter initialEntries={[url]}>
+      <Routes>
+        <Route path="/profil" element={<Profile />} />
+        <Route path="*" element={<Probe />} />
+      </Routes>
     </MemoryRouter>
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useUpdateProfile.mockReturnValue({ mutateAsync: updateProfile, isPending: false });
-  useChangePassword.mockReturnValue({ mutateAsync: changePassword, isPending: false });
+  useNotifications.mockReturnValue({ unreadCount: 0 });
 });
 
-describe('Profile — identité', () => {
-  it('shows who is logged in: initials, name, email, role and delegation', () => {
+describe('Profile — carte d’identité', () => {
+  it('starts with a breadcrumb back to the dashboard', () => {
+    renderPage();
+
+    const trail = screen.getByRole('navigation', { name: "Fil d'Ariane" });
+    expect(within(trail).getByRole('link', { name: 'Tableau de bord' })).toHaveAttribute('href', '/dashboard');
+    expect(within(trail).getByText('Mon profil')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows who is logged in: initials, name, role · email and the account status', () => {
     renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeInTheDocument();
     const identity = screen.getByRole('region', { name: 'Identité' });
     expect(within(identity).getByText('AN')).toBeInTheDocument();
     expect(within(identity).getByText('Awa Ndjock')).toBeInTheDocument();
-    expect(within(identity).getByText('superviseur@example.com')).toBeInTheDocument();
-    expect(within(identity).getByText('Superviseur')).toBeInTheDocument();
-    expect(within(identity).getByText('Import délégué')).toBeInTheDocument();
+    expect(within(identity).getByText('Superviseur · superviseur@example.com')).toBeInTheDocument();
+    expect(within(identity).getByText('Compte actif')).toBeInTheDocument();
   });
 
-  it('does not mention a delegation the user does not have', () => {
-    renderPage({ ...SUPERVISOR, can_import: false });
+  it('flags a temporary password instead of « Compte actif »', () => {
+    renderPage({ ...SUPERVISOR, must_change_password: true });
 
-    expect(screen.queryByText('Import délégué')).not.toBeInTheDocument();
+    expect(screen.getByText('Mot de passe à changer')).toBeInTheDocument();
+    expect(screen.queryByText('Compte actif')).not.toBeInTheDocument();
+  });
+
+  it('has a settings link to the personal information', () => {
+    renderPage();
+
+    expect(screen.getByRole('link', { name: 'Réglages du profil : informations personnelles' })).toHaveAttribute('href', '/profil/informations');
   });
 });
 
-describe('Profile — informations', () => {
-  it('saves a new name (trimmed)', async () => {
-    const user = userEvent.setup();
-    updateProfile.mockResolvedValue({ ...SUPERVISOR, full_name: 'Awa Ndjock Mbarga' });
-    renderPage();
-    const field = screen.getByLabelText('Nom complet');
+describe('Profile — rubriques', () => {
+  const list = () => screen.getByRole('list', { name: 'Rubriques du profil' });
 
-    await user.clear(field);
-    await user.type(field, '  Awa Ndjock Mbarga ');
-    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-
-    expect(updateProfile).toHaveBeenCalledWith({ full_name: 'Awa Ndjock Mbarga' });
-  });
-
-  it('keeps « Enregistrer » disabled until the name changes', async () => {
-    const user = userEvent.setup();
-    renderPage();
-    const save = screen.getByRole('button', { name: 'Enregistrer' });
-
-    expect(save).toBeDisabled();
-    await user.type(screen.getByLabelText('Nom complet'), ' Mbarga');
-    expect(save).toBeEnabled();
-  });
-
-  it('validates the name under the field', async () => {
-    const user = userEvent.setup();
+  it('lists the six sections, each a link with its own address and subtitle', () => {
     renderPage();
 
-    await user.clear(screen.getByLabelText('Nom complet'));
-    await user.type(screen.getByLabelText('Nom complet'), 'A');
-    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
-
-    expect(screen.getByLabelText('Nom complet')).toHaveAccessibleDescription(
-      expect.stringContaining('Le nom complet doit contenir au moins 2 caractères.')
-    );
-    expect(updateProfile).not.toHaveBeenCalled();
+    const links = within(list()).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/profil/informations',
+      '/profil/securite',
+      '/notifications',
+      '/profil/compte',
+      '/profil/telechargements',
+      '/profil/acces',
+    ]);
+    expect(links.map((link) => link.querySelector('p')?.textContent)).toEqual([
+      'Informations personnelles',
+      'Sécurité',
+      'Notifications',
+      'Compte professionnel',
+      'Mes téléchargements',
+      'Mes accès',
+    ]);
+    expect(within(list()).getByText('Identité, e-mail et langue')).toBeInTheDocument();
+    expect(within(list()).getByText('Mot de passe et connexion')).toBeInTheDocument();
+    expect(within(list()).getByText('Rôle et statut du compte')).toBeInTheDocument();
   });
 
-  it('shows the email read-only, with how to change it', () => {
+  it('puts a decorative icon on the left of every label', () => {
     renderPage();
 
-    const email = screen.getByLabelText('Adresse e-mail');
-    expect(email).toHaveAttribute('readonly');
-    expect(email).toHaveValue('superviseur@example.com');
-    expect(email).toHaveAccessibleDescription('Pour changer d’adresse, contactez un administrateur.');
+    within(list())
+      .getAllByRole('link')
+      .forEach((link) => {
+        const icons = link.querySelectorAll('svg[aria-hidden="true"]');
+        // L'icône de la rubrique et le chevron.
+        expect(icons.length).toBeGreaterThanOrEqual(2);
+        expect(link.firstElementChild.querySelector('svg')).not.toBeNull();
+      });
   });
-});
 
-// Administrateur : 15 modules, de quoi replier la liste sur mobile.
-const ADMIN = {
-  id: 1,
-  email: 'admin@example.com',
-  full_name: 'Administrateur',
-  role: 'admin',
-  can_import: false,
-  permissions: [
-    'bookings:read',
-    'containers:read',
-    'imports:create',
-    'clients:read',
-    'vehicles:read',
-    'drivers:read',
-    'fuel:read',
-    'fuel:anomalies',
-    'sales:read',
-    'cash:read',
-  ],
-};
-
-/** Grand écran simulé (≥ 1024 px) : sections empilées, sans onglets. */
-function asDesktop() {
-  window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-}
-
-function renderAt(url, user = SUPERVISOR) {
-  useAuth.mockReturnValue({ user, permissions: user.permissions });
-  return render(
-    <MemoryRouter initialEntries={[url]}>
-      <Routes>
-        <Route
-          path="/profil"
-          element={
-            <>
-              <Profile />
-              <LocationProbe />
-            </>
-          }
-        />
-      </Routes>
-    </MemoryRouter>
-  );
-}
-
-function LocationProbe() {
-  const location = useLocation();
-  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
-}
-
-afterEach(() => {
-  delete window.matchMedia;
-});
-
-describe('Profile — onglets sur mobile', () => {
-  it('arranges the three sections as tabs, « Informations » first', () => {
+  it('shows the unread notifications, read out in full', () => {
+    useNotifications.mockReturnValue({ unreadCount: 3 });
     renderPage();
 
-    const tabs = within(screen.getByRole('tablist', { name: 'Sections du profil' })).getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Informations', 'Mot de passe', 'Accès3, 3 modules']);
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel', { name: 'Informations' })).toBeVisible();
-    expect(screen.queryByRole('tabpanel', { name: 'Mot de passe' })).not.toBeInTheDocument();
+    const link = within(list()).getByRole('link', { name: /Notifications/ });
+    expect(link).toHaveTextContent('3');
+    expect(link).toHaveAccessibleName(expect.stringContaining('3 non lues'));
   });
 
-  it('opens a tab on click and keeps it in the URL (shareable, back button)', async () => {
-    const user = userEvent.setup();
-    renderAt('/profil');
-
-    await user.click(screen.getByRole('tab', { name: 'Mot de passe' }));
-
-    expect(screen.getByRole('tab', { name: 'Mot de passe' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel', { name: 'Mot de passe' })).toBeVisible();
-    expect(screen.getByTestId('location')).toHaveTextContent('/profil?section=mot-de-passe');
-  });
-
-  it('moves between tabs with the arrow keys, Home and End (one tab stop)', async () => {
-    const user = userEvent.setup();
+  it('shows no badge without unread notifications', () => {
     renderPage();
 
-    const [infos, password, access] = screen.getAllByRole('tab');
-    expect(infos).toHaveAttribute('tabindex', '0');
-    expect(password).toHaveAttribute('tabindex', '-1');
-
-    infos.focus();
-    await user.keyboard('{ArrowRight}');
-    expect(password).toHaveFocus();
-    expect(password).toHaveAttribute('aria-selected', 'true');
-    await user.keyboard('{End}');
-    expect(access).toHaveFocus();
-    await user.keyboard('{ArrowRight}');
-    expect(infos).toHaveFocus();
-    await user.keyboard('{ArrowLeft}');
-    expect(access).toHaveFocus();
-    await user.keyboard('{Home}');
-    expect(infos).toHaveFocus();
+    expect(within(list()).getByRole('link', { name: /Notifications/ })).not.toHaveTextContent(/\d/);
   });
 
-  it('opens the tab named in the URL, and « Informations » for an unknown one', () => {
-    const { unmount } = renderAt('/profil?section=acces');
-    expect(screen.getByRole('tab', { name: /Accès/ })).toHaveAttribute('aria-selected', 'true');
-    unmount();
-
-    renderAt('/profil?section=inconnue');
-    expect(screen.getByRole('tab', { name: 'Informations' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  it('keeps what was typed when switching tabs', async () => {
-    const user = userEvent.setup();
+  it('has no tabs and no form: each section opens its own page', () => {
     renderPage();
-
-    await user.click(screen.getByRole('tab', { name: 'Mot de passe' }));
-    await user.type(screen.getByLabelText('Mot de passe actuel'), 'Ancien-mot-2026');
-    await user.click(screen.getByRole('tab', { name: 'Informations' }));
-    await user.click(screen.getByRole('tab', { name: 'Mot de passe' }));
-
-    expect(screen.getByLabelText('Mot de passe actuel')).toHaveValue('Ancien-mot-2026');
-  });
-
-  it('lets the user change their password from its tab', async () => {
-    const user = userEvent.setup();
-    changePassword.mockResolvedValue({ message: 'Mot de passe modifié.' });
-    renderPage();
-
-    await user.click(screen.getByRole('tab', { name: 'Mot de passe' }));
-    await user.type(screen.getByLabelText('Mot de passe actuel'), 'Ancien-mot-2026');
-    await user.type(screen.getByLabelText('Nouveau mot de passe'), 'Port-de-Douala-2026!');
-    await user.type(screen.getByLabelText('Confirmer le nouveau mot de passe'), 'Port-de-Douala-2026!');
-    await user.click(screen.getByRole('button', { name: 'Enregistrer le mot de passe' }));
-
-    expect(changePassword).toHaveBeenCalledWith({ current_password: 'Ancien-mot-2026', new_password: 'Port-de-Douala-2026!' });
-    // Formulaire vidé après succès : aucun mot de passe ne reste affiché.
-    expect(await screen.findByLabelText('Mot de passe actuel')).toHaveValue('');
-  });
-});
-
-describe('Profile — accès', () => {
-  it('lists what the user may do, in plain French, from the server permissions', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole('tab', { name: /Accès/ }));
-
-    const access = screen.getByRole('tabpanel', { name: /Accès/ });
-    const bookings = within(access).getByText('Bookings').closest('li');
-    expect(within(bookings).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['consulter', 'créer']);
-    expect(within(access).getByText('Conteneurs').closest('li')).toHaveTextContent('marquer traité');
-    expect(within(access).getByText('Import de fichiers')).toBeInTheDocument();
-    expect(within(access).queryByText('Caisse')).not.toBeInTheDocument();
-    // Trois modules seulement : rien à replier.
-    expect(within(access).queryByRole('button', { name: /Voir/ })).not.toBeInTheDocument();
-  });
-
-  it('shows the first four modules on mobile, the rest on demand', async () => {
-    const user = userEvent.setup();
-    renderAt('/profil?section=acces', ADMIN);
-
-    const access = screen.getByRole('tabpanel', { name: /Accès/ });
-    const modules = () => within(access).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-    expect(modules()).toEqual(['Bookings', 'Conteneurs', 'Import de fichiers', 'Clients']);
-
-    const more = within(access).getByRole('button', { name: 'Voir les 5 autres accès' });
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    await user.click(more);
-
-    expect(modules()).toHaveLength(9);
-    expect(modules()).toContain('Caisse');
-    const less = within(access).getByRole('button', { name: 'Voir moins' });
-    expect(less).toHaveAttribute('aria-expanded', 'true');
-    expect(less).toHaveFocus();
-
-    await user.click(less);
-    expect(modules()).toHaveLength(4);
-  });
-});
-
-describe('Profile — grand écran', () => {
-  it('shows the three sections at once, without tabs nor folding', () => {
-    asDesktop();
-    renderPage(ADMIN);
 
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Informations' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Mot de passe' })).toBeVisible();
-    const access = screen.getByRole('region', { name: 'Vos accès' });
-    expect(within(access).getAllByRole('heading', { level: 3 })).toHaveLength(9);
-    expect(within(access).queryByRole('button', { name: /Voir/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Nom complet')).not.toBeInTheDocument();
+  });
+});
+
+describe('Profile — retour sur le hub', () => {
+  it('gives the focus back to the section opened before, whatever the way back (breadcrumb, menu, browser)', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPage();
+    await user.click(screen.getByRole('link', { name: /^Sécurité/ }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/profil/securite');
+    unmount();
+
+    renderPage();
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Sécurité/ })).toHaveFocus());
+    window.sessionStorage.clear();
+  });
+
+  it('still gives the focus back when React runs the effects twice (StrictMode, development)', async () => {
+    window.sessionStorage.setItem('sobro:profile-last-section', '/profil/acces');
+    useAuth.mockReturnValue({ user: SUPERVISOR, permissions: SUPERVISOR.permissions });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/profil']}>
+          <Routes>
+            <Route path="/profil" element={<Profile />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>
+    );
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Mes accès/ })).toHaveFocus());
+    // Rendu une seule fois : une visite suivante ne reprend pas le focus.
+    expect(window.sessionStorage.getItem('sobro:profile-last-section')).toBeNull();
+  });
+
+  it('leaves the focus alone on a first visit', async () => {
+    window.sessionStorage.clear();
+    renderPage();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('Profile — anciens liens', () => {
+  it.each([
+    ['infos', '/profil/informations'],
+    ['mot-de-passe', '/profil/securite'],
+    ['acces', '/profil/acces'],
+  ])('opens the page that replaced ?section=%s', (section, target) => {
+    renderPage(SUPERVISOR, `/profil?section=${section}`);
+
+    expect(screen.getByTestId('location')).toHaveTextContent(target);
+  });
+
+  it('ignores an unknown section and shows the hub', () => {
+    renderPage(SUPERVISOR, '/profil?section=autre');
+
+    expect(screen.getByRole('list', { name: 'Rubriques du profil' })).toBeInTheDocument();
+  });
+});
+
+describe('Profile — in English', () => {
+  beforeEach(async () => {
+    await setLanguage('en');
+  });
+
+  it('shows the identity card and the sections in English', () => {
+    renderPage({ ...SUPERVISOR, language: 'en' });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'My profile' })).toBeInTheDocument();
+    const identity = screen.getByRole('region', { name: 'Identity' });
+    expect(within(identity).getByText('Supervisor · superviseur@example.com')).toBeInTheDocument();
+    expect(within(identity).getByText('Active account')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Profile sections' });
+    expect(within(list).getByText('Personal information')).toBeInTheDocument();
+    expect(within(list).getByText('Security')).toBeInTheDocument();
+    expect(within(list).getByText('Professional account')).toBeInTheDocument();
+    expect(within(list).getByText('My downloads')).toBeInTheDocument();
+    expect(within(list).getByText('My access')).toBeInTheDocument();
   });
 });

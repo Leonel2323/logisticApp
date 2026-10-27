@@ -13,6 +13,7 @@ const PUBLIC_COLUMNS = [
   'is_active',
   'can_import',
   'must_change_password',
+  'language',
   'created_at',
   'updated_at',
 ];

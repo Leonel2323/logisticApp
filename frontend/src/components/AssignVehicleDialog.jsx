@@ -8,6 +8,10 @@ import { useToast } from '../context/ToastContext';
 import { assignBlockedReason, unassignBlockedReason } from '../utils/driverAccess';
 import { driverFullName } from '../utils/driverTypes';
 import { LEGACY_TRAILER_TYPE, VEHICLE_STATUS_LABELS, VEHICLE_TYPE_LABELS, vehicleLabel } from '../utils/vehicleTypes';
+import { permitFitsVehicle, requiredPermitText } from '../utils/driverPermit';
+
+// Types de véhicule au pluriel, pour dire lesquels le permis ne permet pas.
+const PLURAL_TYPES = { TRACTEUR_SEMI: 'les tracteurs + semi-remorques', PORTEUR: 'les camions porteurs' };
 
 const NOTE_MAX = 500;
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -45,7 +49,11 @@ export default function AssignVehicleDialog({ open, driver, onClose }) {
   const [error, setError] = useState(null);
 
   const current = driver?.vehicle ?? null;
-  const blocked = driver ? (current ? unassignBlockedReason(driver) : assignBlockedReason(driver)) : null;
+  // Sans catégorie de permis, aucun véhicule n'est conduisible (le serveur refuserait : 409).
+  const noCategory = driver && !current && !driver.permit_category
+    ? "La catégorie du permis de ce chauffeur n'est pas renseignée : complétez sa fiche avant de lui affecter un véhicule."
+    : null;
+  const blocked = driver ? (current ? unassignBlockedReason(driver) : assignBlockedReason(driver) ?? noCategory) : null;
   // Les véhicules libres ne se chargent que pour choisir : ni pour un retrait, ni quand c'est refusé d'avance.
   const choosing = open && Boolean(driver) && !current && !blocked;
   const free = useFreeVehicles({ enabled: choosing });
@@ -67,8 +75,11 @@ export default function AssignVehicleDialog({ open, driver, onClose }) {
   if (!driver) return null;
 
   const name = driverFullName(driver);
-  // Une remorque seule (ancien type) ne reçoit pas de chauffeur : le serveur la refuse (409).
-  const drivable = free.vehicles.filter((vehicle) => vehicle.type !== LEGACY_TRAILER_TYPE);
+  // Une remorque seule (ancien type) ne reçoit pas de chauffeur, et le permis doit permettre le type du
+  // véhicule : le serveur refuserait les autres (409).
+  const candidates = free.vehicles.filter((vehicle) => vehicle.type !== LEGACY_TRAILER_TYPE);
+  const drivable = candidates.filter((vehicle) => permitFitsVehicle(driver.permit_category, vehicle.type));
+  const excludedTypes = [...new Set(candidates.filter((vehicle) => !drivable.includes(vehicle)).map((vehicle) => vehicle.type))];
   const options = drivable.map((vehicle) => ({
     value: String(vehicle.id),
     label: vehicle.plate_number,
@@ -164,7 +175,12 @@ export default function AssignVehicleDialog({ open, driver, onClose }) {
   let comboHint;
   if (!free.isLoading && !free.searching) {
     if (free.total === 0) comboHint = 'Tous les véhicules ont déjà un chauffeur : retirez-en un depuis la fiche du véhicule pour le libérer.';
-    else if (free.total > free.vehicles.length) comboHint = `Les ${free.vehicles.length} premiers véhicules libres sont listés (${free.total} au total) : précisez la plaque pour affiner.`;
+    else if (excludedTypes.length > 0) {
+      const types = excludedTypes.map((type) => `${PLURAL_TYPES[type] ?? type} (${requiredPermitText(type)})`).join(' et ');
+      comboHint = `Permis de catégorie ${driver.permit_category} : ${types} ne sont pas proposés.`;
+    } else if (free.total > free.vehicles.length) {
+      comboHint = `Les ${free.vehicles.length} premiers véhicules libres sont listés (${free.total} au total) : précisez la plaque pour affiner.`;
+    }
   }
 
   return (

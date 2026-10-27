@@ -14,7 +14,7 @@ import {
   DEFAULT_CONTAINER_CATEGORY,
 } from '../utils/containerTypes';
 import { containerErrorField } from '../utils/containerApiErrors';
-import { doualaLocalToISO } from '../utils/date';
+import { doualaLocalToISO, formatDateTime } from '../utils/date';
 
 /** Valeurs d'un formulaire vierge (création). Les ids sont en texte (listes de choix). */
 export const EMPTY_CONTAINER = {
@@ -118,6 +118,8 @@ function numberHint(value) {
  * @param {Object} [props.draft] - Création : brouillon « Continuer plus tard » (useFormDraft).
  * @param {Object} [props.lockedBooking] - Création depuis la fiche d'un booking : ce booking est
  *   imposé (affiché, non modifiable ici). { id, booking_number, shipping_company, client_name }.
+ * @param {string|null} [props.arrivalAt] - Modification : date ISO de l'arrivée (mouvement IN), affichée en
+ *   lecture seule.
  */
 export default function ContainerForm({
   mode,
@@ -132,6 +134,7 @@ export default function ContainerForm({
   onLeave,
   draft,
   lockedBooking,
+  arrivalAt = null,
 }) {
   const labels = LABELS[mode];
   const form = useEntityForm({
@@ -298,7 +301,11 @@ export default function ContainerForm({
         id="cargaison"
         icon={<PackageIcon className="h-5 w-5" />}
         title="Marchandise et arrivée"
-        description="Facultatif. L’heure d’arrivée est celle de Douala."
+        description={
+          mode === 'create'
+            ? 'Facultatif. L’arrivée est enregistrée comme un mouvement IN, à l’heure de Douala.'
+            : 'Facultatif. L’arrivée a été enregistrée avec le conteneur.'
+        }
         last
       >
         <FormInput
@@ -310,16 +317,46 @@ export default function ContainerForm({
           error={errors.merchandise}
           rules={{ maxLength: { value: 255, message: 'La marchandise ne doit pas dépasser 255 caractères.' } }}
         />
-        <FormInput
-          label="Date d'arrivée"
-          name="arrival_datetime"
-          type="datetime-local"
-          hint={mode === 'create' ? 'Pré-remplie avec la date et l’heure actuelles ; modifiable avant l’enregistrement.' : undefined}
-          register={register}
-          error={errors.arrival_datetime}
-        />
+        {mode === 'create' ? (
+          <FormInput
+            label="Date d'arrivée"
+            name="arrival_datetime"
+            type="datetime-local"
+            hint="Mouvement IN enregistré à cette date. Pré-remplie avec la date et l’heure actuelles ; modifiable avant l’enregistrement."
+            register={register}
+            error={errors.arrival_datetime}
+          />
+        ) : (
+          <FixedArrival at={arrivalAt} />
+        )}
       </FormSection>
     </FormLayout>
+  );
+}
+
+/**
+ * Arrivée d'un conteneur existant, en lecture seule : c'est un mouvement IN de l'historique (en ajout
+ * seul), il ne se corrige pas par une modification.
+ */
+function FixedArrival({ at }) {
+  return (
+    <div className="flex flex-col gap-1" role="group" aria-labelledby="arrival-fixed-label" aria-describedby="arrival-fixed-hint">
+      <span id="arrival-fixed-label" className="text-sm font-medium text-slate-700">
+        Date d’arrivée
+      </span>
+      <p className="flex min-h-11 items-center rounded border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-900 sm:text-sm">
+        {at ? (
+          <time dateTime={at} className="tabular-nums">
+            {formatDateTime(at)}
+          </time>
+        ) : (
+          <span className="text-slate-500">Non renseignée</span>
+        )}
+      </p>
+      <p id="arrival-fixed-hint" className="text-xs text-slate-500">
+        Enregistrée avec le conteneur (mouvement IN) : elle ne se modifie plus.
+      </p>
+    </div>
   );
 }
 

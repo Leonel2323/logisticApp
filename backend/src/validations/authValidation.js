@@ -1,13 +1,8 @@
 const Joi = require('joi');
-const { passwordSchema, fullName } = require('./userValidation');
+const { passwordSchema, fullName, language } = require('./userValidation');
+const { emailAddress } = require('./emailValidation');
 
-// Les e-mails sont enregistrés en minuscules : un seul compte par adresse, quelle que soit la casse.
-const emailSchema = Joi.string().trim().lowercase().email().required().messages({
-  'string.base': "L'email doit être une chaîne de caractères.",
-  'string.empty': "L'email est requis.",
-  'string.email': "L'email doit être une adresse valide.",
-  'any.required': "L'email est requis.",
-});
+const emailSchema = emailAddress().required();
 
 const login = Joi.object({
   email: emailSchema,
@@ -29,9 +24,22 @@ const changePassword = Joi.object({
     .messages({ 'any.invalid': "Le nouveau mot de passe doit être différent de l'actuel." }),
 });
 
-// Mon profil : seul le nom se modifie ici (rôle, statut, délégation : admin uniquement).
+// Mon profil : le nom, la langue et l'adresse e-mail se modifient ici (rôle, statut, délégation : admin
+// uniquement). L'e-mail sert d'identifiant de connexion : le mot de passe actuel est exigé pour le changer.
 const updateProfile = Joi.object({
-  full_name: fullName.required(),
-});
+  full_name: fullName,
+  language,
+  email: emailAddress(),
+  current_password: Joi.string().messages({
+    'string.base': 'Le mot de passe actuel doit être une chaîne de caractères.',
+    'string.empty': 'Le mot de passe actuel est requis.',
+  }),
+})
+  .with('email', 'current_password')
+  .min(1)
+  .messages({
+    'object.min': 'Aucune modification à enregistrer.',
+    'object.with': "Le mot de passe actuel est requis pour changer d'adresse e-mail.",
+  });
 
 module.exports = { login, changePassword, updateProfile };

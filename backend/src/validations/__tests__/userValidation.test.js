@@ -1,5 +1,5 @@
 const { create, update, list, resetPassword } = require('../userValidation');
-const { changePassword, login } = require('../authValidation');
+const { changePassword, login, updateProfile } = require('../authValidation');
 const { joiPrefs, formatJoiError } = require('../joiMessages');
 
 function check(schema, payload) {
@@ -9,15 +9,28 @@ function check(schema, payload) {
 
 const VALID = { full_name: 'Test Exemple', email: 'Nouveau@Example.com', role: 'operator', temporary_password: 'Temporaire-2026' };
 
+describe('language', () => {
+  it('is optional at creation and defaults to French', () => {
+    const base = { full_name: 'Test Exemple', email: 'a@example.com', role: 'viewer', temporary_password: 'Temporaire-2026' };
+    expect(check(create, base).value.language).toBe('fr');
+    expect(check(create, { ...base, language: 'en' }).value.language).toBe('en');
+  });
+
+  it.each(['de', '', 'FR', 'english', 12, null])('refuses %j, in French', (value) => {
+    const base = { full_name: 'Test Exemple', email: 'a@example.com', role: 'viewer', temporary_password: 'Temporaire-2026' };
+    expect(check(create, { ...base, language: value }).error).toContain('La langue doit être fr (français) ou en (anglais).');
+  });
+});
+
 describe('création d\'un compte', () => {
   it('accepts a valid account and normalises the email to lowercase', () => {
-    expect(check(create, VALID)).toEqual({ error: null, value: { ...VALID, email: 'nouveau@example.com', can_import: false } });
+    expect(check(create, VALID)).toEqual({ error: null, value: { ...VALID, email: 'nouveau@example.com', can_import: false, language: 'fr' } });
   });
 
   it('requires the name, the email, a known role and a temporary password', () => {
     const { error } = check(create, {});
     expect(error).toContain('Le nom complet est requis.');
-    expect(error).toContain("L'email est requis.");
+    expect(error).toContain("L'adresse e-mail est requise.");
     expect(error).toContain('Le rôle est requis.');
     expect(error).toContain('Le mot de passe temporaire est requis.');
   });
@@ -59,9 +72,11 @@ describe('modification d\'un compte', () => {
     expect(check(update, {}).error).toBe('Indiquez au moins un champ à modifier.');
   });
 
-  it('does not change the email or the password through this route', () => {
-    const { value } = check(update, { full_name: 'Autre Nom', email: 'autre@example.com', temporary_password: 'Temporaire-2026' });
-    expect(value).toEqual({ full_name: 'Autre Nom' });
+  it('lets an admin correct the email (trimmed, lowercase, strict format) but never the password', () => {
+    const { value } = check(update, { full_name: 'Autre Nom', email: ' Autre@Example.com ', temporary_password: 'Temporaire-2026' });
+    expect(value).toEqual({ full_name: 'Autre Nom', email: 'autre@example.com' });
+    expect(check(update, { email: 'pas-un-email' }).error).toBe("L'adresse e-mail n'est pas valide.");
+    expect(check(update, { email: '' }).error).toBe("L'adresse e-mail est requise.");
   });
 });
 
@@ -101,5 +116,40 @@ describe('mots de passe', () => {
 
   it('login : normalises the email to lowercase (one account per address, whatever the case)', () => {
     expect(check(login, { email: 'Admin@Example.com', password: 'x' }).value.email).toBe('admin@example.com');
+  });
+});
+
+describe('updateProfile (my profile)', () => {
+  it('accepts the name, the language, or both', () => {
+    expect(check(updateProfile, { full_name: 'Awa Ndiaye' }).error).toBeNull();
+    expect(check(updateProfile, { language: 'en' }).error).toBeNull();
+    expect(check(updateProfile, { full_name: 'Awa Ndiaye', language: 'fr' }).error).toBeNull();
+  });
+
+  it('refuses an empty change, in French', () => {
+    expect(check(updateProfile, {}).error).toBe('Aucune modification à enregistrer.');
+    // Un champ que l'utilisateur n'a pas le droit de changer ici n'est pas une modification.
+    expect(check(updateProfile, { role: 'admin', is_active: true }).error).toBe('Aucune modification à enregistrer.');
+  });
+
+  it('lets a user change their own email only with the current password', () => {
+    const ok = check(updateProfile, { email: ' Awa@Example.com ', current_password: 'Mon-mot-de-passe-2026' });
+    expect(ok.error).toBeNull();
+    expect(ok.value.email).toBe('awa@example.com');
+    expect(check(updateProfile, { email: 'awa@example.com' }).error).toBe(
+      "Le mot de passe actuel est requis pour changer d'adresse e-mail."
+    );
+    expect(check(updateProfile, { email: 'pas-un-email', current_password: 'x' }).error).toBe("L'adresse e-mail n'est pas valide.");
+  });
+
+  it('refuses an unknown language, in French', () => {
+    expect(check(updateProfile, { language: 'de' }).error).toBe('La langue doit être fr (français) ou en (anglais).');
+  });
+
+  it('strips everything but the name and the language', () => {
+    expect(check(updateProfile, { full_name: 'Awa Ndiaye', language: 'en', role: 'admin', can_import: true }).value).toEqual({
+      full_name: 'Awa Ndiaye',
+      language: 'en',
+    });
   });
 });

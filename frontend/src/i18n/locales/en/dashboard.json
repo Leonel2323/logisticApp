@@ -1,0 +1,285 @@
+{
+  "title": "Dashboard",
+  "views": {
+    "direction": "Management view",
+    "operations": "Operations view",
+    "readonly": "Read-only"
+  },
+  "summary": {
+    "loading": "Analysing the situation…",
+    "allClear": "No delay, no deadline coming up and no exit to finalise: operations are up to date.",
+    "attention": "Needs attention first: {{items}}.",
+    "late_one": "{{count}} late booking",
+    "late_other": "{{count}} late bookings",
+    "dueSoon_one": "{{count}} deadline within 7 days",
+    "dueSoon_other": "{{count}} deadlines within 7 days",
+    "pendingExits_one": "{{count}} exit to finalise",
+    "pendingExits_other": "{{count}} exits to finalise"
+  },
+  "period": {
+    "label": "Period analysed",
+    "presets": {
+      "7": "7 days",
+      "30": "30 days",
+      "90": "90 days",
+      "365": "12 months",
+      "perso": "Custom"
+    },
+    "range": "From {{from}} to {{to}}",
+    "comparedWith_one": "compared with the previous day",
+    "comparedWith_other": "compared with the previous {{count}} days",
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "errors": {
+      "required": "Enter a start date and an end date.",
+      "order": "The start date must come before the end date.",
+      "length": "The period cannot exceed {{max}} days."
+    }
+  },
+  "refresh": {
+    "action": "Refresh",
+    "running": "Refreshing…",
+    "updatedAt": "Data computed at {{time}}",
+    "done": "Data refreshed at {{time}}."
+  },
+  "states": {
+    "unavailable": "This data is temporarily unavailable. The rest of the dashboard is up to date.",
+    "unavailableShort": "Unavailable for now",
+    "retry": "Try again"
+  },
+  "kpis": {
+    "label": "Key indicators",
+    "open": "Open the list",
+    "late": "Late bookings",
+    "lateHint_one": "{{count}} container still to remove",
+    "lateHint_other": "{{count}} containers still to remove",
+    "active": "Active bookings",
+    "activeHint": "{{en_cours}} in progress · {{en_attente}} pending",
+    "onYard": "Containers on the yard",
+    "onYardHint": "Average stay: {{days}} d",
+    "arrivals": "Arrivals",
+    "exits": "Exits",
+    "inPeriod": "Movements in the period",
+    "activeClients": "Active clients",
+    "activeClientsHint": "out of {{total}} registered clients"
+  },
+  "delta": {
+    "percent": "{{value}}%",
+    "new_one": "+{{count}} (new)",
+    "new_other": "+{{count}} (new)",
+    "none": "Steady",
+    "versus_one": "vs {{previous}} the previous day",
+    "versus_other": "vs {{previous}} the previous {{count}} days"
+  },
+  "alerts": {
+    "title": "Needs attention first",
+    "description": "Situation on {{date}}, most urgent first.",
+    "descriptionLoading": "What requires action.",
+    "listLabel": "Alerts",
+    "total_one": "{{count}} item",
+    "total_other": "{{count}} items",
+    "countLabel_one": "{{count}} record",
+    "countLabel_other": "{{count}} records",
+    "none": "Nothing to report: no delay, no deadline coming up, no data to complete.",
+    "someUnavailable": "Some alerts could not be checked.",
+    "noClient": "No client",
+    "showMore_one": "Show {{count}} more",
+    "showMore_other": "Show {{count}} more",
+    "showLess": "Show less",
+    "partial": "The first {{shown}} of {{count}}",
+    "openList_one": "View in the list",
+    "openList_other": "View all {{count}} in the list",
+    "severity": {
+      "critical": "Critical",
+      "high": "Priority",
+      "medium": "To check"
+    },
+    "meta": {
+      "daysLate_one": "{{count}} day late",
+      "daysLate_other": "{{count}} days late",
+      "remaining_one": "{{count}} container to remove",
+      "remaining_other": "{{count}} containers to remove",
+      "dueToday": "Due today",
+      "dueIn_one": "Due tomorrow ({{date}})",
+      "dueIn_other": "Due in {{count}} days ({{date}})",
+      "exitedAgo_one": "Left {{count}} day ago",
+      "exitedAgo_other": "Left {{count}} days ago",
+      "overAttached": "{{attached}} containers attached for {{planned}} planned",
+      "booking": "Booking {{number}}",
+      "noBooking": "No booking"
+    },
+    "types": {
+      "bookings_en_retard": {
+        "title": "Late bookings",
+        "rule": "End date passed while containers remain to be removed."
+      },
+      "bookings_echeance_proche": {
+        "title": "Deadlines within 7 days",
+        "rule": "Containers remain to be removed and the end date falls within the next 7 days: risk of delay."
+      },
+      "sorties_a_finaliser": {
+        "title": "Exits to finalise",
+        "rule": "Containers that left but whose processing has not been marked complete."
+      },
+      "bookings_sans_echeance": {
+        "title": "Bookings without an end date",
+        "rule": "Containers remain to be removed, but without an end date a delay cannot be detected.",
+        "fix": "Complete"
+      },
+      "bookings_surcharges": {
+        "title": "Bookings above the planned quantity",
+        "rule": "More containers attached than containers planned."
+      },
+      "conteneurs_sans_client": {
+        "title": "Containers without a client",
+        "rule": "They escape client follow-up.",
+        "fix": "Complete"
+      }
+    }
+  },
+  "chart": {
+    "title": "Yard arrivals and exits",
+    "description": "{{unit}}, from {{from}} to {{to}}.",
+    "unitsPer": {
+      "day": "Per day",
+      "week": "Per week",
+      "month": "Per month"
+    },
+    "units": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month"
+    },
+    "weekOf": "wk of {{day}}",
+    "label": "Arrivals and exits chart: left and right arrows to browse",
+    "legend": "Legend",
+    "series": {
+      "entrees": "Arrivals",
+      "sorties": "Exits"
+    },
+    "summary": "{{entrees}} arrivals and {{sorties}} exits in the period, detailed by {{unit}}.",
+    "showTable": "Show the data",
+    "hideTable": "Hide the data",
+    "tableCaption": "Arrivals and exits by period",
+    "empty": "No movement in this period.",
+    "cancellations_one": "{{count}} movement cancelled in the period (not counted).",
+    "cancellations_other": "{{count}} movements cancelled in the period (not counted)."
+  },
+  "bookings": {
+    "title": "Bookings by status",
+    "description": "Current situation, statuses computed by the server.",
+    "empty": "No booking recorded.",
+    "statuses": {
+      "retard": "Late",
+      "en_cours": "In progress",
+      "en_attente": "Pending",
+      "cloture": "Closed"
+    },
+    "flows": {
+      "crees": "Created in the period",
+      "clotures": "Closed in the period"
+    },
+    "remaining_one": "{{count}} container remains to be removed, {{late}} of them on late bookings.",
+    "remaining_other": "{{count}} containers remain to be removed, {{late}} of them on late bookings."
+  },
+  "yard": {
+    "title": "Container yard",
+    "description": "Containers present: their last movement is an arrival.",
+    "openList": "View the yard",
+    "onYard": "On the yard",
+    "averageStay": "Average stay",
+    "longestStay": "Longest",
+    "days": "{{value}} d",
+    "tableCaption": "Containers on the yard by type and state",
+    "type": "Size",
+    "share": "Share of the yard",
+    "total": "All",
+    "states": {
+      "PLEIN": "Full",
+      "VIDE": "Empty"
+    },
+    "empty": "No container on the yard.",
+    "oldest": "Longest on the yard",
+    "exitStay": "Stay of the containers that left in the period",
+    "noExit": "No container left in the period.",
+    "exitStayValues_one": "Average {{average}} d · median {{median}} d ({{count}} exit).",
+    "exitStayValues_other": "Average {{average}} d · median {{median}} d ({{count}} exits).",
+    "reconstructed_one": "Indicative: {{count}} stay out of {{total}} starts from an arrival date taken from the history.",
+    "reconstructed_other": "Indicative: {{count}} stays out of {{total}} start from an arrival date taken from the history."
+  },
+  "clients": {
+    "title": "Most active clients",
+    "description": "Ranked by movements in the period, with their current situation.",
+    "activeOf": "active clients out of {{total}}",
+    "empty": "No client had a movement in this period.",
+    "tableCaption": "Most active clients of the period",
+    "late_one": "{{count}} late",
+    "late_other": "{{count}} late",
+    "columns": {
+      "name": "Client",
+      "entrees": "Arrivals",
+      "sorties": "Exits",
+      "sur_parc": "On the yard",
+      "bookings_actifs": "Active bookings",
+      "bookings_retard": "Late"
+    },
+    "types": {
+      "intermediaire": "Intermediary",
+      "imp_exp": "IMP/EXP",
+      "hinterland": "Hinterland",
+      "particulier": "Individual"
+    }
+  },
+  "activity": {
+    "title": "Recent activity",
+    "description": "Latest operations recorded by the team (history taken over during the migration is not shown).",
+    "movements": "Latest movements",
+    "bookings": "Latest bookings",
+    "noMovement": "No movement recorded.",
+    "noBooking": "No booking recorded.",
+    "cancelled": "Cancelled",
+    "unknownAuthor": "Author not recorded",
+    "movementTypes": {
+      "IN": "Arrival",
+      "OUT": "Exit"
+    },
+    "sources": {
+      "app": "Author not recorded",
+      "import": "File import",
+      "migration": "Data takeover"
+    }
+  },
+  "search": {
+    "label": "Quick search",
+    "placeholder": "Booking, container or client…",
+    "clear": "Clear the search",
+    "tooShort_one": "Type at least {{count}} character.",
+    "tooShort_other": "Type at least {{count}} characters.",
+    "loading": "Searching…",
+    "failed": "The search failed. Try again in a moment.",
+    "none": "No result.",
+    "results_one": "{{count}} result. Up and down arrows to choose, Enter to open.",
+    "results_other": "{{count}} results. Up and down arrows to choose, Enter to open.",
+    "groups": {
+      "bookings": "Bookings",
+      "containers": "Containers",
+      "clients": "Clients"
+    }
+  },
+  "actions": {
+    "title": "Quick access",
+    "newBooking": "New booking",
+    "newContainer": "Register a container",
+    "newClient": "Add a client",
+    "lateBookings": "Late bookings",
+    "onYard": "Containers on the yard",
+    "exited": "Containers that left"
+  },
+  "method": {
+    "title": "How to read these figures",
+    "observed": "Every indicator is computed by the server from the bookings, containers and movements recorded, in Douala time. Flows cover the chosen period and are compared with the previous period of the same length; headcounts (yard, statuses) are current.",
+    "forecasts": "No value is estimated: forecasts (AI) will be added separately, with their limits."
+  }
+}

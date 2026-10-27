@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
+vi.mock('../../hooks/useExports', () => import('../../test/exportsMock'));
 vi.mock('../../hooks/useVehicles', () => ({
   useVehicles: h.useVehicles,
   useVehicleStats: h.useVehicleStats,
@@ -204,7 +205,8 @@ describe('Vehicles — tableau et cartes', () => {
     renderPage();
 
     const headers = within(table()).getAllByRole('columnheader').map((cell) => cell.textContent);
-    expect(headers).toEqual(['Immatriculation', 'Type', 'Véhicule', 'Chauffeur', 'Statut', 'Actions']);
+    // Marque, modèle, année et kilométrage : sous la plaque quand ils sont connus (pas une colonne souvent vide).
+    expect(headers).toEqual(['Immatriculation', 'Type', 'Chauffeur', 'Statut', 'Actions']);
     const [, first, second] = within(table()).getAllByRole('row');
     expect(first).toHaveTextContent('TRSRLT0018');
     expect(first).toHaveTextContent('3 missions');
@@ -216,7 +218,8 @@ describe('Vehicles — tableau et cartes', () => {
     expect(first).toHaveTextContent('Jean Mbarga');
     expect(first).toHaveTextContent('+237 6 99 00 11 22');
     expect(first).toHaveTextContent('Disponible');
-    expect(second).toHaveTextContent('Non renseignés');
+    expect(second).not.toHaveTextContent('Non renseignés');
+    expect(second).not.toHaveTextContent('·');
     expect(second).toHaveTextContent('Sans chauffeur');
     expect(second).toHaveTextContent('Aucune mission');
     expect(second).toHaveTextContent('En maintenance');

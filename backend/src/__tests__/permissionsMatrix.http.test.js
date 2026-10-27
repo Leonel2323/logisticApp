@@ -37,6 +37,8 @@ const MANAGED = { read: EVERYONE, create: [A, ...SUPERVISORS], update: [A, ...SU
 const ADMIN_WRITE = { read: EVERYONE, create: [A], update: [A], delete: [A] };
 
 const MATRIX = {
+  // Tableau de bord : lecture seule, pour tous les rôles (les blocs sont filtrés plus loin).
+  '/dashboard': { read: EVERYONE },
   // Comptes : lecture admin/supervisor ; création, modification, réinitialisation admin.
   '/users': { read: [A, ...SUPERVISORS], create: [A], update: [A] },
   // Journal d'audit : lecture admin, aucune écriture possible.
@@ -55,6 +57,8 @@ const MATRIX = {
   // Page d'import (fichiers, historique, partage, suppression) : admin et superviseur avec
   // import délégué, quelle que soit l'action.
   '/imports': { read: [A, SI], create: [A, SI], delete: [A, SI] },
+  // Bons de sortie : lire comme les conteneurs ; partager un bon (liens) comme traiter un conteneur.
+  '/exit-documents': { read: EVERYONE, process: [A, ...SUPERVISORS, O] },
   '/clients': MANAGED,
   // Affectation / retrait du chauffeur : admin et supervisor (journal d'audit). Fin de mission :
   // aussi l'operator, qui ouvre la mission en traitant le conteneur. Maintenance et rattachement
@@ -80,8 +84,10 @@ function expectedProfiles({ method, path }) {
   const prefix = Object.keys(MATRIX).find((p) => path === p || path.startsWith(`${p}/`));
   if (!prefix) throw new Error(`Route absente de la matrice attendue : ${method} ${path}`);
   let action = ACTION_BY_METHOD[method];
-  if (path.endsWith('/mark-processed')) action = 'process';
-  if (path.endsWith('/cancel-processing')) action = 'unprocess';
+  // Sortie, retour, traité et liens de partage d'un bon : « traiter » ; annulations : « annuler un traitement ».
+  if (/\/containers\/[^/]+\/(exit|return|mark-treated)$/.test(path)) action = 'process';
+  if (/\/exit-documents\/[^/]+\/links(\/[^/]+)?$/.test(path)) action = 'process';
+  if (path.endsWith('/cancel-processing') || path.endsWith('/cancel-exit')) action = 'unprocess';
   if (path.endsWith('/reverse')) action = 'reverse';
   if (path.endsWith('/reset-password')) action = 'update';
   if (/\/(un)?assign-(driver|vehicle)$/.test(path)) action = 'assign';
@@ -181,8 +187,13 @@ describe('propriétés de la matrice', () => {
   it('seul l\'admin supprime des données (hors caisse, où personne ne supprime)', () => {
     // Exception voulue : un fichier téléversé sur la page d'import n'est pas une donnée métier ;
     // son auteur (superviseur avec import délégué) peut le supprimer, les données importées restent.
+    // Autre exception voulue : révoquer un lien de partage d'un bon de sortie ne supprime rien (le lien reste
+    // dans la base, marqué révoqué) ; celui qui peut partager un bon peut aussi retirer l'accès qu'il a donné.
+    const isRevocation = (route) => /^\/exit-documents\/[^/]+\/links\/[^/]+$/.test(route.path);
     const deleters = new Set(
-      CASES.filter(([, , allowed, route]) => allowed && route.method === 'DELETE' && !route.path.startsWith('/imports/')).map(([, profile]) => profile)
+      CASES.filter(
+        ([, , allowed, route]) => allowed && route.method === 'DELETE' && !route.path.startsWith('/imports/') && !isRevocation(route)
+      ).map(([, profile]) => profile)
     );
     expect([...deleters]).toEqual([A]);
   });

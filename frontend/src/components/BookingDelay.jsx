@@ -9,7 +9,7 @@ const plural = (count) => `${count} jour${count > 1 ? 's' : ''}`;
  * - clôturé : rien — une opération terminée n'est jamais présentée comme un retard.
  *
  * @param {Object} props
- * @param {'en_cours'|'retard'|'cloture'} props.status
+ * @param {'en_attente'|'en_cours'|'retard'|'cloture'} props.status
  * @param {number} [props.daysPastEnd=0] - Jours depuis la date de fin (heure de Douala).
  */
 export default function BookingDelay({ status, daysPastEnd = 0 }) {

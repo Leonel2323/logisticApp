@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { canEditDriver } from '../utils/driverAccess';
-import { DEFAULT_DRIVER_STATUS, driverFullName } from '../utils/driverTypes';
+import { driverFullName } from '../utils/driverTypes';
 import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -24,7 +24,6 @@ function toFormValues(driver) {
     permit_number: driver.permit_number ?? '',
     permit_category: driver.permit_category ?? '',
     permit_expiry: driver.permit_expiry ? driver.permit_expiry.slice(0, 10) : '',
-    status: driver.status ?? DEFAULT_DRIVER_STATUS,
   };
 }
 
@@ -105,6 +104,7 @@ export default function DriverEdit() {
       description="Seuls les champs modifiés sont enregistrés. Le véhicule se change depuis la liste ou la fiche du chauffeur."
       breadcrumb={[{ label: 'Chauffeurs', to: listHref }, { label: name, to: detailHref, state: originState }, { label: 'Modifier' }]}
       defaultValues={toFormValues(driver)}
+      vehicle={driver.vehicle ?? null}
       save={(changes) => updateDriver.mutateAsync({ id: driver.id, data: changes })}
       onSaved={(updated) => {
         if (updated) showToast(`Chauffeur « ${driverFullName(updated)} » modifié.`);

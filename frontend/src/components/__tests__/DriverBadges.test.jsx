@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { CategoryTag, DriverAvatar, DriverLink, DriverStatusBadge, PermitBadge } from '../DriverBadges';
+import { CategoryTag, DriverAvatar, DriverLink, DriverReasonTag, DriverStatusBadge, PermitBadge } from '../DriverBadges';
 
 const TODAY = '2026-10-14';
 
@@ -12,6 +12,28 @@ describe('DriverStatusBadge', () => {
 
     rerender(<DriverStatusBadge status="inactif" />);
     expect(screen.getByText('Inactif').closest('span.rounded-full')).toHaveClass('bg-slate-100');
+  });
+});
+
+describe('DriverReasonTag', () => {
+  it('names the reason of a driver out of service, for screen readers too', () => {
+    render(<DriverReasonTag driver={{ status: 'inactif', status_reason: 'mise_a_pied' }} />);
+
+    const tag = screen.getByText('Mise à pied').closest('[data-reason]');
+    expect(tag).toHaveAttribute('data-reason', 'mise_a_pied');
+    expect(tag).toHaveTextContent('Motif : Mise à pied');
+  });
+
+  it('marks the expired permit in red: it is automatic and must be renewed', () => {
+    render(<DriverReasonTag driver={{ status: 'inactif', status_reason: 'permis_expire' }} />);
+
+    expect(screen.getByText('Permis expiré').closest('[data-reason]')).toHaveClass('text-red-700');
+  });
+
+  it('shows nothing for a driver in service', () => {
+    const { container } = render(<DriverReasonTag driver={{ status: 'actif', status_reason: null }} />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

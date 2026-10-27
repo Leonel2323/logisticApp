@@ -124,3 +124,24 @@ export function useUnassignVehicle() {
     onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
   });
 }
+
+/**
+ * Mise hors service. Variables : { id, data: { reason, note?, until?, release_vehicle? } }. Le chauffeur
+ * quitte les sélecteurs et, s'il est retiré de son véhicule, les fiches véhicule changent aussi.
+ */
+export function useDeactivateDriver() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }) => driverService.deactivateDriver(id, data),
+    onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
+  });
+}
+
+/** Remise en service. Variables : { id }. */
+export function useReactivateDriver() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }) => driverService.reactivateDriver(id),
+    onSuccess: (_result, { id }) => invalidateDependents(queryClient, id),
+  });
+}

@@ -15,6 +15,8 @@ import {
   useDriversPage,
   useUnassignVehicle,
   useUpdateDriver,
+  useDeactivateDriver,
+  useReactivateDriver,
 } from '../useDrivers';
 
 const { driverService } = vi.hoisted(() => ({
@@ -29,6 +31,8 @@ const { driverService } = vi.hoisted(() => ({
     deleteDriver: vi.fn(),
     assignVehicle: vi.fn(),
     unassignVehicle: vi.fn(),
+    deactivateDriver: vi.fn(),
+    reactivateDriver: vi.fn(),
   },
 }));
 
@@ -165,6 +169,26 @@ describe('écritures : cache tenu à jour', () => {
     await act(() => result.current.mutateAsync({ id: 4, reason: undefined }));
 
     expect(driverService.unassignVehicle).toHaveBeenCalledWith(4, { reason: undefined });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, driverKey(4)]);
+  });
+
+  it('putting out of service sends the reason and refreshes the driver, the selectors and the vehicles', async () => {
+    driverService.deactivateDriver.mockResolvedValue({ id: 4 });
+    const { result, invalidate } = setup(() => useDeactivateDriver());
+
+    await act(() => result.current.mutateAsync({ id: 4, data: { reason: 'conge', until: '2026-11-02', release_vehicle: true } }));
+
+    expect(driverService.deactivateDriver).toHaveBeenCalledWith(4, { reason: 'conge', until: '2026-11-02', release_vehicle: true });
+    expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, driverKey(4)]);
+  });
+
+  it('putting back in service refreshes the same data', async () => {
+    driverService.reactivateDriver.mockResolvedValue({ id: 4 });
+    const { result, invalidate } = setup(() => useReactivateDriver());
+
+    await act(() => result.current.mutateAsync({ id: 4 }));
+
+    expect(driverService.reactivateDriver).toHaveBeenCalledWith(4);
     expect(invalidatedKeys(invalidate)).toEqual([...DEPENDENTS, driverKey(4)]);
   });
 

@@ -31,7 +31,9 @@
     "morgan": "^1.10.0",
     "multer": "^2.4.0",
     "pdfjs-dist": "4.10.38",
-    "pg": "^8.12.0"
+    "pdfkit": "^0.20.2",
+    "pg": "^8.12.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "jest": "^30.5.2",
@@ -47,7 +49,7 @@
       "!src/db/seeds/**"
     ],
     "coverageThreshold": {
-      "./src/**/{auth,user,booking,container,audit,auditLog,currentUser,cash,cashTransaction,vehicle}{Controller,Model,Service,Middleware,Validation,Routes,StatsService}.js": {
+      "./src/**/{auth,user,booking,container,audit,auditLog,currentUser,cash,cashTransaction,vehicle,dashboard}{Controller,Model,Service,Middleware,Validation,Routes,StatsService}.js": {
         "statements": 70,
         "branches": 70,
         "functions": 70,

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../../i18n';
 import api, { setUnauthorizedHandler } from '../api';
 import { unwrapResponse } from '../apiUtils';
 import * as authService from '../authService';
@@ -245,7 +246,10 @@ describe('services — routes appelées', () => {
     await containerService.getContainerMovements(5);
     await containerService.createContainer({ container_number: 'TEST0000001' });
     await containerService.updateContainer(5, { state: 'VIDE' });
-    await containerService.markContainerProcessed(5);
+    await containerService.exitContainer(5, { vehicle_id: 7, processed: false });
+    await containerService.returnContainer(5);
+    await containerService.markContainerTreated(5);
+    await containerService.cancelContainerExit(5, 'Sortie par erreur');
     await containerService.cancelContainerProcessing(5, 'Mauvais conteneur');
     await containerService.deleteContainer(5);
 
@@ -256,10 +260,59 @@ describe('services — routes appelées', () => {
     ]);
     expect(post.mock.calls).toEqual([
       ['/containers', { container_number: 'TEST0000001' }],
-      ['/containers/5/mark-processed', {}],
+      ['/containers/5/exit', { vehicle_id: 7, processed: false }],
+      ['/containers/5/return', {}],
+      ['/containers/5/mark-treated', {}],
+      ['/containers/5/cancel-exit', { reason: 'Sortie par erreur' }],
       ['/containers/5/cancel-processing', { reason: 'Mauvais conteneur' }],
     ]);
     expect(put).toHaveBeenCalledWith('/containers/5', { state: 'VIDE' });
     expect(del).toHaveBeenCalledWith('/containers/5');
+  });
+});
+
+describe('api — langue', () => {
+  it('sends the language of the interface with every request, so the server can answer in it', () => {
+    expect(runRequestInterceptor({ headers: {} }).headers['Accept-Language']).toBe('fr');
+  });
+
+  it('follows a language change', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(runRequestInterceptor({ headers: {} }).headers['Accept-Language']).toBe('en');
+  });
+
+  it('is sent even before sign-in, when there is no token (login page)', async () => {
+    await i18n.changeLanguage('en');
+    const config = runRequestInterceptor({ headers: {} });
+
+    expect(config.headers).not.toHaveProperty('Authorization');
+    expect(config.headers['Accept-Language']).toBe('en');
+  });
+});
+
+describe('unwrapResponse — messages sans réponse du serveur, dans la langue en cours', () => {
+  const network = () => unwrapResponse(Promise.reject(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))).catch((err) => err.message);
+  const timeout = () => unwrapResponse(Promise.reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }))).catch((err) => err.message);
+
+  it('speaks French by default', async () => {
+    expect(await network()).toBe('Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.');
+    expect(await timeout()).toBe('Le serveur met trop de temps à répondre. Réessayez dans un instant.');
+    expect(await unwrapResponse(Promise.reject(new Error(''))).catch((err) => err.message)).toBe('Une erreur est survenue.');
+  });
+
+  it('speaks English when the interface does', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(await network()).toBe('Unable to reach the server. Check your connection, then try again.');
+    expect(await timeout()).toBe('The server is taking too long to respond. Try again in a moment.');
+    expect(await unwrapResponse(Promise.reject(new Error(''))).catch((err) => err.message)).toBe('Something went wrong.');
+  });
+
+  it('keeps the message of the server as it comes (it is already in the language of the account)', async () => {
+    await i18n.changeLanguage('en');
+    const message = await unwrapResponse(Promise.reject({ response: { status: 409, data: { error: 'This email is already in use.' } } })).catch((err) => err.message);
+
+    expect(message).toBe('This email is already in use.');
   });
 });

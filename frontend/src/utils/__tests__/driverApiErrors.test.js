@@ -18,9 +18,7 @@ describe('driverErrorField', () => {
     ["Date d'expiration invalide : « 2027-02-29 ». Format attendu : AAAA-MM-JJ.", 'permit_expiry'],
     ["La date d'expiration du permis est requise.", 'permit_expiry'],
     ["Ce permis est déjà expiré (le 13/10/2026) : saisissez la date d'expiration du permis en cours de validité.", 'permit_expiry'],
-    ['Statut invalide : « suspendu ». Valeurs acceptées : actif, inactif.', 'status'],
-    ['Le statut doit être actif ou inactif.', 'status'],
-    ['Jean Mbarga conduit le véhicule TRSRLT0018 : retirez-le de ce véhicule avant de le passer en « inactif ».', 'status'],
+    ['Le permis de Jean Mbarga (catégorie D) ne permet pas de conduire un tracteur + semi-remorque : catégorie E exigée.', 'permit_category'],
   ])('places « %s » under %s', (message, field) => {
     expect(driverErrorField(message)).toBe(field);
   });
@@ -29,6 +27,8 @@ describe('driverErrorField', () => {
     expect(driverErrorField('Aucune modification à enregistrer.')).toBeNull();
     expect(driverErrorField('Le prénom est requis. Le nom est requis.')).toBeNull();
     expect(driverErrorField('Impossible de joindre le serveur.')).toBeNull();
+    // Plus de champ « Statut » : un refus de statut reste en haut.
+    expect(driverErrorField('Le statut se change depuis la fiche du chauffeur.')).toBeNull();
     expect(driverErrorField('')).toBeNull();
   });
 });

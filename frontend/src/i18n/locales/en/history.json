@@ -1,0 +1,123 @@
+{
+  "card": {
+    "title": "Movement history",
+    "count_one": "{{count}} movement",
+    "count_other": "{{count}} movements",
+    "emptyTitle": "No movement yet",
+    "emptyText": "The arrival (IN) is recorded with the container; each exit (OUT) and each confirmed entry is added here.",
+    "list": "Movements",
+    "by": "by {{name}}",
+    "unknownAuthor": "Author not recorded",
+    "cancelled": "Cancelled",
+    "imported": "Imported",
+    "importedHint": "Movement taken over from the former history",
+    "view": "View",
+    "viewAria": "View the details: {{label}} of {{date}}",
+    "slip": "Slip {{number}}"
+  },
+  "pdf": {
+    "download": "Download (PDF)",
+    "downloading": "Preparing…",
+    "print": "Print",
+    "printing": "Preparing…",
+    "downloadAria": "Download the history of {{number}} as a PDF",
+    "printAria": "Print the history of {{number}}"
+  },
+  "kinds": {
+    "arrival": "Arrival on the yard",
+    "return": "Entry to the yard (return)",
+    "exit": "Exit from the yard"
+  },
+  "short": {
+    "arrival": "Arrival",
+    "return": "Return",
+    "exit": "Exit"
+  },
+  "dwell": {
+    "label": "Dwell time",
+    "definition": "From the first IN to the last OUT",
+    "on_yard": "Ongoing: on the yard since {{date}}",
+    "provisional": "Provisional: left on {{date}} without being processed",
+    "final": "Final: from {{from}} to {{to}}",
+    "reconstructed": "Dates partly taken over from the former history: indicative duration.",
+    "none": "Not measurable: no arrival recorded."
+  },
+  "report": {
+    "description": "{{date}} · container {{number}} · movement no. {{seq}}",
+    "loading": "Loading the details…",
+    "error": "Unable to load the details of this movement.",
+    "retry": "Retry",
+    "close": "Close",
+    "previous": "Previous movement",
+    "next": "Next movement",
+    "navigation": "Browse the history",
+    "active": "Active",
+    "cancelled": "Cancelled",
+    "sections": {
+      "record": "Record",
+      "transport": "Transport",
+      "slip": "Exit slip",
+      "cancellation": "Cancellation"
+    },
+    "fields": {
+      "number": "Number",
+      "date": "Movement date",
+      "author": "Recorded by",
+      "recordedAt": "Recorded on",
+      "source": "Origin",
+      "vehicle": "Vehicle",
+      "trailer": "Semi-trailer {{plate}}",
+      "driver": "Driver",
+      "permit": "Licence {{number}}",
+      "mission": "Vehicle mission",
+      "destination": "Destination",
+      "reason": "Reason",
+      "vessel": "Vessel",
+      "seal": "Seal",
+      "notes": "Remarks",
+      "treated": "Processed on exit",
+      "issuedBy": "Issued by",
+      "cancelledAt": "Cancelled on",
+      "cancelledBy": "By",
+      "cancelReason": "Reason"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "none": "None",
+    "noVehicle": "No vehicle recorded (outside carrier or imported history).",
+    "noDriver": "No driver recorded.",
+    "noSlip": "No slip for this exit: it was recorded before exit slips existed.",
+    "slipValid": "Valid",
+    "slipCancelled": "Cancelled",
+    "slipCancelledNote": "This slip is cancelled with the exit: it shows “CANCELLED”.",
+    "voyage": "voyage no. {{voyage}}",
+    "source": {
+      "app": "Entered in the application",
+      "import": "File import",
+      "migration": "Taken over from the former history"
+    },
+    "mission": {
+      "open": "Ongoing since {{date}}",
+      "ended": "Ended on {{date}}",
+      "endedBy": "Ended on {{date}} by {{name}}",
+      "cancelled": "Cancelled with the exit"
+    },
+    "span": {
+      "yard": "On the yard",
+      "outside": "Outside the yard",
+      "left": "Until the exit of {{date}}",
+      "on_yard": "Still on the yard",
+      "returned": "Until the entry of {{date}}",
+      "outsideRunning": "Still outside the yard",
+      "final": "Final exit",
+      "finalHint": "The container is processed: it does not come back to the yard."
+    },
+    "cancelledSpan": "Cancelled movement: it counts in no duration.",
+    "loadingTitle": "Movement details"
+  },
+  "vehicleTypes": {
+    "TRACTEUR_SEMI": "Tractor + semi-trailer",
+    "PORTEUR": "Rigid truck",
+    "REMORQUE": "Trailer (former type)"
+  }
+}

@@ -1,0 +1,342 @@
+{
+  "destinationTypes": {
+    "client": "Client / shipper",
+    "parc": "Other yard",
+    "terminal": "Port terminal",
+    "autre": "Other precise place"
+  },
+  "destinationHints": {
+    "client": "Delivery to a client or a shipper.",
+    "parc": "Transfer to another container yard.",
+    "terminal": "Port terminal (loading, unloading).",
+    "autre": "Any other place: say exactly where."
+  },
+  "reasons": {
+    "livraison": "Delivery",
+    "export": "Export (loading on a vessel)",
+    "transfert": "Transfer to another yard",
+    "retour_vide": "Empty return",
+    "autre": "Other reason"
+  },
+  "actions": {
+    "exit": "Record the exit",
+    "exitShort": "Exit",
+    "newExit": "New exit",
+    "markTreated": "Mark as processed",
+    "return": "Confirm the entry",
+    "cancelExit": "Cancel the exit",
+    "cancelProcessing": "Cancel the processing"
+  },
+  "toasts": {
+    "treated": "Container marked as processed.",
+    "returned": "Entry to the yard confirmed.",
+    "exitCancelled": "Exit cancelled: the container is back on the yard.",
+    "linkRevoked": "Link revoked: it no longer gives access to the slip.",
+    "linkCopied": "Link copied."
+  },
+  "errors": {
+    "treat": "Unable to mark the container as processed.",
+    "return": "Unable to confirm the entry.",
+    "exit": "Unable to record the exit.",
+    "pdf": "Unable to generate the PDF.",
+    "share": "Unable to create the link.",
+    "revoke": "Unable to revoke the link.",
+    "load": "Unable to load the exit slips."
+  },
+  "returnDialog": {
+    "title": "Confirm the entry of {{number}} to the yard?",
+    "description": "The container comes back to the yard without being processed: it stays “in progress”. The vehicle’s mission ends.",
+    "confirm": "Confirm the entry",
+    "confirming": "Confirming…",
+    "back": "Cancel"
+  },
+  "treatDialog": {
+    "title": "Mark {{number}} as processed?",
+    "description": "The container has already left: no new movement is created, its processing is simply completed.",
+    "confirm": "Mark as processed",
+    "confirming": "Processing…"
+  },
+  "cancelExit": {
+    "title": "Cancel the exit?",
+    "description": "The exit of {{number}} is marked cancelled and stays in the history; its exit slip is cancelled (it shows “CANCELLED”). The container goes back to the yard; the vehicle’s mission is cancelled.",
+    "label": "Reason for the cancellation",
+    "confirm": "Cancel the exit"
+  },
+  "dialog": {
+    "title": "Exit of container {{number}}",
+    "description": "The exit is dated now and recorded in your name. A numbered exit slip is issued.",
+    "container": {
+      "type": "Type",
+      "booking": "Booking",
+      "shipper": "Shipper",
+      "none": "—",
+      "label": "Container",
+      "state": "Condition"
+    },
+    "sections": {
+      "transport": "Transport",
+      "destination": "Destination",
+      "reason": "Reason",
+      "processing": "Processing",
+      "control": "Seal and remarks"
+    },
+    "vehicle": {
+      "label": "Vehicle",
+      "placeholder": "Search a plate, a driver…",
+      "empty": "No available vehicle matches.",
+      "hintDefault": "Only available vehicles are offered.",
+      "hintPorteur": "Only available vehicles are offered; no rigid truck for a {{type}} (20 feet at most).",
+      "hintError": "Vehicles unavailable for now: an exit requires a vehicle, try again in a moment.",
+      "trailer": "trailer {{plate}}",
+      "noDriver": "no driver",
+      "hintFromDriver": "Vehicle of {{name}}, suggested by default.",
+      "refusal": {
+        "busy": "{{name}} drives {{plate}}, already on a mission: choose another vehicle.",
+        "maintenance": "{{name}} drives {{plate}}, under maintenance: choose another vehicle.",
+        "unfit": "{{name}} drives {{plate}}, a rigid truck that cannot carry a {{type}}: choose another vehicle.",
+        "permit": "{{name}} drives {{plate}}, but their licence (category {{category}}) does not allow it — category {{required}} required: choose another vehicle.",
+        "permitMissing": "{{name}} drives {{plate}}, but their licence category is not recorded: choose another vehicle or complete their profile."
+      }
+    },
+    "driver": {
+      "label": "Driver",
+      "placeholder": "Search a driver…",
+      "empty": "No driver matches.",
+      "hintDefault": "The regular driver of the vehicle is suggested by default, and the regular vehicle of the driver.",
+      "hintFromVehicle": "Driver of vehicle {{plate}}, suggested by default.",
+      "hintError": "Drivers unavailable for now.",
+      "drives": "Drives {{plate}}",
+      "noVehicle": "No vehicle",
+      "permit": "Licence {{category}}",
+      "noPermit": "Licence category not recorded",
+      "ownerOut": "{{owner}}, the regular driver of {{plate}}, is out of service ({{reason}}): choose the driver for this mission.",
+      "reasons": {
+        "conge": "leave",
+        "suspension": "suspension",
+        "mise_a_pied": "lay-off",
+        "indisponibilite": "temporarily unavailable",
+        "accident": "accident",
+        "autre": "other reason",
+        "permis_expire": "licence expired"
+      }
+    },
+    "missionInfo": "The mission of {{plate}} starts: it stays “On mission” until it is ended from its page.",
+    "destinationType": {
+      "legend": "Where is the container going?"
+    },
+    "destinationName": {
+      "label": "Destination place",
+      "placeholderClient": "Search a client or type a name…",
+      "placeholder": "Type or pick a place already used…",
+      "empty": "No suggestion: type the name of the place.",
+      "hintClient": "A client from the database, or a free name (shipper, warehouse).",
+      "hint": "Places already used are suggested; you can type a new one."
+    },
+    "destinationAddress": {
+      "label": "Address or details of the place",
+      "placeholder": "Area, port zone, meeting point…"
+    },
+    "reason": {
+      "label": "Reason for the exit",
+      "placeholder": "Choose a reason",
+      "note": "Specify the reason",
+      "notePlaceholder": "Why is the container leaving?"
+    },
+    "export": {
+      "vessel": "Vessel",
+      "vesselPlaceholder": "Vessel name",
+      "voyage": "Voyage number",
+      "voyagePlaceholder": "E.g. 045E",
+      "hint": "Export: the vessel is required and appears on the slip."
+    },
+    "seal": {
+      "label": "Seal number",
+      "placeholder": "E.g. CM123456",
+      "hintFull": "Full container: it leaves sealed, the number appears on the slip.",
+      "hintEmpty": "Empty container: the seal is optional."
+    },
+    "notes": {
+      "label": "Remarks",
+      "placeholder": "Condition of the container, reservations, instructions for the driver…",
+      "hint": "Enter “Nothing to report” when there is nothing to report.",
+      "ras": "Nothing to report",
+      "rasLabel": "Nothing to report",
+      "rasValue": "Nothing to report",
+      "count": "{{count}} / {{max}} characters"
+    },
+    "processed": {
+      "legend": "Mark the container as processed?",
+      "yes": "Yes, processed",
+      "yesHint": "The exit completes its processing.",
+      "no": "No, in progress",
+      "noHint": "It leaves without being processed: status “in progress”. Its entry to the yard can be confirmed later."
+    },
+    "errors": {
+      "vehicle": "Choose the vehicle that takes the container.",
+      "driver": "Choose the driver.",
+      "destinationType": "Say where the container is going.",
+      "destinationName": "Enter the destination place.",
+      "reason": "Choose the reason for the exit.",
+      "reasonNote": "Specify the reason for the exit.",
+      "vesselName": "The vessel is required for an export.",
+      "processed": "Say whether the container is processed.",
+      "summary": "Fix the fields shown to confirm the exit.",
+      "sealNumber": "Enter the seal number: a full container leaves sealed.",
+      "notes": "Enter the remarks (“Nothing to report” when there is nothing to report).",
+      "notesShort": "The remarks must contain at least 3 characters.",
+      "permit": "Category {{category}} licence: {{name}} cannot drive {{plate}} (category {{required}} required).",
+      "permitMissing": "{{name}}: licence category not recorded, {{plate}} cannot be entrusted to them. Complete their profile."
+    },
+    "submit": "Confirm the exit",
+    "submitting": "Confirming…",
+    "cancel": "Cancel",
+    "required": "required",
+    "optional": "optional",
+    "pairing": {
+      "substitute": "{{driver}} replaces {{owner}} for this mission; {{owner}} remains the regular driver of {{plate}}.",
+      "otherVehicle": "{{driver}} usually drives {{other}}; this mission is done with {{plate}}.",
+      "missionOnly": "{{plate}} has no regular driver: {{driver}} drives it for this mission only. A manager can assign the driver for good from the Vehicles page."
+    },
+    "assign": {
+      "label": "Assign {{driver}} to {{plate}} for good",
+      "hint": "{{plate}} has no regular driver: {{driver}} becomes it, and the Vehicles and Drivers pages show it at once. Untick for this mission only."
+    }
+  },
+  "success": {
+    "title": "Exit recorded",
+    "titleTreated": "Exit recorded, container processed",
+    "description": "Exit slip {{number}} is issued. Hand it to the driver: printed or shared by link.",
+    "number": "Exit slip",
+    "statusTreated": "Container processed",
+    "statusInProgress": "Container in progress (left, not processed)",
+    "done": "Done",
+    "assigned": "{{driver}} is now the regular driver of {{plate}}."
+  },
+  "docs": {
+    "title": "Exit slips",
+    "count_one": "{{count}} slip",
+    "count_other": "{{count}} slips",
+    "emptyTitle": "No exit slip",
+    "emptyText": "A numbered slip is issued at each exit of the container: PDF, printing and sharing with the driver.",
+    "issued": "Issued on {{date}}",
+    "by": "by {{name}}",
+    "to": "To {{place}}",
+    "treated": "Processed on exit",
+    "notTreated": "Not processed on exit",
+    "status": {
+      "valid": "Valid",
+      "cancelled": "Cancelled"
+    },
+    "cancelledOn": "Cancelled on {{date}}",
+    "cancelledReason": "Reason: {{reason}}",
+    "list": "Exit slips of the container",
+    "loadError": "Unable to load the exit slips.",
+    "retry": "Try again"
+  },
+  "pdfActions": {
+    "download": "Download the PDF",
+    "downloading": "Preparing…",
+    "print": "Print",
+    "printing": "Preparing…",
+    "share": "Share",
+    "downloadAria": "Download the PDF of slip {{number}}",
+    "printAria": "Print slip {{number}}",
+    "shareAria": "Share slip {{number}} with the driver"
+  },
+  "share": {
+    "title": "Share slip {{number}}",
+    "description": "A link lets the driver, without an account, view and download this slip. It expires and can be revoked at any time.",
+    "duration": "Link validity",
+    "durations": {
+      "day": "24 hours",
+      "threeDays": "3 days",
+      "week": "7 days",
+      "month": "30 days"
+    },
+    "language": "Language of the slip",
+    "create": "Create the link",
+    "creating": "Creating…",
+    "createdTitle": "Link created",
+    "createdWarning": "Copy it now: for your security, it will not be shown again. You can revoke it and create another one.",
+    "expiresOn": "Valid until {{date}}",
+    "copy": "Copy the link",
+    "copied": "Link copied",
+    "system": "Share…",
+    "systemTitle": "Exit slip {{number}}",
+    "systemText": "Exit slip {{number}}: to present at the yard entrance.",
+    "linkLabel": "Share link",
+    "newLink": "Create another link",
+    "existing": "Links already created",
+    "none": "No link created for this slip.",
+    "state": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "createdBy": "Created on {{date}}",
+    "expires": "Expires on {{date}}",
+    "opened_one": "Opened {{count}} time",
+    "opened_other": "Opened {{count}} times",
+    "neverOpened": "Never opened",
+    "lastOpened": "last opened on {{date}}",
+    "revoke": "Revoke",
+    "revokeAria": "Revoke the link created on {{date}}",
+    "revoking": "Revoking…",
+    "cancelledNotice": "This slip is cancelled: it can no longer be shared.",
+    "close": "Close",
+    "loadError": "Unable to load the links."
+  },
+  "public": {
+    "brand": "FORTRANS Logistics",
+    "title": "Exit slip",
+    "loading": "Loading the slip…",
+    "language": "Language of the document",
+    "valid": "Valid slip",
+    "cancelled": "Cancelled slip",
+    "cancelledText": "This slip is no longer valid: the exit was cancelled. Do not let the container leave on the basis of this document.",
+    "issued": "Issued on {{date}}",
+    "linkExpires": "Link valid until {{date}}",
+    "sections": {
+      "container": "Container",
+      "booking": "Booking and clients",
+      "destination": "Destination",
+      "reason": "Reason for the exit",
+      "transport": "Transport",
+      "exit": "Exit"
+    },
+    "notes": "Remarks",
+    "download": "Download the PDF",
+    "print": "Print",
+    "working": "Preparing…",
+    "pdfError": "Unable to generate the PDF. Try again in a moment.",
+    "goneTitle": "This link is no longer valid",
+    "goneText": "It is invalid, expired or has been revoked. Ask the person who sent it to you for a new link.",
+    "retry": "Try again",
+    "networkTitle": "Slip temporarily unavailable",
+    "networkText": "The server is not responding. Check your connection, then try again.",
+    "footer": "Document issued by FORTRANS Logistics, Douala (Cameroon)."
+  },
+  "verify": {
+    "title": "Exit slip verification",
+    "loading": "Checking…",
+    "validTitle": "Genuine and valid slip",
+    "validText": "This slip was issued by FORTRANS Logistics and has not been cancelled.",
+    "cancelledTitle": "Genuine slip but CANCELLED",
+    "cancelledText": "This slip was issued by FORTRANS Logistics, but the exit was cancelled: it is no longer valid.",
+    "invalidTitle": "Slip not found",
+    "invalidText": "No slip matches this number and code. The document may be forged: do not let the container leave.",
+    "number": "Slip number",
+    "container": "Container",
+    "destination": "Destination",
+    "issued": "Issued on",
+    "cancelledOn": "Cancelled on",
+    "retry": "Try again",
+    "networkTitle": "Verification impossible",
+    "networkText": "The server is not responding. Check your connection, then try again.",
+    "footer": "This check only shows the essentials. For the details of the slip, use the link shared by FORTRANS."
+  },
+  "containerStates": {
+    "PLEIN": "Full",
+    "VIDE": "Empty"
+  }
+}

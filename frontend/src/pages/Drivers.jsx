@@ -15,8 +15,9 @@ import CardAction from '../components/CardAction';
 import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import AssignVehicleDialog from '../components/AssignVehicleDialog';
-import { CategoryTag, DriverAvatar, DriverLink, DriverStatusBadge, PermitBadge } from '../components/DriverBadges';
+import { CategoryTag, DriverAvatar, DriverLink, DriverReasonTag, DriverStatusBadge, PermitBadge } from '../components/DriverBadges';
 import { DraftsButton } from '../components/DraftsNotice';
+import ExportMenu from '../components/ExportMenu';
 import {
   AlertIcon,
   CalendarIcon,
@@ -31,6 +32,7 @@ import {
   TrashIcon,
   TruckIcon,
   UserPlusIcon,
+  UserXIcon,
   UsersIcon,
 } from '../components/icons';
 import {
@@ -39,9 +41,11 @@ import {
   PERMIT_CATEGORY_OPTIONS,
   PERMIT_CATEGORY_VALUES,
   PERMIT_FILTER_VALUES,
+  DRIVER_STATUS_REASON_LABELS,
+  REASON_FILTER_OPTIONS,
   driverFullName,
 } from '../utils/driverTypes';
-import { assignBlockedReason, canAssignVehicle, canEditDriver, deleteBlockedHint, deleteBlockedReason } from '../utils/driverAccess';
+import { assignBlockedHint, assignBlockedReason, canAssignVehicle, canEditDriver, deleteBlockedHint, deleteBlockedReason } from '../utils/driverAccess';
 import { formatDate } from '../utils/date';
 import { formatPhone, phoneHref } from '../utils/phone';
 import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
@@ -61,6 +65,8 @@ function readFilters(searchParams) {
   const filters = {};
   const status = searchParams.get('status');
   if (DRIVER_STATUS_VALUES.includes(status)) filters.status = status;
+  const reason = searchParams.get('status_reason');
+  if (REASON_FILTER_OPTIONS.some((option) => option.value === reason)) filters.status_reason = reason;
   const category = searchParams.get('permit_category');
   if (PERMIT_CATEGORY_VALUES.includes(category)) filters.permit_category = category;
   const permit = searchParams.get('permit');
@@ -77,6 +83,16 @@ function toQuery({ permit, ...filters }) {
 
 const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
 const share = (count, total) => (total > 0 ? `${Math.round((count / total) * 100)} % des chauffeurs` : undefined);
+
+/** Motifs les plus fréquents des chauffeurs hors service : « Permis expiré : 2 · Congé : 1 ». */
+function reasonsHint(byReason = {}) {
+  const top = Object.entries(byReason)
+    .filter(([, count]) => count > 0)
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 2)
+    .map(([reason, count]) => `${DRIVER_STATUS_REASON_LABELS[reason] ?? reason} : ${count}`);
+  return top.length > 0 ? top.join(' · ') : 'Tous en service';
+}
 
 export default function Drivers() {
   const navigate = useNavigate();
@@ -111,18 +127,22 @@ export default function Drivers() {
   const filterFields = [
     { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Nom, prénom, permis, téléphone…', primary: true, grow: true },
     { key: 'status', label: 'Statut', type: 'select', options: DRIVER_STATUS_OPTIONS, placeholder: 'Tous les statuts' },
+    { key: 'status_reason', label: 'Motif', type: 'select', options: REASON_FILTER_OPTIONS, placeholder: 'Tous les motifs' },
     { key: 'permit_category', label: 'Catégorie', type: 'select', options: PERMIT_CATEGORY_OPTIONS, placeholder: 'Toutes les catégories' },
   ];
 
-  // Indicateurs : l'effectif entier (pas la page filtrée) ; un clic filtre la liste. Les permis
-  // échus ou proches ne comptent que les chauffeurs actifs : le filtre pose donc aussi « Actif »,
-  // pour que la liste affichée compte exactement ce que la carte annonce.
+  // Indicateurs : l'effectif entier (pas la page filtrée) ; un clic filtre la liste, qui compte exactement
+  // ce que la carte annonce. Statut réel : un permis échu met hors service, il n'a donc pas de statut à
+  // poser ; les permis bientôt échus ne concernent que les chauffeurs en service (« Actif » est posé).
   const kpi = stats.data;
   const kpiLoading = stats.isLoading;
   const kpiValue = (value) => (stats.isError ? '—' : (value ?? 0));
   const togglePermit = (permit) =>
-    filters.permit === permit ? updateParams({ permit: '', page: 1 }) : updateParams({ status: 'actif', permit, page: 1 });
-  const toggleStatus = (status) => updateParams({ status: filters.status === status && !filters.permit ? '' : status, permit: '', page: 1 });
+    filters.permit === permit
+      ? updateParams({ permit: '', page: 1 })
+      : updateParams({ status: permit === 'expiring' ? 'actif' : '', status_reason: '', permit, page: 1 });
+  const toggleStatus = (status) =>
+    updateParams({ status: filters.status === status && !filters.permit && !filters.status_reason ? '' : status, status_reason: '', permit: '', page: 1 });
   const expiredCount = kpi?.expired_permits ?? 0;
 
   function openDeleteDialog(driver) {
@@ -212,7 +232,16 @@ export default function Drivers() {
         </div>
       ),
     },
-    { key: 'status', label: 'Statut', render: (driver) => <DriverStatusBadge status={driver.status} /> },
+    {
+      key: 'status',
+      label: 'Statut',
+      render: (driver) => (
+        <div className="flex flex-col items-start gap-1">
+          <DriverStatusBadge status={driver.status} />
+          <DriverReasonTag driver={driver} />
+        </div>
+      ),
+    },
     {
       key: 'actions',
       label: 'Actions',
@@ -235,7 +264,7 @@ export default function Drivers() {
                 onClick={() => setAssignTarget(driver)}
                 label={`Véhicule de ${name}`}
                 title={driver.vehicle ? 'Retirer le véhicule' : 'Affecter un véhicule'}
-                disabledReason={assignBlocked ? 'Affectation impossible : chauffeur inactif' : undefined}
+                disabledReason={assignBlocked ? assignBlockedHint(driver) : undefined}
               >
                 <UserPlusIcon className="h-4 w-4" />
               </IconAction>
@@ -273,19 +302,23 @@ export default function Drivers() {
             )}
           </p>
         </div>
-        {canCreate && (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <DraftsButton resource="drivers" />
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-            >
-              <PlusIcon className="h-4 w-4" />
-              Nouveau chauffeur
-            </button>
-          </div>
-        )}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {/* Export : pour tout compte qui lit le module ; le serveur revérifie le droit. */}
+          <ExportMenu module="drivers" filters={toQuery(filters)} empty={data?.pagination?.total === 0} />
+          {canCreate && (
+            <>
+              <DraftsButton resource="drivers" />
+              <button
+                type="button"
+                onClick={openCreate}
+                className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+              >
+                <PlusIcon className="h-4 w-4" />
+                Nouveau chauffeur
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {expiredCount > 0 && (
@@ -298,8 +331,9 @@ export default function Drivers() {
               <AlertIcon className="h-4 w-4" />
             </span>
             <p className="text-sm text-red-900">
-              <span className="font-semibold">{plural(expiredCount, 'permis expiré')}</span> parmi les chauffeurs actifs. Un chauffeur dont le
-              permis est échu ne doit plus conduire : faites-le renouveler ou passez-le en inactif.
+              <span className="font-semibold">{plural(expiredCount, 'permis expiré')}</span> :{' '}
+              {expiredCount > 1 ? 'ces chauffeurs sont hors service' : 'ce chauffeur est hors service'} automatiquement jusqu&apos;au
+              renouvellement de {expiredCount > 1 ? 'leur' : 'son'} permis.
             </p>
           </div>
           <button
@@ -314,7 +348,8 @@ export default function Drivers() {
       )}
 
       <section aria-label="Indicateurs des chauffeurs" className="mt-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {/* Mobile : le total sur toute la largeur, puis deux par deux ; tablette : le total puis quatre. */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-4 lg:[&>*:first-child]:col-span-1">
           <StatCard
             variant="kpi"
             label="Total chauffeurs"
@@ -323,8 +358,8 @@ export default function Drivers() {
             icon={<UsersIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
             tone="slate"
             loading={kpiLoading}
-            active={!filters.status && !filters.permit}
-            onClick={() => updateParams({ status: '', permit: '', page: 1 })}
+            active={!filters.status && !filters.permit && !filters.status_reason}
+            onClick={() => updateParams({ status: '', status_reason: '', permit: '', page: 1 })}
           />
           <StatCard
             variant="kpi"
@@ -334,8 +369,19 @@ export default function Drivers() {
             icon={<CheckCircleIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
             tone="emerald"
             loading={kpiLoading}
-            active={filters.status === 'actif' && !filters.permit}
+            active={filters.status === 'actif' && !filters.permit && !filters.status_reason}
             onClick={() => toggleStatus('actif')}
+          />
+          <StatCard
+            variant="kpi"
+            label="Inactifs"
+            value={kpiValue(kpi?.inactive)}
+            hint={kpi ? reasonsHint(kpi.by_reason) : undefined}
+            icon={<UserXIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="slate"
+            loading={kpiLoading}
+            active={filters.status === 'inactif' && !filters.permit && !filters.status_reason}
+            onClick={() => toggleStatus('inactif')}
           />
           <StatCard
             variant="kpi"
@@ -469,7 +515,7 @@ function DriverCard({ driver, linkState, formState, canEdit, canAssign, canDelet
   // Carte compacte : une suppression impossible n'est pas proposée (la fiche et l'infobulle du
   // tableau en donnent la raison), comme dans la liste des véhicules.
   const deletable = canDelete && !deleteBlockedReason(driver);
-  // Un chauffeur inactif sans véhicule ne peut rien recevoir : l'action n'est pas proposée.
+  // Un chauffeur hors service sans véhicule ne peut rien recevoir : l'action n'est pas proposée.
   const assignable = canAssign && (driver.vehicle || !assignBlockedReason(driver));
 
   return (
@@ -482,6 +528,7 @@ function DriverCard({ driver, linkState, formState, canEdit, canAssign, canDelet
             <DriverStatusBadge status={driver.status} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <DriverReasonTag driver={driver} />
             {driver.permit_category && <CategoryTag category={driver.permit_category} />}
             <PermitBadge expiry={driver.permit_expiry} />
           </div>

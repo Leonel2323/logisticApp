@@ -3,6 +3,7 @@ const userModel = require('../models/userModel');
 const { hashPassword, comparePassword } = require('./authService');
 const { invalidateUser } = require('./currentUserService');
 const audit = require('./auditService');
+const { DEFAULT_LANGUAGE } = require('../constants/languages');
 
 function httpError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -12,6 +13,21 @@ function assertImportDelegation(role, canImport) {
   if (canImport === true && role !== 'supervisor') {
     throw httpError(400, "La délégation de l'import Excel est réservée aux supervisors.");
   }
+}
+
+const EMAIL_TAKEN = 'Cet email est déjà utilisé.';
+const UNIQUE_VIOLATION = '23505';
+
+/** L'adresse sert d'identifiant de connexion : une seule par compte (sans tenir compte de la casse). */
+async function assertEmailAvailable(email, ownerId) {
+  const existing = await userModel.findByEmail(email);
+  if (existing && existing.id !== ownerId) throw httpError(409, EMAIL_TAKEN);
+}
+
+/** Deux changements simultanés vers la même adresse : l'index unique tranche, la réponse reste un 409. */
+function mapUniqueViolation(err) {
+  if (err?.code === UNIQUE_VIOLATION) throw httpError(409, EMAIL_TAKEN);
+  throw err;
 }
 
 async function listUsers(filters) {
@@ -28,14 +44,14 @@ async function getUser(id) {
 }
 
 /** Création par un admin : mot de passe temporaire, à changer à la première connexion. */
-async function createUser(actor, { full_name, email, role, can_import = false, temporary_password }) {
+async function createUser(actor, { full_name, email, role, can_import = false, language = DEFAULT_LANGUAGE, temporary_password }) {
   assertImportDelegation(role, can_import);
-  if (await userModel.findByEmail(email)) throw httpError(409, 'Cet email est déjà utilisé.');
+  await assertEmailAvailable(email, null);
   const password_hash = await hashPassword(temporary_password);
 
   return db.transaction(async (trx) => {
     const created = await userModel.create(
-      { full_name, email, role, can_import, password_hash, must_change_password: true },
+      { full_name, email, role, can_import, language, password_hash, must_change_password: true },
       trx
     );
     await audit.log(
@@ -47,7 +63,8 @@ async function createUser(actor, { full_name, email, role, can_import = false, t
 }
 
 /**
- * Modification par un admin (nom, rôle, délégation, statut). Règles :
+ * Modification par un admin (nom, adresse e-mail, rôle, délégation, statut). Règles :
+ * - l'adresse e-mail doit rester unique ; l'ancienne et la nouvelle figurent au journal ;
  * - pas de désactivation ni de changement de rôle de son propre compte ;
  * - jamais sans admin actif (vérifié sous verrou) ;
  * - délégation de l'import réservée aux supervisors, retirée si le rôle change.
@@ -65,6 +82,11 @@ async function updateUser(actor, id, changes) {
   const nextRole = changes.role ?? target.role;
   assertImportDelegation(nextRole, changes.can_import);
   const data = { ...changes };
+  if (data.email !== undefined) {
+    if (data.email === target.email) delete data.email;
+    else await assertEmailAvailable(data.email, target.id);
+  }
+  if (Object.keys(data).length === 0) return target;
   if (nextRole !== 'supervisor' && target.can_import) data.can_import = false;
 
   const losesAdmin =
@@ -78,7 +100,7 @@ async function updateUser(actor, id, changes) {
       }
     }
     const result = await userModel.update(id, data, trx);
-    // Avant/après des seuls champs modifiés (rôle, délégation, statut, nom).
+    // Avant/après des seuls champs modifiés (rôle, délégation, statut, nom, adresse e-mail).
     const changed = Object.keys(data).filter((key) => target[key] !== data[key]);
     await audit.log(
       {
@@ -94,7 +116,7 @@ async function updateUser(actor, id, changes) {
       trx
     );
     return result;
-  });
+  }).catch(mapUniqueViolation);
 
   invalidateUser(id);
   return updated;
@@ -114,24 +136,44 @@ async function resetPassword(actor, id, temporaryPassword) {
   return updated;
 }
 
-/** Mon profil : l'utilisateur modifie son propre nom (rien d'autre). */
-async function updateProfile(user, { full_name }) {
-  if (full_name === user.full_name) return user;
+/** Champs de son propre profil : le nom et la langue (l'adresse e-mail a sa propre règle), rien d'autre. */
+const PROFILE_FIELDS = ['full_name', 'language'];
 
+/**
+ * Mon profil : l'utilisateur modifie son propre nom, sa langue et son adresse e-mail. Rien n'est écrit si
+ * rien ne change. L'adresse est son identifiant de connexion : il doit redonner son mot de passe actuel
+ * (un jeton volé ne suffit pas à prendre le compte), puis l'adresse doit être libre.
+ */
+async function updateProfile(user, input) {
+  const changes = {};
+  PROFILE_FIELDS.forEach((field) => {
+    if (input[field] !== undefined && input[field] !== user[field]) changes[field] = input[field];
+  });
+  if (input.email !== undefined && String(input.email).toLowerCase() !== String(user.email).toLowerCase()) {
+    const hash = await userModel.findPasswordHash(user.id);
+    if (!input.current_password || !hash || !(await comparePassword(input.current_password, hash))) {
+      throw httpError(400, 'Le mot de passe actuel est incorrect.');
+    }
+    await assertEmailAvailable(input.email, user.id);
+    changes.email = input.email;
+  }
+  if (Object.keys(changes).length === 0) return user;
+
+  const before = Object.fromEntries(Object.keys(changes).map((field) => [field, user[field]]));
   const updated = await db.transaction(async (trx) => {
-    const result = await userModel.update(user.id, { full_name }, trx);
+    const result = await userModel.update(user.id, changes, trx);
     await audit.log(
       {
         userId: user.id,
         action: 'user.profile_update',
         resource: 'users',
         resourceId: user.id,
-        details: { before: { full_name: user.full_name }, after: { full_name } },
+        details: { before, after: changes },
       },
       trx
     );
     return result;
-  });
+  }).catch(mapUniqueViolation);
   invalidateUser(user.id);
   return updated;
 }

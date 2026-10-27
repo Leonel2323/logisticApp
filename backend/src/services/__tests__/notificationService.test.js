@@ -98,7 +98,7 @@ describe('permis', () => {
         category: 'permis',
         severity: 'critical',
         title: 'Permis expiré : Chauffeur 12',
-        message: 'Le permis P-12 a expiré le 03/10/2026, il y a 12 jours. Ce chauffeur ne doit plus conduire tant qu’il n’est pas renouvelé.',
+        message: 'Le permis P-12 a expiré le 03/10/2026, il y a 12 jours. Ce chauffeur est hors service automatiquement jusqu’au renouvellement du permis.',
         link: { to: '/drivers/12', label: 'Voir le chauffeur' },
         date: '2026-10-03',
         count: 1,

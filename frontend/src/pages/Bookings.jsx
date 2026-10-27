@@ -30,14 +30,16 @@ import {
   PencilIcon,
   PlusIcon,
   TrashIcon,
+  TruckIcon,
   UserIcon,
 } from '../components/icons';
 import { DraftsButton } from '../components/DraftsNotice';
+import ExportMenu from '../components/ExportMenu';
 import { formatDate } from '../utils/date';
 import { PAGE_SIZES, readId, readPagination, readText } from '../utils/listParams';
 
 // Statuts calculés par l'API, filtrés par les cartes d'indicateurs.
-const STATUS_VALUES = ['en_cours', 'retard', 'cloture'];
+const STATUS_VALUES = ['en_attente', 'en_cours', 'retard', 'cloture'];
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
@@ -206,23 +208,27 @@ export default function Bookings() {
             )}
           </p>
         </div>
-        {canCreate && (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <DraftsButton resource="bookings" />
-            <button
-              type="button"
-              onClick={() => navigate('/bookings/new', { state: { returnTo: here } })}
-              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-            >
-              <PlusIcon className="h-4 w-4" />
-              Nouveau booking
-            </button>
-          </div>
-        )}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {/* Export : pour tout compte qui lit le module ; le serveur revérifie le droit. */}
+          <ExportMenu module="bookings" filters={filters} empty={data?.pagination?.total === 0} />
+          {canCreate && (
+            <>
+              <DraftsButton resource="bookings" />
+              <button
+                type="button"
+                onClick={() => navigate('/bookings/new', { state: { returnTo: here } })}
+                className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+              >
+                <PlusIcon className="h-4 w-4" />
+                Nouveau booking
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <section aria-label="Indicateurs des bookings" className="mt-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <StatCard
             variant="kpi"
             label="Total bookings"
@@ -236,10 +242,21 @@ export default function Bookings() {
           />
           <StatCard
             variant="kpi"
+            label="En attente"
+            value={kpiValue(kpi?.by_status.en_attente)}
+            hint={kpi ? share(kpi.by_status.en_attente, kpi.total) : undefined}
+            icon={<ClockIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="amber"
+            loading={kpiLoading}
+            active={filters.status === 'en_attente'}
+            onClick={() => toggleStatus('en_attente')}
+          />
+          <StatCard
+            variant="kpi"
             label="En cours"
             value={kpiValue(kpi?.by_status.en_cours)}
             hint={kpi ? share(kpi.by_status.en_cours, kpi.total) : undefined}
-            icon={<ClockIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            icon={<TruckIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
             tone="blue"
             loading={kpiLoading}
             active={filters.status === 'en_cours'}
@@ -403,13 +420,16 @@ function ClientCell({ booking }) {
 
 function Period({ booking }) {
   return (
-    <span className="whitespace-nowrap tabular-nums text-slate-700">
-      {formatDate(booking.start_date)}
-      <span className="mx-1.5 text-slate-400" aria-hidden="true">
-        →
+    // Deux blocs insécables : sur une carte étroite, la date de fin passe à la ligne entière.
+    <span className="tabular-nums text-slate-700">
+      <span className="whitespace-nowrap">
+        {formatDate(booking.start_date)}
+        <span className="mx-1.5 text-slate-400" aria-hidden="true">
+          →
+        </span>
       </span>
-      <span className="sr-only"> au </span>
-      {booking.end_date ? formatDate(booking.end_date) : <span className="text-slate-500">Sans date de fin</span>}
+      <span className="sr-only"> au</span>{' '}
+      <span className="whitespace-nowrap">{booking.end_date ? formatDate(booking.end_date) : <span className="text-slate-500">Sans date de fin</span>}</span>
     </span>
   );
 }

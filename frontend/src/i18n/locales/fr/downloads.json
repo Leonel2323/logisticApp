@@ -1,0 +1,123 @@
+{
+  "title": "Mes téléchargements",
+  "count_one": "{{count}} téléchargement",
+  "count_other": "{{count}} téléchargements",
+  "subtitle": "vos exports PDF et Excel, conservés 90 jours. « Mettre à jour » reprend les données du moment avec les mêmes filtres.",
+  "filter": {
+    "reset": "Voir tous les téléchargements",
+    "panel": "Filtres des téléchargements",
+    "search": "Rechercher un téléchargement",
+    "searchPlaceholder": "Rechercher par nom…",
+    "clearSearch": "Effacer la recherche",
+    "results_one": "{{count}} résultat",
+    "results_other": "{{count}} résultats"
+  },
+  "views": {
+    "label": "Vues rapides",
+    "all": "Tous",
+    "xlsx": "Excel",
+    "pdf": "PDF",
+    "expiring": "Expire bientôt",
+    "allHint": "Excel et PDF",
+    "expiringHint_one": "Dans le prochain jour",
+    "expiringHint_other": "Dans les {{count}} prochains jours",
+    "share": "{{percent}} % du total",
+    "reading": "{{label}} : {{value}}{{hint}}",
+    "readingHint": " ({{hint}})",
+    "loading": "{{label}} : chargement…"
+  },
+  "formats": {
+    "pdf": "PDF",
+    "xlsx": "Excel"
+  },
+  "modules": {
+    "bookings": "Bookings",
+    "containers": "Conteneurs",
+    "clients": "Clients",
+    "vehicles": "Véhicules",
+    "drivers": "Chauffeurs",
+    "fuel": "Carburant"
+  },
+  "expiry": {
+    "today": "Expire aujourd’hui",
+    "days_one": "Expire dans {{count}} jour",
+    "days_other": "Expire dans {{count}} jours"
+  },
+  "size": {
+    "kilo": "Ko",
+    "mega": "Mo"
+  },
+  "list": {
+    "caption": "Vos téléchargements",
+    "name": "Nom",
+    "filters": "Filtres",
+    "rows": "Lignes",
+    "generated": "Généré le",
+    "expiry": "Conservation",
+    "actions": "Actions",
+    "noFilter": "Aucun filtre : tous les enregistrements",
+    "rowsAndExpiry": "Lignes et conservation",
+    "rowCount_one": "{{count}} ligne",
+    "rowCount_other": "{{count}} lignes"
+  },
+  "actions": {
+    "download": "Télécharger",
+    "refresh": "Mettre à jour",
+    "rename": "Renommer",
+    "delete": "Supprimer",
+    "downloadLabel": "Télécharger « {{name}} »",
+    "refreshLabel": "Mettre à jour « {{name}} »",
+    "renameLabel": "Renommer « {{name}} »",
+    "deleteLabel": "Supprimer « {{name}} »",
+    "busy": "Une action est en cours sur ce téléchargement.",
+    "unavailable": "Module plus accessible avec votre compte",
+    "cancel": "Annuler",
+    "retry": "Réessayer"
+  },
+  "rename": {
+    "title": "Renommer le téléchargement",
+    "label": "Nom",
+    "hint": "Le nom choisi est conservé lors des mises à jour.",
+    "required": "Le nom ne peut pas être vide.",
+    "tooLong": "Le nom ne doit pas dépasser {{max}} caractères.",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "done": "Téléchargement renommé."
+  },
+  "refresh": {
+    "done": "« {{name}} » mis à jour avec les données du moment."
+  },
+  "delete": {
+    "title": "Supprimer ce téléchargement ?",
+    "message": "« {{name}} » sera retiré de vos téléchargements. Les données du module ne sont pas touchées.",
+    "confirm": "Supprimer",
+    "loading": "Suppression…",
+    "done": "« {{name}} » supprimé."
+  },
+  "errors": {
+    "load": "Vos téléchargements n’ont pas pu être chargés.",
+    "download": "Le fichier n’a pas pu être téléchargé. Réessayez dans un instant.",
+    "refresh": "La mise à jour a échoué. Réessayez dans un instant.",
+    "delete": "La suppression a échoué. Réessayez dans un instant."
+  },
+  "empty": {
+    "title": "Aucun téléchargement pour le moment",
+    "text": "Dans chaque module, le bouton « Exporter » produit un PDF ou un fichier Excel avec les filtres affichés. Il se retrouve ensuite ici.",
+    "filteredTitle": "Aucun téléchargement ne correspond",
+    "filtered": "Élargissez votre recherche, retirez un filtre ou affichez tous vos téléchargements."
+  },
+  "menu": {
+    "button": "Exporter",
+    "generating": "Génération…",
+    "hint": "Exporter la liste filtrée en PDF ou en Excel",
+    "label": "Format de l’export",
+    "footer": "Retrouvez vos exports dans",
+    "ready": "Export prêt : « {{name}} ». Il est aussi dans Mes téléchargements.",
+    "failed": "L’export a échoué. Réessayez dans un instant.",
+    "descriptions": {
+      "pdf": "Document mis en page, prêt à imprimer ou à envoyer",
+      "xlsx": "Tableau de données à trier, filtrer ou calculer"
+    },
+    "empty": "Aucun enregistrement à exporter avec ces filtres."
+  }
+}

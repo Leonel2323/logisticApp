@@ -2,7 +2,6 @@ import { useCallback, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   useDeleteFuelTransaction,
-  useExportFuel,
   useFuelAnomalies,
   useFuelStations,
   useFuelStats,
@@ -24,10 +23,10 @@ import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import { AnomalyBadges, FuelVehicleLink } from '../components/FuelBadges';
 import { DraftsButton } from '../components/DraftsNotice';
+import ExportMenu from '../components/ExportMenu';
 import {
   AlertIcon,
   BanknoteIcon,
-  DownloadIcon,
   DropletIcon,
   EyeIcon,
   FuelIcon,
@@ -107,19 +106,6 @@ function refuelName(transaction) {
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** Lance le téléchargement d'un fichier reçu de l'API. */
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Libéré une fois le téléchargement lancé (le libérer avant l'annulerait dans certains navigateurs).
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 export default function Fuel() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -157,7 +143,6 @@ export default function Fuel() {
   // Véhicule filtré absent des résultats de recherche (lien partagé) : sa fiche donne la plaque.
   const chosenVehicle = useVehicle(filters.vehicle_id && !listedVehicle ? filters.vehicle_id : null);
   const deleteTransaction = useDeleteFuelTransaction();
-  const exportFuel = useExportFuel();
 
   const transactions = data?.transactions ?? [];
   const pagination = data?.pagination ?? { page: filters.page, limit: filters.limit, total: 0 };
@@ -240,16 +225,6 @@ export default function Fuel() {
         showToast(`Ravitaillement du ${date} supprimé.`);
       },
       onError: (err) => setDeleteError(err.message || 'Suppression impossible.'),
-    });
-  }
-
-  function handleExport() {
-    exportFuel.mutate(suspiciousOnly ? { ...selection, suspicious: true } : selection, {
-      onSuccess: ({ blob, filename }) => {
-        downloadBlob(blob, filename);
-        showToast(`Export prêt : ${filename}`);
-      },
-      onError: (err) => showToast(err.message || 'L’export a échoué. Réessayez dans un instant.', 'error'),
     });
   }
 
@@ -355,22 +330,8 @@ export default function Fuel() {
           </p>
         </div>
         <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={exportFuel.isPending || nothingToExport}
-            aria-label="Exporter en CSV"
-            aria-busy={exportFuel.isPending || undefined}
-            title={nothingToExport ? 'Aucune transaction à exporter.' : 'Toutes les transactions filtrées, au format Excel (CSV)'}
-            className={`${BUTTON} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-white`}
-          >
-            {exportFuel.isPending ? (
-              <span className="h-4 w-4 rounded-full border-2 border-slate-300 border-t-slate-700 motion-safe:animate-spin" aria-hidden="true" />
-            ) : (
-              <DownloadIcon className="h-4 w-4" />
-            )}
-            {exportFuel.isPending ? 'Export…' : 'Exporter'}
-          </button>
+          {/* Export PDF / Excel, avec la sélection affichée (suspectes comprises pour les responsables). */}
+          <ExportMenu module="fuel" filters={suspiciousOnly ? { ...selection, suspicious: true } : selection} empty={nothingToExport} />
           <DraftsButton resource="fuel" />
           {canCreate && (
             <button type="button" onClick={openCreate} className={`${BUTTON} bg-slate-900 text-white shadow-sm hover:bg-slate-800 active:bg-slate-950`}>

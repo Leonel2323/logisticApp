@@ -34,6 +34,14 @@ describe('applyProcessedContainer', () => {
     expect(next.alerts).toEqual({ is_late: false, is_almost_done: false, is_empty: false });
   });
 
+  it('moves a waiting booking to « en cours »: the treatment has started', () => {
+    const base = stats({ status: 'en_attente' });
+    base.details[0] = { type: '40FT', qte_bk: 3, qte_enl: 0, solde: 3, pct: 0 };
+    base.total = { qte_bk: 6, qte_enl: 3, solde: 3, pct: 50 };
+
+    expect(applyProcessedContainer(base, '40FT').booking.status).toBe('en_cours');
+  });
+
   it('keeps the status and the late alert while containers remain', () => {
     const base = stats({ status: 'retard', is_late: true });
     base.details[0] = { type: '40FT', qte_bk: 3, qte_enl: 1, solde: 2, pct: 33 };
@@ -75,9 +83,10 @@ describe('markContainerProcessedInList', () => {
 
     const next = markContainerProcessedInList(list, 2);
 
+    // Traité = sorti : le statut et le dernier mouvement suivent.
     expect(next.containers).toEqual([
       { id: 1, is_processed: false },
-      { id: 2, is_processed: true },
+      { id: 2, is_processed: true, status: 'traite', last_movement_type: 'OUT' },
     ]);
     expect(next.pagination).toBe(list.pagination);
     expect(list.containers[1].is_processed).toBe(false);
@@ -105,8 +114,17 @@ describe('revertProcessedContainer (annulation d\'un traitement)', () => {
 
     expect(next.details[0]).toEqual({ type: '40FT', qte_bk: 2, qte_enl: 1, solde: 1, pct: 50 });
     expect(next.total).toEqual({ qte_bk: 2, qte_enl: 1, solde: 1, pct: 50 });
+    // Un conteneur reste traité : le traitement a commencé.
     expect(next.booking.status).toBe('en_cours');
     expect(next.alerts).toMatchObject({ is_late: false, is_almost_done: false });
+  });
+
+  it('puts the booking back « en attente » when nothing else is treated', () => {
+    const base = closed();
+    base.details[0] = { type: '40FT', qte_bk: 2, qte_enl: 1, solde: 1, pct: 50 };
+    base.total = { qte_bk: 2, qte_enl: 1, solde: 1, pct: 50 };
+
+    expect(revertProcessedContainer(base, '40FT', '2026-10-10').booking.status).toBe('en_attente');
   });
 
   it('marks the booking late again when its end date is past (Douala date given)', () => {
@@ -135,9 +153,10 @@ describe('markContainerUnprocessedInList', () => {
   it('sets the container back to unprocessed, without touching the others', () => {
     const list = { containers: [{ id: 1, is_processed: true }, { id: 2, is_processed: true }], pagination: {} };
 
+    // Traitement annulé : le conteneur est de nouveau sur le parc, en attente.
     expect(markContainerUnprocessedInList(list, 2).containers).toEqual([
       { id: 1, is_processed: true },
-      { id: 2, is_processed: false },
+      { id: 2, is_processed: false, status: 'en_attente', last_movement_type: 'IN' },
     ]);
     expect(markContainerUnprocessedInList(undefined, 2)).toBeUndefined();
   });

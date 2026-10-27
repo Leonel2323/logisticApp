@@ -1,10 +1,10 @@
 // Règles identiques au serveur (userValidation) : 12 caractères minimum, 72 octets maximum
 // (bcrypt ignore silencieusement la suite). La robustesse ne fait qu'aider l'utilisateur :
 // seule la validité bloque l'envoi.
+import i18n from '../i18n';
+
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_BYTES = 72;
-
-const LEVELS = ['Vide', 'Faible', 'Moyen', 'Bon', 'Excellent'];
 
 function byteLength(value) {
   return new TextEncoder().encode(value).length;
@@ -23,10 +23,10 @@ export function evaluatePassword(password = '') {
   const tooLong = byteLength(value) > MAX_PASSWORD_BYTES;
 
   const checks = [
-    { id: 'length', label: `${MIN_PASSWORD_LENGTH} caractères minimum`, ok: longEnough },
-    { id: 'case', label: 'Minuscules et majuscules', ok: /\p{Ll}/u.test(value) && /\p{Lu}/u.test(value) },
-    { id: 'digit', label: 'Au moins un chiffre', ok: /\p{N}/u.test(value) },
-    { id: 'symbol', label: 'Au moins un symbole', ok: /[^\p{L}\p{N}\s]/u.test(value) },
+    { id: 'length', label: i18n.t('auth:password.checks.length', { count: MIN_PASSWORD_LENGTH }), ok: longEnough },
+    { id: 'case', label: i18n.t('auth:password.checks.case'), ok: /\p{Ll}/u.test(value) && /\p{Lu}/u.test(value) },
+    { id: 'digit', label: i18n.t('auth:password.checks.digit'), ok: /\p{N}/u.test(value) },
+    { id: 'symbol', label: i18n.t('auth:password.checks.symbol'), ok: /[^\p{L}\p{N}\s]/u.test(value) },
   ];
 
   let score = 0;
@@ -40,5 +40,5 @@ export function evaluatePassword(password = '') {
     score = Math.min(score, 4);
   }
 
-  return { score, label: LEVELS[score], valid: longEnough && !tooLong, tooLong, checks };
+  return { score, label: i18n.t(`auth:password.levels.${score}`), valid: longEnough && !tooLong, tooLong, checks };
 }

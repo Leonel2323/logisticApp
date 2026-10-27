@@ -53,13 +53,16 @@ describe('useCancelContainerProcessing', () => {
 
     expect(cancelContainerProcessing).toHaveBeenCalledWith(7, 'Mauvais conteneur scanné');
     expect(queryClient.getQueryData(STATS_KEY).total).toEqual({ qte_bk: 1, qte_enl: 0, solde: 1, pct: 0 });
-    expect(queryClient.getQueryData(STATS_KEY).booking.status).toBe('en_cours');
+    // Plus aucun conteneur traité : le booking n'a plus rien commencé.
+    expect(queryClient.getQueryData(STATS_KEY).booking.status).toBe('en_attente');
     expect(queryClient.getQueryData(LIST_KEY).containers[0].is_processed).toBe(false);
     expect(showToast).toHaveBeenCalledWith('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
     expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
       ['containers'], ['booking-stats'], ['booking'], ['bookings'], ['client'], ['booking-list-stats'], ['container-list-stats'], ['container', '7'],
+      // Le bon de sortie de la sortie annulée est annulé avec elle.
+      ['container', '7', 'exit-documents'],
       // La mission née du traitement est annulée : véhicules et chauffeurs rafraîchis.
-      ['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver'],
+      ['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver-stats'], ['driver'],
     ]);
   });
 

@@ -12,6 +12,8 @@ const {
 } = require('../constants/vehicles');
 const { normalizePlateNumber, PLATE_NUMBER_PATTERN } = require('../utils/plateNumber');
 const { pageOf, pagination, escapeLike, fullName } = require('../utils/pagination');
+const { effectiveStatus } = require('../constants/drivers');
+const { drivingRefusal } = require('../utils/driverEligibility');
 
 const TABLE = 'vehicles';
 
@@ -218,13 +220,18 @@ async function findById(id) {
         'd.permit_number as driver_permit_number',
         'd.permit_category as driver_permit_category',
         'd.permit_expiry as driver_permit_expiry',
+        'd.status as driver_status',
+        'd.status_reason as driver_status_reason',
         ...counterColumns()
       )
       .first(),
     orderedMissions(id).limit(RECENT_MISSIONS),
   ]);
   if (!row) return null;
-  return { ...toVehicle(row, ['permit_number', 'permit_category', 'permit_expiry']), recent_missions: missions.map(toMission) };
+  const vehicle = toVehicle(row, ['permit_number', 'permit_category', 'permit_expiry', 'status', 'status_reason']);
+  // Statut réel du chauffeur : un permis échu le met hors service (la fiche le signale).
+  if (vehicle.driver) Object.assign(vehicle.driver, effectiveStatus(vehicle.driver));
+  return { ...vehicle, recent_missions: missions.map(toMission) };
 }
 
 /** Véhicule actif portant cette plaque (saisie normalisée) ; sert aussi à l'idempotence de l'import. */
@@ -410,19 +417,19 @@ async function assertPlatesFree(trx, { plate, trailer }, excludeId = null) {
 }
 
 /**
- * Chauffeur existant et libre : sinon 404, ou 409 s'il conduit déjà un autre véhicule actif.
+ * Chauffeur existant, en service, au permis adapté au véhicule et libre : sinon 404, ou 409 (hors
+ * service, permis échu ou d'une autre catégorie, conduit déjà un autre véhicule actif).
  * Avec `lock`, sa ligne est verrouillée : deux affectations simultanées du même chauffeur
  * passent l'une après l'autre (l'index unique reste le dernier rempart).
  */
-async function availableDriver(trx, driverId, { vehicleId = null, lock = false } = {}) {
+async function availableDriver(trx, driverId, { vehicleId = null, vehicleType = null, lock = false } = {}) {
   // Un chauffeur supprimé n'existe plus pour l'affectation.
   const driverQuery = trx('drivers').where({ id: driverId }).whereNull('deleted_at');
   if (lock) driverQuery.forUpdate();
   const driver = await driverQuery.first();
   if (!driver) throw driverNotFound(driverId);
-  if (driver.status === 'inactif') {
-    throw httpError(409, `${fullName(driver.first_name, driver.last_name)} est inactif : réactivez-le avant de lui affecter un véhicule.`);
-  }
+  const refusal = drivingRefusal(driver, { vehicleType });
+  if (refusal) throw httpError(409, refusal);
 
   const busyQuery = trx(TABLE).where({ driver_id: driverId }).whereNull('deleted_at');
   if (vehicleId) busyQuery.whereNot({ id: vehicleId });
@@ -453,7 +460,7 @@ function translateUniqueViolation(err, plate, trailer = null) {
 async function create(input, trx = db, { allowMissingTrailer = false } = {}) {
   const data = prepare(input, { creating: true, allowMissingTrailer });
   await assertPlatesFree(trx, { plate: data.plate_number, trailer: data.trailer_plate_number });
-  if (data.driver_id) await availableDriver(trx, data.driver_id);
+  if (data.driver_id) await availableDriver(trx, data.driver_id, { vehicleType: data.type });
 
   try {
     const [vehicle] = await trx(TABLE).insert(data).returning('*');
@@ -477,6 +484,12 @@ async function update(id, input, trx = db) {
   }
   if (data.plate_number === current.plate_number) delete data.plate_number;
   if ('trailer_plate_number' in data && data.trailer_plate_number === (current.trailer_plate_number ?? null)) delete data.trailer_plate_number;
+  // Le nouveau type doit rester conduisible par le chauffeur affecté (catégorie de son permis).
+  if (data.type && data.type !== current.type && current.driver_id) {
+    const driver = await trx('drivers').where({ id: current.driver_id }).first();
+    const refusal = driver && drivingRefusal(driver, { vehicleType: data.type, only: 'permit' });
+    if (refusal) throw httpError(409, `${refusal} Retirez ce chauffeur du véhicule avant de changer son type.`);
+  }
   await assertPlatesFree(trx, { plate: data.plate_number, trailer: data.trailer_plate_number }, id);
   if (Object.keys(data).length === 0) return current;
 
@@ -555,7 +568,7 @@ async function assignDriver(id, driverId, trx = null) {
     if (vehicle.status === 'en_mission' && vehicle.driver_id) {
       throw httpError(409, 'Ce véhicule est en mission : son chauffeur ne peut pas être remplacé avant la fin de la mission.');
     }
-    const driver = await availableDriver(t, driverId, { vehicleId: id, lock: true });
+    const driver = await availableDriver(t, driverId, { vehicleId: id, vehicleType: vehicle.type, lock: true });
 
     try {
       const [updated] = await t(TABLE).where({ id }).whereNull('deleted_at').update({ driver_id: driverId }).returning('*');

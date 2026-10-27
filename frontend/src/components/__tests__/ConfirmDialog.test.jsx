@@ -96,4 +96,19 @@ describe('ConfirmDialog', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('3 booking(s) associé(s)');
   });
+
+  it('is red with a warning icon by default (a deletion)', async () => {
+    const dialog = await openDialog();
+
+    expect(screen.getByRole('button', { name: 'Supprimer' }).className).toContain('bg-red-600');
+    expect(dialog.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('takes the colour of its tone: amber to give up an entry, green to validate', async () => {
+    const { rerender } = render(<ConfirmDialog open title="Abandonner la saisie ?" message="Perdue." confirmLabel="Abandonner" tone="warning" onConfirm={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Abandonner' }).className).toContain('bg-amber-700');
+
+    rerender(<ConfirmDialog open title="Valider ?" message="Ok." confirmLabel="Valider" tone="success" onConfirm={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Valider' }).className).toContain('bg-emerald-700');
+  });
 });

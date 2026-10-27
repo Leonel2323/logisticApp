@@ -36,6 +36,7 @@ import {
   UserPlusIcon,
   WrenchIcon,
 } from '../components/icons';
+import Breadcrumbs from '../components/Breadcrumbs';
 import { LEGACY_TRAILER_TYPE, TRACTOR_SEMI_TYPE, VEHICLE_TYPE_LABELS, formatMileage, vehicleLabel, vehicleTypeText } from '../utils/vehicleTypes';
 import {
   canAssignDriver,
@@ -46,7 +47,8 @@ import {
   driverChangeBlockedReason,
   maintenanceBlockedReason,
 } from '../utils/vehicleAccess';
-import { permitValidity } from '../utils/driverPermit';
+import { permitMismatch, permitValidity } from '../utils/driverPermit';
+import { AUTO_STATUS_REASON, statusReasonLabel } from '../utils/driverTypes';
 import { formatDateTime } from '../utils/date';
 import { formatPhone, phoneHref } from '../utils/phone';
 import { initials } from '../utils/initials';
@@ -219,17 +221,7 @@ export default function VehicleDetail() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
-          Véhicules
-        </Link>
-        <span className="mx-2 text-slate-400" aria-hidden="true">
-          /
-        </span>
-        <span className="break-all font-mono text-slate-700" aria-current="page">
-          {plate}
-        </span>
-      </nav>
+      <Breadcrumbs items={[{ label: 'Véhicules', to: origin.listHref }, { label: plate, className: 'break-all font-mono' }]} />
 
       <header className="mt-3 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
@@ -528,7 +520,7 @@ function InfoCard({ vehicle }) {
       <dl className="divide-y divide-slate-100">
         <InfoRow icon={<TruckIcon className="h-4 w-4" />} label={vehicle.type === TRACTOR_SEMI_TYPE ? 'Immatriculations' : 'Immatriculation'}>
           {vehicle.type === TRACTOR_SEMI_TYPE ? (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 lg:grid-cols-1 xl:grid-cols-[auto_minmax(0,1fr)]">
               <dt className="text-slate-600">Tracteur</dt>
               <dd className="break-all font-mono font-medium text-slate-900">{vehicle.plate_number}</dd>
               <dt className="text-slate-600">Semi-remorque</dt>
@@ -591,10 +583,36 @@ const PERMIT_TONES = {
   expired: 'bg-red-50 text-red-700 ring-red-600/20',
 };
 
+/**
+ * Pourquoi le chauffeur de ce véhicule ne peut pas conduire (le serveur refusera la sortie de
+ * conteneur) : hors service (motif ou permis expiré), ou permis qui ne permet pas ce type.
+ */
+function driverWarning(driver, vehicleType) {
+  if (!driver) return null;
+  if (driver.status === 'inactif') {
+    return driver.status_reason === AUTO_STATUS_REASON
+      ? {
+          title: 'Hors service',
+          text: "permis expiré : aucune sortie de conteneur n'est possible avec ce chauffeur jusqu'au renouvellement de son permis.",
+        }
+      : {
+          title: 'Hors service',
+          text: `${statusReasonLabel(driver) ?? 'motif non précisé'} : aucune sortie de conteneur n'est possible avec ce chauffeur. Remettez-le en service ou retirez-le du véhicule.`,
+        };
+  }
+  const mismatch = permitMismatch(driver, vehicleType);
+  if (!mismatch) return null;
+  return {
+    title: 'Permis non conforme',
+    text: `${mismatch.charAt(0).toLowerCase()}${mismatch.slice(1)} Les sorties de conteneur avec ce chauffeur seront refusées.`,
+  };
+}
+
 function DriverSection({ vehicle, canAssign, legacy, onAssign }) {
   const driver = vehicle.driver;
   const blocked = driverChangeBlockedReason(vehicle);
   const validity = permitValidity(driver?.permit_expiry ?? null);
+  const warning = driverWarning(driver, vehicle.type);
   return (
     <section aria-labelledby="driver-title" className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
@@ -651,6 +669,14 @@ function DriverSection({ vehicle, canAssign, legacy, onAssign }) {
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${PERMIT_TONES[validity.state]}`}>{validity.label}</span>
               )}
             </div>
+            {warning && (
+              <p role="note" className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-800 ring-1 ring-inset ring-red-200">
+                <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                <span>
+                  <span className="font-semibold">{warning.title}</span> — {warning.text}
+                </span>
+              </p>
+            )}
             {blocked && (
               <p className="flex items-start gap-1.5 text-xs text-slate-600">
                 <LockIcon className="mt-px h-3.5 w-3.5" />

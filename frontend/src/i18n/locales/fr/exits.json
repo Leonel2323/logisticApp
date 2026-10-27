@@ -1,0 +1,342 @@
+{
+  "destinationTypes": {
+    "client": "Client / chargeur",
+    "parc": "Autre parc",
+    "terminal": "Terminal portuaire",
+    "autre": "Autre lieu précis"
+  },
+  "destinationHints": {
+    "client": "Livraison chez un client ou un chargeur.",
+    "parc": "Transfert vers un autre parc à conteneurs.",
+    "terminal": "Terminal du port (embarquement, dépotage).",
+    "autre": "Tout autre lieu : indiquez-le précisément."
+  },
+  "reasons": {
+    "livraison": "Livraison",
+    "export": "Export (embarquement)",
+    "transfert": "Transfert vers un autre parc",
+    "retour_vide": "Retour d’un vide",
+    "autre": "Autre motif"
+  },
+  "actions": {
+    "exit": "Enregistrer la sortie",
+    "exitShort": "Sortie",
+    "newExit": "Nouvelle sortie",
+    "markTreated": "Marquer traité",
+    "return": "Valider l’entrée",
+    "cancelExit": "Annuler la sortie",
+    "cancelProcessing": "Annuler le traitement"
+  },
+  "toasts": {
+    "treated": "Conteneur marqué comme traité.",
+    "returned": "Entrée sur le parc validée.",
+    "exitCancelled": "Sortie annulée : le conteneur est de nouveau sur le parc.",
+    "linkRevoked": "Lien révoqué : il ne donne plus accès au bon.",
+    "linkCopied": "Lien copié."
+  },
+  "errors": {
+    "treat": "Impossible de marquer le conteneur comme traité.",
+    "return": "Impossible de valider l’entrée.",
+    "exit": "Impossible d’enregistrer la sortie.",
+    "pdf": "Impossible de générer le PDF.",
+    "share": "Impossible de créer le lien.",
+    "revoke": "Impossible de révoquer le lien.",
+    "load": "Impossible de charger les bons de sortie."
+  },
+  "returnDialog": {
+    "title": "Valider l’entrée de {{number}} sur le parc ?",
+    "description": "Le conteneur revient sur le parc sans être traité : il reste « en cours ». La mission du véhicule se termine.",
+    "confirm": "Valider l’entrée",
+    "confirming": "Validation…",
+    "back": "Annuler"
+  },
+  "treatDialog": {
+    "title": "Marquer {{number}} comme traité ?",
+    "description": "Le conteneur est déjà sorti : aucun nouveau mouvement n’est créé, son traitement est simplement terminé.",
+    "confirm": "Marquer traité",
+    "confirming": "Traitement…"
+  },
+  "cancelExit": {
+    "title": "Annuler la sortie ?",
+    "description": "La sortie de {{number}} est marquée annulée et reste dans l’historique ; son bon de sortie est annulé (il porte la mention « ANNULÉ »). Le conteneur revient sur le parc ; la mission du véhicule est annulée.",
+    "label": "Motif de l’annulation",
+    "confirm": "Annuler la sortie"
+  },
+  "dialog": {
+    "title": "Sortie du conteneur {{number}}",
+    "description": "La sortie est datée de maintenant et enregistrée à votre nom. Un bon de sortie numéroté est émis.",
+    "container": {
+      "type": "Type",
+      "booking": "Booking",
+      "shipper": "Expéditeur",
+      "none": "—",
+      "label": "Conteneur",
+      "state": "État"
+    },
+    "sections": {
+      "transport": "Transport",
+      "destination": "Destination",
+      "reason": "Motif",
+      "processing": "Traitement",
+      "control": "Plomb et observations"
+    },
+    "vehicle": {
+      "label": "Véhicule",
+      "placeholder": "Rechercher une plaque, un chauffeur…",
+      "empty": "Aucun véhicule disponible ne correspond.",
+      "hintDefault": "Seuls les véhicules disponibles sont proposés.",
+      "hintPorteur": "Seuls les véhicules disponibles sont proposés ; pas de camion porteur pour un {{type}} (20 pieds au plus).",
+      "hintError": "Véhicules indisponibles pour le moment : la sortie exige un véhicule, réessayez dans un instant.",
+      "trailer": "semi-remorque {{plate}}",
+      "noDriver": "sans chauffeur",
+      "hintFromDriver": "Véhicule de {{name}}, proposé par défaut.",
+      "refusal": {
+        "busy": "{{name}} conduit {{plate}}, déjà en mission : choisissez un autre véhicule.",
+        "maintenance": "{{name}} conduit {{plate}}, en maintenance : choisissez un autre véhicule.",
+        "unfit": "{{name}} conduit {{plate}}, un camion porteur qui ne prend pas un {{type}} : choisissez un autre véhicule.",
+        "permit": "{{name}} conduit {{plate}}, mais son permis (catégorie {{category}}) ne le permet pas — catégorie {{required}} exigée : choisissez un autre véhicule.",
+        "permitMissing": "{{name}} conduit {{plate}}, mais la catégorie de son permis n’est pas renseignée : choisissez un autre véhicule ou complétez sa fiche."
+      }
+    },
+    "driver": {
+      "label": "Chauffeur",
+      "placeholder": "Rechercher un chauffeur…",
+      "empty": "Aucun chauffeur ne correspond.",
+      "hintDefault": "Le chauffeur attitré du véhicule est proposé par défaut, et le véhicule attitré du chauffeur.",
+      "hintFromVehicle": "Chauffeur du véhicule {{plate}}, proposé par défaut.",
+      "hintError": "Chauffeurs indisponibles pour le moment.",
+      "drives": "Conduit {{plate}}",
+      "noVehicle": "Sans véhicule",
+      "permit": "Permis {{category}}",
+      "noPermit": "Catégorie de permis non renseignée",
+      "ownerOut": "{{owner}}, chauffeur attitré de {{plate}}, est hors service ({{reason}}) : choisissez le chauffeur de cette mission.",
+      "reasons": {
+        "conge": "congé",
+        "suspension": "suspension",
+        "mise_a_pied": "mise à pied",
+        "indisponibilite": "indisponibilité temporaire",
+        "accident": "accident",
+        "autre": "autre motif",
+        "permis_expire": "permis expiré"
+      }
+    },
+    "missionInfo": "La mission de {{plate}} commence : il passe « En mission » jusqu’à ce qu’elle soit terminée depuis sa fiche.",
+    "destinationType": {
+      "legend": "Où va le conteneur ?"
+    },
+    "destinationName": {
+      "label": "Lieu de destination",
+      "placeholderClient": "Rechercher un client ou saisir un nom…",
+      "placeholder": "Saisir ou choisir un lieu déjà utilisé…",
+      "empty": "Aucune suggestion : saisissez le nom du lieu.",
+      "hintClient": "Un client de la base, ou un nom libre (chargeur, entrepôt).",
+      "hint": "Les lieux déjà utilisés sont proposés ; vous pouvez en saisir un nouveau."
+    },
+    "destinationAddress": {
+      "label": "Adresse ou précision du lieu",
+      "placeholder": "Quartier, zone portuaire, point de rendez-vous…"
+    },
+    "reason": {
+      "label": "Motif de la sortie",
+      "placeholder": "Choisir un motif",
+      "note": "Précisez le motif",
+      "notePlaceholder": "Pourquoi le conteneur sort-il ?"
+    },
+    "export": {
+      "vessel": "Navire",
+      "vesselPlaceholder": "Nom du navire",
+      "voyage": "Numéro de voyage",
+      "voyagePlaceholder": "Ex. 045E",
+      "hint": "Export : le navire est obligatoire et figure sur le bon."
+    },
+    "seal": {
+      "label": "Numéro de plomb",
+      "placeholder": "Ex. CM123456",
+      "hintFull": "Conteneur plein : il part plombé, le numéro figure sur le bon.",
+      "hintEmpty": "Conteneur vide : le plomb est facultatif."
+    },
+    "notes": {
+      "label": "Observations",
+      "placeholder": "État du conteneur, réserves, consignes pour le chauffeur…",
+      "hint": "Saisissez « RAS » s’il n’y a rien à signaler.",
+      "ras": "RAS",
+      "rasLabel": "RAS (rien à signaler)",
+      "rasValue": "RAS",
+      "count": "{{count}} / {{max}} caractères"
+    },
+    "processed": {
+      "legend": "Marquer le conteneur comme traité ?",
+      "yes": "Oui, traité",
+      "yesHint": "La sortie termine son traitement.",
+      "no": "Non, en cours",
+      "noHint": "Il sort sans être traité : statut « en cours ». Son entrée sur le parc pourra être validée."
+    },
+    "errors": {
+      "vehicle": "Choisissez le véhicule qui emporte le conteneur.",
+      "driver": "Choisissez le chauffeur qui conduit.",
+      "destinationType": "Indiquez où va le conteneur.",
+      "destinationName": "Indiquez le lieu de destination.",
+      "reason": "Choisissez le motif de la sortie.",
+      "reasonNote": "Précisez le motif de la sortie.",
+      "vesselName": "Le navire est requis pour un export.",
+      "processed": "Indiquez si le conteneur est traité.",
+      "summary": "Corrigez les champs signalés pour valider la sortie.",
+      "sealNumber": "Indiquez le numéro de plomb : un conteneur plein part plombé.",
+      "notes": "Saisissez les observations (« RAS » s’il n’y a rien à signaler).",
+      "notesShort": "Les observations doivent contenir au moins 3 caractères.",
+      "permit": "Permis de catégorie {{category}} : {{name}} ne peut pas conduire {{plate}} (catégorie {{required}} exigée).",
+      "permitMissing": "{{name}} : catégorie du permis non renseignée, impossible de lui confier {{plate}}. Complétez sa fiche."
+    },
+    "submit": "Valider la sortie",
+    "submitting": "Validation…",
+    "cancel": "Annuler",
+    "required": "obligatoire",
+    "optional": "facultatif",
+    "pairing": {
+      "substitute": "{{driver}} remplace {{owner}} pour cette mission ; {{owner}} reste le chauffeur attitré de {{plate}}.",
+      "otherVehicle": "{{driver}} conduit habituellement {{other}} ; cette mission se fait avec {{plate}}.",
+      "missionOnly": "{{plate}} n’a pas de chauffeur attitré : {{driver}} le conduit pour cette mission seulement. Un responsable peut l’affecter durablement depuis la page Véhicules."
+    },
+    "assign": {
+      "label": "Affecter durablement {{driver}} à {{plate}}",
+      "hint": "{{plate}} n’a pas de chauffeur attitré : {{driver}} le devient, et la page Véhicules et la page Chauffeurs l’affichent aussitôt. Décochez pour cette mission seulement."
+    }
+  },
+  "success": {
+    "title": "Sortie enregistrée",
+    "titleTreated": "Sortie enregistrée, conteneur traité",
+    "description": "Le bon de sortie {{number}} est émis. Remettez-le au chauffeur : imprimé ou partagé par lien.",
+    "number": "Bon de sortie",
+    "statusTreated": "Conteneur traité",
+    "statusInProgress": "Conteneur en cours (sorti, non traité)",
+    "done": "Terminer",
+    "assigned": "{{driver}} est désormais le chauffeur attitré de {{plate}}."
+  },
+  "docs": {
+    "title": "Bons de sortie",
+    "count_one": "{{count}} bon",
+    "count_other": "{{count}} bons",
+    "emptyTitle": "Aucun bon de sortie",
+    "emptyText": "Un bon numéroté est émis à chaque sortie du conteneur : PDF, impression et partage avec le chauffeur.",
+    "issued": "Émis le {{date}}",
+    "by": "par {{name}}",
+    "to": "Vers {{place}}",
+    "treated": "Traité à la sortie",
+    "notTreated": "Non traité à la sortie",
+    "status": {
+      "valid": "Valide",
+      "cancelled": "Annulé"
+    },
+    "cancelledOn": "Annulé le {{date}}",
+    "cancelledReason": "Motif : {{reason}}",
+    "list": "Bons de sortie du conteneur",
+    "loadError": "Impossible de charger les bons de sortie.",
+    "retry": "Réessayer"
+  },
+  "pdfActions": {
+    "download": "Télécharger le PDF",
+    "downloading": "Préparation…",
+    "print": "Imprimer",
+    "printing": "Préparation…",
+    "share": "Partager",
+    "downloadAria": "Télécharger le PDF du bon {{number}}",
+    "printAria": "Imprimer le bon {{number}}",
+    "shareAria": "Partager le bon {{number}} avec le chauffeur"
+  },
+  "share": {
+    "title": "Partager le bon {{number}}",
+    "description": "Un lien permet au chauffeur, sans compte, de voir et télécharger ce bon. Il expire et se révoque à tout moment.",
+    "duration": "Validité du lien",
+    "durations": {
+      "day": "24 heures",
+      "threeDays": "3 jours",
+      "week": "7 jours",
+      "month": "30 jours"
+    },
+    "language": "Langue du bon",
+    "create": "Créer le lien",
+    "creating": "Création…",
+    "createdTitle": "Lien créé",
+    "createdWarning": "Copiez-le maintenant : pour votre sécurité, il ne sera plus affiché ensuite. Vous pourrez le révoquer et en créer un autre.",
+    "expiresOn": "Valable jusqu’au {{date}}",
+    "copy": "Copier le lien",
+    "copied": "Lien copié",
+    "system": "Partager…",
+    "systemTitle": "Bon de sortie {{number}}",
+    "systemText": "Bon de sortie {{number}} : à présenter à l’entrée du parc.",
+    "linkLabel": "Lien de partage",
+    "newLink": "Créer un autre lien",
+    "existing": "Liens déjà créés",
+    "none": "Aucun lien créé pour ce bon.",
+    "state": {
+      "active": "Actif",
+      "expired": "Expiré",
+      "revoked": "Révoqué"
+    },
+    "createdBy": "Créé le {{date}}",
+    "expires": "Expire le {{date}}",
+    "opened_one": "Ouvert {{count}} fois",
+    "opened_other": "Ouvert {{count}} fois",
+    "neverOpened": "Jamais ouvert",
+    "lastOpened": "dernière ouverture le {{date}}",
+    "revoke": "Révoquer",
+    "revokeAria": "Révoquer le lien créé le {{date}}",
+    "revoking": "Révocation…",
+    "cancelledNotice": "Ce bon est annulé : il ne peut plus être partagé.",
+    "close": "Fermer",
+    "loadError": "Impossible de charger les liens."
+  },
+  "public": {
+    "brand": "FORTRANS Logistics",
+    "title": "Bon de sortie",
+    "loading": "Chargement du bon…",
+    "language": "Langue du document",
+    "valid": "Bon valide",
+    "cancelled": "Bon annulé",
+    "cancelledText": "Ce bon n’est plus valable : la sortie a été annulée. Ne laissez pas sortir le conteneur sur la base de ce document.",
+    "issued": "Émis le {{date}}",
+    "linkExpires": "Lien valable jusqu’au {{date}}",
+    "sections": {
+      "container": "Conteneur",
+      "booking": "Booking et clients",
+      "destination": "Destination",
+      "reason": "Motif de la sortie",
+      "transport": "Transport",
+      "exit": "Sortie"
+    },
+    "notes": "Observations",
+    "download": "Télécharger le PDF",
+    "print": "Imprimer",
+    "working": "Préparation…",
+    "pdfError": "Impossible de générer le PDF. Réessayez dans un instant.",
+    "goneTitle": "Ce lien n’est plus valable",
+    "goneText": "Il est invalide, expiré ou a été révoqué. Demandez un nouveau lien à la personne qui vous l’a envoyé.",
+    "retry": "Réessayer",
+    "networkTitle": "Bon momentanément indisponible",
+    "networkText": "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.",
+    "footer": "Document émis par FORTRANS Logistics, Douala (Cameroun)."
+  },
+  "verify": {
+    "title": "Vérification d’un bon de sortie",
+    "loading": "Vérification en cours…",
+    "validTitle": "Bon authentique et valide",
+    "validText": "Ce bon a bien été émis par FORTRANS Logistics et n’a pas été annulé.",
+    "cancelledTitle": "Bon authentique mais ANNULÉ",
+    "cancelledText": "Ce bon a bien été émis par FORTRANS Logistics, mais la sortie a été annulée : il n’est plus valable.",
+    "invalidTitle": "Bon introuvable",
+    "invalidText": "Aucun bon ne correspond à ce numéro et à ce code. Le document est peut-être falsifié : ne laissez pas sortir le conteneur.",
+    "number": "Numéro du bon",
+    "container": "Conteneur",
+    "destination": "Destination",
+    "issued": "Émis le",
+    "cancelledOn": "Annulé le",
+    "retry": "Réessayer",
+    "networkTitle": "Vérification impossible",
+    "networkText": "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.",
+    "footer": "Cette vérification ne montre que l’essentiel. Pour le détail du bon, utilisez le lien partagé par FORTRANS."
+  },
+  "containerStates": {
+    "PLEIN": "Plein",
+    "VIDE": "Vide"
+  }
+}

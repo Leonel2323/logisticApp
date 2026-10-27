@@ -13,9 +13,13 @@ jest.mock('../models/containerModel', () => ({
   update: jest.fn(),
   remove: jest.fn(),
   findForAudit: jest.fn(),
-  markAsProcessed: jest.fn(),
-  cancelProcessing: jest.fn(),
   lockById: jest.fn(),
+}));
+jest.mock('../services/containerExitService', () => ({
+  exitContainer: jest.fn(),
+  returnContainer: jest.fn(),
+  markTreated: jest.fn(),
+  cancelLastExit: jest.fn(),
 }));
 jest.mock('../models/auditLogModel', () => ({ findAll: jest.fn() }));
 // record exécute l'action avec une transaction factice « trx » et retient l'entrée.
@@ -31,6 +35,7 @@ const app = require('../app');
 const userModel = require('../models/userModel');
 const bookingModel = require('../models/bookingModel');
 const containerModel = require('../models/containerModel');
+const containerExitService = require('../services/containerExitService');
 const auditLogModel = require('../models/auditLogModel');
 const audit = require('../services/auditService');
 const { generateToken } = require('../services/authService');
@@ -107,7 +112,10 @@ describe('conteneurs', () => {
     containerModel.create.mockResolvedValue({ id: 5, ...NEW_CONTAINER });
     containerModel.update.mockResolvedValue({ id: 5, state: 'VIDE' });
     containerModel.remove.mockResolvedValue({ id: 5, container_number: 'TEST0000001' });
-    containerModel.markAsProcessed.mockResolvedValue({ id: 5, container_number: 'TEST0000001', is_processed: true });
+    containerExitService.exitContainer.mockResolvedValue({
+      container: { id: 5, container_number: 'TEST0000001', movement_id: 31 },
+      document: { id: 4, document_number: 'BS-2026-000012', destination_type: 'client', destination_name: 'CAMRAIL', reason: 'livraison', processed: false },
+    });
 
     await request(app).post('/api/containers').set('Authorization', token(3)).send(NEW_CONTAINER);
     expect((await lastRecord()).spec).toMatchObject({ action: 'container.create', resource: 'containers' });
@@ -116,9 +124,15 @@ describe('conteneurs', () => {
     await request(app).put('/api/containers/5').set('Authorization', token(2)).send({ state: 'VIDE' });
     expect(await lastRecord()).toMatchObject({ spec: { action: 'container.update', resourceId: '5' }, details: { changes: { state: 'VIDE' } } });
 
-    await request(app).post('/api/containers/5/mark-processed').set('Authorization', token(2)).send({ vehicle_id: 7 });
-    expect(await lastRecord()).toMatchObject({ spec: { action: 'container.process', resourceId: '5' }, details: { container_number: 'TEST0000001', vehicle_id: 7 } });
-    expect(containerModel.markAsProcessed).toHaveBeenCalledWith('5', { vehicle_id: 7, user_id: 2 }, 'trx');
+    await request(app)
+      .post('/api/containers/5/exit')
+      .set('Authorization', token(2))
+      .send({ vehicle_id: 7, destination_type: 'client', destination_name: 'CAMRAIL', reason: 'livraison', seal_number: 'P123', notes: 'RAS', processed: false });
+    expect(await lastRecord()).toMatchObject({
+      spec: { action: 'container.exit', resourceId: '5' },
+      details: { container_number: 'TEST0000001', vehicle_id: 7, document_number: 'BS-2026-000012', destination_name: 'CAMRAIL', processed: false },
+    });
+    expect(containerExitService.exitContainer.mock.calls[0][0].id).toBe(2);
 
     await request(app).delete('/api/containers/5').set('Authorization', token(1));
     expect(await lastRecord()).toMatchObject({ spec: { action: 'container.delete', resourceId: '5' }, details: { container_number: 'TEST0000001' } });
@@ -126,7 +140,7 @@ describe('conteneurs', () => {
   });
 
   it('annulation du traitement : entrée container.unprocess avec le motif et le mouvement annulé', async () => {
-    containerModel.cancelProcessing.mockResolvedValue({ id: 5, container_number: 'TEST0000001', is_processed: false, cancelled_movement_id: 31 });
+    containerExitService.cancelLastExit.mockResolvedValue({ id: 5, container_number: 'TEST0000001', is_processed: false, cancelled_movement_id: 31 });
 
     await request(app).post('/api/containers/5/cancel-processing').set('Authorization', token(2)).send({ reason: 'Mauvais conteneur scanné' });
 
@@ -142,7 +156,10 @@ describe('conteneurs', () => {
       throw Object.assign(new Error('Ce conteneur est déjà marqué comme traité.'), { status: 409 });
     });
 
-    const res = await request(app).post('/api/containers/5/mark-processed').set('Authorization', token(2)).send({});
+    const res = await request(app)
+      .post('/api/containers/5/exit')
+      .set('Authorization', token(2))
+      .send({ vehicle_id: 7, destination_type: 'client', destination_name: 'CAMRAIL', reason: 'livraison', seal_number: 'P123', notes: 'RAS', processed: true });
 
     expect(res.status).toBe(409);
   });

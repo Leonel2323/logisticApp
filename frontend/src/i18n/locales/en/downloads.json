@@ -1,0 +1,123 @@
+{
+  "title": "My downloads",
+  "count_one": "{{count}} download",
+  "count_other": "{{count}} downloads",
+  "subtitle": "your PDF and Excel exports, kept for 90 days. “Update” takes the current data with the same filters.",
+  "filter": {
+    "reset": "Show every download",
+    "panel": "Download filters",
+    "search": "Search a download",
+    "searchPlaceholder": "Search by name…",
+    "clearSearch": "Clear the search",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results"
+  },
+  "views": {
+    "label": "Quick views",
+    "all": "All",
+    "xlsx": "Excel",
+    "pdf": "PDF",
+    "expiring": "Expires soon",
+    "allHint": "Excel and PDF",
+    "expiringHint_one": "Within the next day",
+    "expiringHint_other": "Within the next {{count}} days",
+    "share": "{{percent}}% of the total",
+    "reading": "{{label}}: {{value}}{{hint}}",
+    "readingHint": " ({{hint}})",
+    "loading": "{{label}}: loading…"
+  },
+  "formats": {
+    "pdf": "PDF file",
+    "xlsx": "Excel"
+  },
+  "modules": {
+    "bookings": "Bookings",
+    "containers": "Containers",
+    "clients": "Clients",
+    "vehicles": "Vehicles",
+    "drivers": "Drivers",
+    "fuel": "Fuel"
+  },
+  "expiry": {
+    "today": "Expires today",
+    "days_one": "Expires in {{count}} day",
+    "days_other": "Expires in {{count}} days"
+  },
+  "size": {
+    "kilo": "KB",
+    "mega": "MB"
+  },
+  "list": {
+    "caption": "Your downloads",
+    "name": "Name",
+    "filters": "Filters",
+    "rows": "Rows",
+    "generated": "Generated on",
+    "expiry": "Retention",
+    "actions": "Actions",
+    "noFilter": "No filter: every record",
+    "rowsAndExpiry": "Rows and retention",
+    "rowCount_one": "{{count}} row",
+    "rowCount_other": "{{count}} rows"
+  },
+  "actions": {
+    "download": "Download",
+    "refresh": "Update",
+    "rename": "Rename",
+    "delete": "Delete",
+    "downloadLabel": "Download “{{name}}”",
+    "refreshLabel": "Update “{{name}}”",
+    "renameLabel": "Rename “{{name}}”",
+    "deleteLabel": "Delete “{{name}}”",
+    "busy": "An action is in progress on this download.",
+    "unavailable": "Module no longer available to your account",
+    "cancel": "Cancel",
+    "retry": "Try again"
+  },
+  "rename": {
+    "title": "Rename the download",
+    "label": "Name",
+    "hint": "The name you choose is kept when the download is updated.",
+    "required": "The name cannot be empty.",
+    "tooLong": "The name must not exceed {{max}} characters.",
+    "save": "Save",
+    "saving": "Saving…",
+    "done": "Download renamed."
+  },
+  "refresh": {
+    "done": "“{{name}}” updated with the current data."
+  },
+  "delete": {
+    "title": "Delete this download?",
+    "message": "“{{name}}” will be removed from your downloads. The module data is not affected.",
+    "confirm": "Delete",
+    "loading": "Deleting…",
+    "done": "“{{name}}” deleted."
+  },
+  "errors": {
+    "load": "Your downloads could not be loaded.",
+    "download": "The file could not be downloaded. Try again in a moment.",
+    "refresh": "The update failed. Try again in a moment.",
+    "delete": "The deletion failed. Try again in a moment."
+  },
+  "empty": {
+    "title": "No download yet",
+    "text": "In each module, the “Export” button produces a PDF or an Excel file with the filters shown. It then appears here.",
+    "filteredTitle": "No download matches",
+    "filtered": "Broaden your search, remove a filter or show all your downloads."
+  },
+  "menu": {
+    "button": "Export",
+    "generating": "Generating…",
+    "hint": "Export the filtered list as PDF or Excel",
+    "label": "Export format",
+    "footer": "Find your exports in",
+    "ready": "Export ready: “{{name}}”. It is also in My downloads.",
+    "failed": "The export failed. Try again in a moment.",
+    "descriptions": {
+      "pdf": "Formatted document, ready to print or send",
+      "xlsx": "Data table to sort, filter or compute"
+    },
+    "empty": "No record to export with these filters."
+  }
+}

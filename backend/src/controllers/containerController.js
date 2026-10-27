@@ -1,7 +1,9 @@
 const containerModel = require('../models/containerModel');
 const audit = require('../services/auditService');
 const containerService = require('../services/containerService');
+const containerExitService = require('../services/containerExitService');
 const { success, failure } = require('../utils/apiResponse');
+const { hasPermission } = require('../config/permissions');
 const { changeTrail } = require('../utils/changes');
 const { TRACKED_FIELDS } = require('../constants/trackedChanges');
 
@@ -83,17 +85,78 @@ async function remove(req, res, next) {
   }
 }
 
-async function markProcessed(req, res, next) {
+// Sortie du conteneur : mouvement OUT, statut, mission du véhicule et bon de sortie, en une transaction.
+// Affectation durable du chauffeur pendant une sortie : même droit que l'affectation depuis la flotte,
+// et même trace au journal (sur le véhicule), écrite dans la transaction de la sortie.
+const ASSIGN_FORBIDDEN = "Vous n'avez pas le droit d'affecter un chauffeur à un véhicule.";
+
+async function exit(req, res, next) {
+  try {
+    if (req.body.assign_driver && !hasPermission(req.user, 'vehicles:assign')) return failure(res, ASSIGN_FORBIDDEN, 403);
+    const result = await audit.record(
+      req,
+      {
+        action: 'container.exit',
+        resource: 'containers',
+        resourceId: req.params.id,
+        details: ({ container, document, ...result }) => ({
+          container_number: container.container_number,
+          label: container.container_number,
+          movement_id: container.movement_id,
+          document_number: document.document_number,
+          destination_type: document.destination_type,
+          destination_name: document.destination_name,
+          reason: document.reason,
+          processed: document.processed,
+          vehicle_id: req.body.vehicle_id,
+          driver_id: req.body.driver_id ?? null,
+          driver_assigned: Boolean(result.assignment),
+        }),
+      },
+      async (trx) => {
+        const done = await containerExitService.exitContainer(req.user, req.params.id, req.body, trx);
+        if (done?.assignment) {
+          const { assignment } = done;
+          await audit.log(
+            {
+              userId: req.user?.id ?? null,
+              action: 'vehicle.assign_driver',
+              resource: 'vehicles',
+              resourceId: assignment.vehicle_id,
+              details: {
+                plate_number: assignment.plate_number,
+                driver_id: assignment.driver_id,
+                driver_name: assignment.driver_name,
+                previous_driver_id: null,
+                reason: `Affecté lors de la sortie du conteneur ${done.container.container_number} (bon ${done.document.document_number}).`,
+              },
+              ip: req.ip ?? null,
+            },
+            trx
+          );
+        }
+        return done;
+      }
+    );
+    if (!result) return failure(res, 'Conteneur introuvable.', 404);
+    return success(res, { container: result.container, exit_document: result.document, driver_assignment: result.assignment ?? null }, 201);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Retour sur le parc d'un conteneur sorti sans être traité (il reste « en cours »).
+async function returnToYard(req, res, next) {
   try {
     const container = await audit.record(
       req,
       {
-        action: 'container.process',
+        action: 'container.return',
         resource: 'containers',
         resourceId: req.params.id,
-        details: (c) => ({ container_number: c.container_number, ...req.body }),
+        details: (c) => ({ container_number: c.container_number, label: c.container_number, movement_id: c.movement_id }),
       },
-      (trx) => containerModel.markAsProcessed(req.params.id, { ...req.body, user_id: req.user.id }, trx)
+      (trx) => containerExitService.returnContainer(req.user, req.params.id, req.body, trx)
     );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
     return success(res, container);
@@ -102,26 +165,63 @@ async function markProcessed(req, res, next) {
   }
 }
 
-async function cancelProcessing(req, res, next) {
+// Marque « traité » un conteneur déjà sorti, sans nouveau mouvement.
+async function markTreated(req, res, next) {
   try {
     const container = await audit.record(
       req,
       {
-        action: 'container.unprocess',
+        action: 'container.process',
         resource: 'containers',
         resourceId: req.params.id,
-        details: (c) => ({
-          container_number: c.container_number,
-          reason: req.body.reason,
-          movement_id: c.cancelled_movement_id,
-          label: c.container_number,
-          created_by: c.created_by ?? null,
-        }),
+        details: (c) => ({ container_number: c.container_number, label: c.container_number }),
       },
-      (trx) => containerModel.cancelProcessing(req.params.id, { reason: req.body.reason, userId: req.user.id }, trx)
+      (trx) => containerExitService.markTreated(req.params.id, trx)
     );
     if (!container) return failure(res, 'Conteneur introuvable.', 404);
     return success(res, container);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+// Annule la dernière sortie (et son bon) : d'un conteneur traité (annulation du traitement) ou seulement sorti.
+function cancelLast({ action, onlyTreated }) {
+  return async function cancel(req, res, next) {
+    try {
+      const container = await audit.record(
+        req,
+        {
+          action,
+          resource: 'containers',
+          resourceId: req.params.id,
+          details: (c) => ({
+            container_number: c.container_number,
+            reason: req.body.reason,
+            movement_id: c.cancelled_movement_id,
+            document_number: c.cancelled_document_number,
+            label: c.container_number,
+            created_by: c.created_by ?? null,
+          }),
+        },
+        (trx) => containerExitService.cancelLastExit(req.user, req.params.id, { reason: req.body.reason, onlyTreated }, trx)
+      );
+      if (!container) return failure(res, 'Conteneur introuvable.', 404);
+      return success(res, container);
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+const cancelProcessing = cancelLast({ action: 'container.unprocess', onlyTreated: true });
+const cancelExit = cancelLast({ action: 'container.exit_cancel', onlyTreated: false });
+
+// Bons de sortie d'un conteneur (le plus récent d'abord).
+async function exitDocumentsOf(req, res, next) {
+  try {
+    const rows = await containerModel.listExitDocuments(req.params.id);
+    if (!rows) return failure(res, 'Conteneur introuvable.', 404);
+    return success(res, rows);
   } catch (err) {
     return next(err);
   }
@@ -146,4 +246,18 @@ async function listStats(req, res, next) {
   }
 }
 
-module.exports = { list, listStats, detail, create, update, remove, markProcessed, cancelProcessing, movements };
+module.exports = {
+  list,
+  listStats,
+  detail,
+  create,
+  update,
+  remove,
+  exit,
+  returnToYard,
+  markTreated,
+  cancelProcessing,
+  cancelExit,
+  exitDocumentsOf,
+  movements,
+};

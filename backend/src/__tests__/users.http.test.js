@@ -147,6 +147,26 @@ describe('GET /users', () => {
 });
 
 describe('PATCH /users/:id', () => {
+  it("l'admin corrige l'adresse e-mail d'un compte (200) ; invalide 400 ; déjà prise 409 ; refusé au supervisor", async () => {
+    userModel.findByEmail.mockResolvedValue(undefined);
+    userModel.update.mockImplementation(async (id, changes) => ({ ...ACCOUNTS[id], ...changes }));
+    const patch = (who, body) => request(app).patch('/api/users/3').set('Authorization', who).send(body);
+
+    const ok = await patch(asAdmin, { email: 'Corrige@Example.com' });
+    const invalid = await patch(asAdmin, { email: 'corrige@example' });
+    userModel.findByEmail.mockResolvedValue(account(2, 'supervisor', { email: 'pris@example.com' }));
+    const taken = await patch(asAdmin, { email: 'pris@example.com' });
+    const supervisor = await patch(asSupervisor, { email: 'autre@example.com' });
+
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.email).toBe('corrige@example.com');
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error).toBe("L'adresse e-mail n'est pas valide.");
+    expect(taken.status).toBe(409);
+    expect(taken.body.error).toBe('Cet email est déjà utilisé.');
+    expect(supervisor.status).toBe(403);
+  });
+
   it('change le rôle et l\'applique dès la requête suivante (cache invalidé)', async () => {
     userModel.update.mockImplementation(async (id, changes) => {
       ACCOUNTS[id] = { ...ACCOUNTS[id], ...changes };
@@ -222,11 +242,44 @@ describe('PATCH /auth/me (mon profil)', () => {
     expect(userModel.update).toHaveBeenCalledWith(3, { full_name: 'Nouveau Nom' }, 'trx');
   });
 
+  it('change son adresse e-mail avec le mot de passe actuel : 200, adresse normalisée, mot de passe jamais renvoyé', async () => {
+    const hash = await bcrypt.hash('Mon-mot-de-passe-2026', 4);
+    userModel.findPasswordHash.mockResolvedValue(hash);
+    userModel.findByEmail.mockResolvedValue(undefined);
+    userModel.update.mockImplementation(async (id, changes) => ({ ...ACCOUNTS[id], ...changes }));
+
+    const res = await request(app)
+      .patch('/api/auth/me')
+      .set('Authorization', asOperator)
+      .send({ email: ' Awa@Example.com ', current_password: 'Mon-mot-de-passe-2026' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.email).toBe('awa@example.com');
+    expect(userModel.update).toHaveBeenCalledWith(3, { email: 'awa@example.com' }, 'trx');
+    expect(JSON.stringify(res.body)).not.toMatch(/Mon-mot-de-passe|password_hash/);
+  });
+
+  it("refuse l'adresse sans mot de passe actuel, avec un mauvais, ou invalide (400)", async () => {
+    const hash = await bcrypt.hash('Mon-mot-de-passe-2026', 4);
+    userModel.findPasswordHash.mockResolvedValue(hash);
+    const patch = (body) => request(app).patch('/api/auth/me').set('Authorization', asOperator).send(body);
+
+    const missing = await patch({ email: 'awa@example.com' });
+    const wrong = await patch({ email: 'awa@example.com', current_password: 'mauvais-mot-de-passe' });
+    const invalid = await patch({ email: 'awa@@example', current_password: 'Mon-mot-de-passe-2026' });
+
+    expect(missing.body.error).toBe("Le mot de passe actuel est requis pour changer d'adresse e-mail.");
+    expect(wrong.body.error).toBe('Le mot de passe actuel est incorrect.');
+    expect(invalid.body.error).toBe("L'adresse e-mail n'est pas valide.");
+    expect([missing.status, wrong.status, invalid.status]).toEqual([400, 400, 400]);
+    expect(userModel.update).not.toHaveBeenCalled();
+  });
+
   it('ne permet de changer ni son rôle ni son statut', async () => {
     const res = await request(app).patch('/api/auth/me').set('Authorization', asOperator).send({ role: 'admin', is_active: false });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('Le nom complet est requis.');
+    expect(res.body.error).toBe('Aucune modification à enregistrer.');
     expect(userModel.update).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,5 @@
 const { failure } = require('../utils/apiResponse');
+const { languageOf } = require('../utils/language');
 
 // Erreurs PostgreSQL traduites en réponses lisibles, sans jamais renvoyer le SQL
 // ni le détail des contraintes (filet de sécurité : les modèles vérifient en amont).
@@ -16,7 +17,7 @@ const PG_ERRORS = {
 const INTERNAL_ERROR = 'Erreur interne du serveur.';
 
 function notFoundHandler(req, res) {
-  return failure(res, `Route introuvable : ${req.method} ${req.originalUrl}`, 404);
+  return failure(res, `Route introuvable : ${req.method} ${req.originalUrl}`, 404, { language: languageOf(req) });
 }
 
 // eslint-disable-next-line no-unused-vars
@@ -26,7 +27,7 @@ function errorHandler(err, req, res, next) {
     // Une contrainte en base a arrêté la requête : un contrôle préalable a été contourné
     // (concurrence) ou manque. Une ligne, sans le SQL ni les valeurs.
     console.warn(`[contrainte PostgreSQL ${err.code}] ${req.method} ${req.originalUrl}`);
-    return failure(res, pgError.message, pgError.status);
+    return failure(res, pgError.message, pgError.status, { language: languageOf(req) });
   }
 
   // Seules les erreurs métier volontaires (4xx) gardent leur message ; une 5xx
@@ -36,7 +37,7 @@ function errorHandler(err, req, res, next) {
   // journalisée en entier (pile comprise), côté serveur uniquement.
   if (status >= 500) console.error(err);
   const message = status < 500 && err.message ? err.message : INTERNAL_ERROR;
-  return failure(res, message, status);
+  return failure(res, message, status, { language: languageOf(req) });
 }
 
 module.exports = { notFoundHandler, errorHandler };

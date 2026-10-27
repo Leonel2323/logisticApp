@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import CardAction from '../components/CardAction';
 import EmptyState from '../components/EmptyState';
 import FilterBar from '../components/FilterBar';
@@ -23,19 +24,20 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useUpdateUser, useUserStats, useUsers } from '../hooks/useUsers';
-import { initials, ROLE_LABELS, roleLabel } from '../utils/access';
+import { initials, ROLE_VALUES, roleLabel } from '../utils/access';
 import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
 // Le statut se choisit par les cartes ; recherche et rôle dans la barre de filtres.
-const FILTER_FIELDS = [
+// Fonction : les libellés des rôles suivent la langue en cours.
+const filterFields = () => [
   { key: 'search', label: 'Recherche', type: 'text', placeholder: 'Nom ou adresse e-mail…', primary: true, grow: true },
   {
     key: 'role',
     label: 'Rôle',
     type: 'select',
-    options: Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })),
+    options: ROLE_VALUES.map((value) => ({ value, label: roleLabel(value) })),
     placeholder: 'Tous les rôles',
   },
 ];
@@ -50,7 +52,7 @@ const TEMPORARY = 'temporaire';
 function readFilters(searchParams) {
   const filters = {};
   const role = searchParams.get('role');
-  if (role && role in ROLE_LABELS) filters.role = role;
+  if (ROLE_VALUES.includes(role)) filters.role = role;
   const isActive = searchParams.get('is_active');
   if (isActive === 'true' || isActive === 'false') filters.is_active = isActive;
   if (searchParams.get('mot_de_passe') === TEMPORARY) filters.mot_de_passe = TEMPORARY;
@@ -247,6 +249,8 @@ function DeactivateDialog({ user, onClose }) {
 }
 
 export default function UsersAdmin() {
+  // S'abonne à la langue : les libellés des rôles (filtre, badges) se redessinent quand elle change.
+  useTranslation('common');
   const { user: currentUser, can } = useAuth();
   const { showToast } = useToast();
   const canManage = can('users:update');
@@ -477,7 +481,7 @@ export default function UsersAdmin() {
       </section>
 
       <div className="mt-4">
-        <FilterBar fields={FILTER_FIELDS} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
+        <FilterBar fields={filterFields()} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
       </div>
 
       <section aria-label="Liste des comptes" className="mt-4">

@@ -264,6 +264,44 @@ describe('VehicleDetail — informations et chauffeur', () => {
     expect(screen.getByRole('region', { name: 'Chauffeur' })).toHaveTextContent('Expiré depuis le 01/01/2020');
   });
 
+  it('warns that a driver out of service for an expired permit cannot drive this vehicle', () => {
+    mockVehicle({
+      ...VEHICLE,
+      driver: { ...VEHICLE.driver, permit_expiry: '2020-01-01', status: 'inactif', status_reason: 'permis_expire', status_auto: true },
+    });
+    renderPage();
+
+    const warning = within(screen.getByRole('region', { name: 'Chauffeur' })).getByRole('note');
+    expect(warning).toHaveTextContent(
+      "Hors service — permis expiré : aucune sortie de conteneur n'est possible avec ce chauffeur jusqu'au renouvellement de son permis."
+    );
+  });
+
+  it('warns that a driver put out of service cannot drive this vehicle', () => {
+    mockVehicle({ ...VEHICLE, driver: { ...VEHICLE.driver, status: 'inactif', status_reason: 'conge', status_auto: false } });
+    renderPage();
+
+    expect(within(screen.getByRole('region', { name: 'Chauffeur' })).getByRole('note')).toHaveTextContent(
+      "Hors service — Congé : aucune sortie de conteneur n'est possible avec ce chauffeur. Remettez-le en service ou retirez-le du véhicule."
+    );
+  });
+
+  it('warns when the driver permit does not allow the vehicle type', () => {
+    mockVehicle({ ...VEHICLE, driver: { ...VEHICLE.driver, status: 'actif', permit_category: 'D' } });
+    renderPage();
+
+    expect(within(screen.getByRole('region', { name: 'Chauffeur' })).getByRole('note')).toHaveTextContent(
+      "Permis non conforme — permis de catégorie D : un tracteur + semi-remorque exige la catégorie E. Les sorties de conteneur avec ce chauffeur seront refusées."
+    );
+  });
+
+  it('shows no warning for a driver in service with the right permit', () => {
+    mockVehicle({ ...VEHICLE, driver: { ...VEHICLE.driver, status: 'actif' } });
+    renderPage();
+
+    expect(within(screen.getByRole('region', { name: 'Chauffeur' })).queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('invites to assign a driver when there is none, in the dialog', async () => {
     mockVehicle({ ...VEHICLE, driver_id: null, driver: null });
     renderPage();

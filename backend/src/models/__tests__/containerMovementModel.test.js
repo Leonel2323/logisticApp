@@ -40,7 +40,71 @@ afterEach(() => {
 
 describe('read only', () => {
   it('exposes no write function: the history only grows through mark-processed / cancel-processing', () => {
-    expect(Object.keys(containerMovementModel).sort()).toEqual(['findAll', 'findByContainerId', 'findById']);
+    expect(Object.keys(containerMovementModel).sort()).toEqual(['findAll', 'findByContainerId', 'findById', 'findMission', 'findParties']);
+  });
+});
+
+describe('findParties — véhicule et chauffeur du mouvement, pour son rapport', () => {
+  it('names the vehicle (trailer, type) and the driver (phone in full, licence), never more', async () => {
+    const query = chain({
+      first: {
+        vehicle_id: 7,
+        plate_number: 'TRSRLT0018',
+        trailer_plate_number: 'SRCE0122',
+        vehicle_type: 'TRACTEUR_SEMI',
+        driver_id: 12,
+        first_name: 'Jean',
+        last_name: 'Mbarga',
+        phone: '+237699001122',
+        permit_number: 'CM-PL-001',
+      },
+    });
+    mockTables({ [TABLE]: [query] });
+
+    await expect(containerMovementModel.findParties(31)).resolves.toEqual({
+      vehicle: { id: 7, plate_number: 'TRSRLT0018', trailer_plate_number: 'SRCE0122', type: 'TRACTEUR_SEMI' },
+      driver: { id: 12, name: 'Jean Mbarga', phone: '+237699001122', permit_number: 'CM-PL-001' },
+    });
+    expect(query.where).toHaveBeenCalledWith('m.id', 31);
+    expect(query.leftJoin).toHaveBeenCalledWith('vehicles as v', 'v.id', 'm.vehicle_id');
+    expect(query.leftJoin).toHaveBeenCalledWith('drivers as d', 'd.id', 'm.driver_id');
+  });
+
+  it('returns no vehicle nor driver when the movement has none (or does not exist)', async () => {
+    mockTables({ [TABLE]: [chain({ first: { vehicle_id: null, driver_id: null } })] });
+    await expect(containerMovementModel.findParties(31)).resolves.toEqual({ vehicle: null, driver: null });
+
+    mockTables({ [TABLE]: [chain({ first: undefined })] });
+    await expect(containerMovementModel.findParties(99)).resolves.toEqual({ vehicle: null, driver: null });
+  });
+});
+
+describe('findMission — mission du véhicule ouverte par le mouvement', () => {
+  it('returns its dates and who ended it, with its state', async () => {
+    const query = chain({ first: { id: 4, started_at: '2026-10-19T09:00:00Z', ended_at: '2026-10-20T10:00:00Z', cancelled_at: null, ended_by_full_name: 'Alice Admin' } });
+    mockTables({ 'vehicle_missions as vm': [query] });
+
+    await expect(containerMovementModel.findMission(31)).resolves.toEqual({
+      id: 4,
+      started_at: '2026-10-19T09:00:00Z',
+      ended_at: '2026-10-20T10:00:00Z',
+      cancelled_at: null,
+      ended_by_full_name: 'Alice Admin',
+      state: 'ended',
+    });
+    expect(query.where).toHaveBeenCalledWith('vm.movement_id', 31);
+    expect(query.leftJoin).toHaveBeenCalledWith('users as u', 'u.id', 'vm.ended_by');
+  });
+
+  it('says whether the mission is open or cancelled, null without mission', async () => {
+    mockTables({ 'vehicle_missions as vm': [chain({ first: { id: 4, ended_at: null, cancelled_at: null } })] });
+    await expect(containerMovementModel.findMission(31)).resolves.toMatchObject({ state: 'open' });
+
+    mockTables({ 'vehicle_missions as vm': [chain({ first: { id: 4, ended_at: null, cancelled_at: '2026-10-20T10:00:00Z' } })] });
+    await expect(containerMovementModel.findMission(31)).resolves.toMatchObject({ state: 'cancelled' });
+
+    mockTables({ 'vehicle_missions as vm': [chain({ first: undefined })] });
+    await expect(containerMovementModel.findMission(31)).resolves.toBeNull();
   });
 });
 

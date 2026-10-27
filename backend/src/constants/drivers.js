@@ -50,7 +50,52 @@ function permitStatus(expiry, today = doualaToday()) {
   return { permit_status: daysLeft <= EXPIRY_WARNING_DAYS ? 'expiring' : 'valid', permit_days_left: daysLeft };
 }
 
+// Motifs d'une mise hors service, choisis par un responsable (migration 20261029000001). « Permis
+// expiré » n'en fait pas partie : il est constaté automatiquement dès le lendemain de l'échéance et
+// levé dès que le permis est renouvelé (rien n'est écrit en base).
+const DRIVER_STATUS_REASONS = Object.freeze(['conge', 'suspension', 'mise_a_pied', 'indisponibilite', 'accident', 'autre']);
+const AUTO_STATUS_REASON = 'permis_expire';
+// « Autre » se précise toujours ; pour les autres motifs, la précision est facultative.
+const REASONS_REQUIRING_NOTE = Object.freeze(['autre']);
+const STATUS_NOTE_MIN = 3;
+const STATUS_NOTE_MAX = 500;
+// Retour prévu (facultatif) : au plus deux ans, au-delà c'est une faute de frappe.
+const RETURN_MAX_DAYS = 730;
+
+/**
+ * Statut réel d'un chauffeur : celui qu'a posé un responsable, ou « inactif » automatiquement quand son
+ * permis a expiré (le jour de l'échéance compte encore). Le motif choisi prime sur l'automatique.
+ */
+function effectiveStatus(driver, today = doualaToday()) {
+  if (driver.status === 'inactif') return { status: 'inactif', status_reason: driver.status_reason ?? null, status_auto: false };
+  if (driver.permit_expiry && driver.permit_expiry < today) return { status: 'inactif', status_reason: AUTO_STATUS_REASON, status_auto: true };
+  return { status: 'actif', status_reason: null, status_auto: false };
+}
+
+// Catégorie de permis exigée par type de véhicule. Une seule catégorie est enregistrée par chauffeur :
+// la plus élevée de son permis (progression B → C → D → E). Camion porteur (plus de 3,5 t) : C au
+// moins ; tracteur + semi-remorque (ensemble articulé) : E.
+const VEHICLE_PERMIT_CATEGORIES = Object.freeze({
+  TRACTEUR_SEMI: Object.freeze(['E']),
+  PORTEUR: Object.freeze(['C', 'D', 'E']),
+});
+
+/** Le permis de cette catégorie permet-il de conduire ce type de véhicule ? (type non conduit : oui) */
+function permitFitsVehicle(category, vehicleType) {
+  const required = VEHICLE_PERMIT_CATEGORIES[vehicleType];
+  return !required || required.includes(category);
+}
+
 module.exports = {
+  DRIVER_STATUS_REASONS,
+  AUTO_STATUS_REASON,
+  REASONS_REQUIRING_NOTE,
+  STATUS_NOTE_MIN,
+  STATUS_NOTE_MAX,
+  RETURN_MAX_DAYS,
+  VEHICLE_PERMIT_CATEGORIES,
+  effectiveStatus,
+  permitFitsVehicle,
   DRIVER_STATUSES,
   DEFAULT_DRIVER_STATUS,
   PERMIT_CATEGORIES,

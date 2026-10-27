@@ -17,11 +17,13 @@ import CardAction from '../components/CardAction';
 import CardRow from '../components/CardRow';
 import EmptyState from '../components/EmptyState';
 import { DraftsButton } from '../components/DraftsNotice';
+import ExportMenu from '../components/ExportMenu';
 import {
   BookingRef,
   ContainerCategoryBadge,
   ContainerStateLabel,
   ContainerTypeTag,
+  MovementBadge,
   ProcessingBadge,
 } from '../components/ContainerBadges';
 import {
@@ -53,8 +55,15 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 
 const STATE_VALUES = CONTAINER_STATE_OPTIONS.map((option) => option.value);
 const STATUS_VALUES = PROCESSING_STATUS_OPTIONS.map((option) => option.value);
+// Dernier mouvement : IN = sur le parc, OUT = sorti (traité ou non).
+const MOVEMENT_VALUES = ['IN', 'OUT'];
 // Sélecteur segmenté : le filtre le plus utilisé, en un seul toucher.
-const STATUS_TABS = [{ value: '', label: 'Tous' }, { value: 'en_attente', label: 'En attente' }, { value: 'traite', label: 'Traités' }];
+const STATUS_TABS = [
+  { value: '', label: 'Tous' },
+  { value: 'en_attente', label: 'En attente' },
+  { value: 'en_cours', label: 'En cours' },
+  { value: 'traite', label: 'Traités' },
+];
 
 /**
  * Filtres lus dans l'URL, nettoyés : une URL modifiée à la main ne doit pas
@@ -68,6 +77,8 @@ function readFilters(searchParams) {
   if (CONTAINER_TYPE_VALUES.includes(type)) filters.type = type;
   const state = searchParams.get('state');
   if (STATE_VALUES.includes(state)) filters.state = state;
+  const movement = searchParams.get('movement');
+  if (MOVEMENT_VALUES.includes(movement)) filters.movement = movement;
   const category = searchParams.get('category');
   if (CONTAINER_CATEGORY_VALUES.includes(category)) filters.category = category;
   const bookingId = readId(searchParams.get('booking_id'));
@@ -77,11 +88,6 @@ function readFilters(searchParams) {
   const search = readText(searchParams.get('search'));
   if (search) filters.search = search;
   return { ...filters, ...readPagination(searchParams) };
-}
-
-/** Filtres de l'écran → paramètres de GET /containers (statut → is_processed). */
-function toQuery({ status, ...filters }) {
-  return status ? { is_processed: status === 'traite', ...filters } : filters;
 }
 
 function countLabel(total) {
@@ -108,7 +114,7 @@ export default function Containers() {
   const { filters, updateParams, handleFilterChange, resetFilters } = useListParams(readFilters);
   const hasFilters = Object.keys(filters).some((key) => key !== 'page' && key !== 'limit');
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useContainers(toQuery(filters));
+  const { data, isLoading, isFetching, isError, error, refetch } = useContainers(filters);
   const deleteContainer = useDeleteContainer();
   const stats = useContainerListStats();
   const bookingSearch = useBookingSearch(filters.booking_id ?? '');
@@ -146,11 +152,14 @@ export default function Containers() {
     { key: 'category', label: 'Catégorie', type: 'select', options: CONTAINER_CATEGORY_OPTIONS, placeholder: 'Toutes les catégories' },
   ];
 
-  // Indicateurs : tous les conteneurs (pas la page filtrée) ; un clic filtre la liste par état.
+  // Indicateurs : tous les conteneurs (pas la page filtrée) ; un clic filtre la liste par état ou par
+  // dernier mouvement (les deux se combinent) ; « Total » retire l'un et l'autre.
   const kpi = stats.data;
   const kpiLoading = stats.isLoading;
   const kpiValue = (value) => (stats.isError ? '—' : (value ?? 0));
   const toggleState = (state) => handleFilterChange('state', filters.state === state ? '' : state);
+  const toggleMovement = (movement) => handleFilterChange('movement', filters.movement === movement ? '' : movement);
+  const showAll = () => updateParams({ state: '', movement: '', page: 1 });
 
   const actions = (container) => ({
     canEdit: canEditContainer(can, user, container),
@@ -223,11 +232,13 @@ export default function Containers() {
       ),
     },
     {
-      key: 'arrival_datetime',
-      label: 'Arrivée',
-      render: (container) => <span className="tabular-nums text-slate-700">{formatDateTime(container.arrival_datetime)}</span>,
+      // Dernier mouvement du conteneur : IN (arrivée) ou OUT (sortie), avec sa date. L'arrivée reste
+      // affichée sur la fiche du conteneur et dans les bookings.
+      key: 'last_movement_type',
+      label: 'Mouvement',
+      render: (container) => <MovementBadge type={container.last_movement_type} at={container.last_movement_at} formatDate={formatDateTime} />,
     },
-    { key: 'is_processed', label: 'Statut', render: (container) => <ProcessingBadge container={container} /> },
+    { key: 'status', label: 'Statut', render: (container) => <ProcessingBadge container={container} /> },
     {
       key: 'actions',
       label: 'Actions',
@@ -271,24 +282,29 @@ export default function Containers() {
             )}
           </p>
         </div>
-        {canCreate && (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <DraftsButton resource="containers" />
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-            >
-              <PlusIcon className="h-4 w-4" />
-              Nouveau conteneur
-            </button>
-          </div>
-        )}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {/* Export : pour tout compte qui lit le module ; le serveur revérifie le droit. */}
+          <ExportMenu module="containers" filters={filters} empty={data?.pagination?.total === 0} />
+          {canCreate && (
+            <>
+              <DraftsButton resource="containers" />
+              <button
+                type="button"
+                onClick={openCreate}
+                className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+              >
+                <PlusIcon className="h-4 w-4" />
+                Nouveau conteneur
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <section aria-label="Indicateurs des conteneurs" className="mt-6">
-        {/* Téléphone : le total sur toute la largeur, Pleins et Vides côte à côte. */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
+        {/* Téléphone et tablette : le total sur toute la largeur, puis Pleins / Vides et IN / OUT par paires ;
+            grand écran : une seule rangée. */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-4 lg:[&>*:first-child]:col-span-1">
           <StatCard
             variant="kpi"
             label="Total conteneurs"
@@ -297,8 +313,8 @@ export default function Containers() {
             icon={<ContainerIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
             tone="slate"
             loading={kpiLoading}
-            active={!filters.state}
-            onClick={() => handleFilterChange('state', '')}
+            active={!filters.state && !filters.movement}
+            onClick={showAll}
           />
           <StatCard
             variant="kpi"
@@ -322,6 +338,29 @@ export default function Containers() {
             active={filters.state === 'VIDE'}
             onClick={() => toggleState('VIDE')}
           />
+          {/* Mêmes couleurs que les badges de mouvement : IN vert, OUT bleu ciel. */}
+          <StatCard
+            variant="kpi"
+            label="IN · sur le parc"
+            value={kpiValue(kpi?.by_movement?.IN)}
+            hint={kpi ? share(kpi.by_movement?.IN ?? 0, kpi.total) : undefined}
+            icon={<ArrowInIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="emerald"
+            loading={kpiLoading}
+            active={filters.movement === 'IN'}
+            onClick={() => toggleMovement('IN')}
+          />
+          <StatCard
+            variant="kpi"
+            label="OUT · sortis"
+            value={kpiValue(kpi?.by_movement?.OUT)}
+            hint={kpi ? `dont ${kpi.by_status?.traite ?? 0} traité${(kpi.by_status?.traite ?? 0) > 1 ? 's' : ''}` : undefined}
+            icon={<ArrowOutIcon className="h-4 w-4 sm:h-5 sm:w-5" />}
+            tone="sky"
+            loading={kpiLoading}
+            active={filters.movement === 'OUT'}
+            onClick={() => toggleMovement('OUT')}
+          />
         </div>
         {stats.isError && (
           <p role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-700">
@@ -337,7 +376,7 @@ export default function Containers() {
         )}
       </section>
 
-      <div role="group" aria-label="Filtrer par statut" className="mt-4 grid grid-cols-3 gap-1 rounded-lg bg-slate-200/70 p-1 sm:inline-grid sm:w-auto">
+      <div role="group" aria-label="Filtrer par statut" className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-200/70 p-1 sm:inline-grid sm:w-auto sm:grid-flow-col">
         {STATUS_TABS.map((tab) => {
           const active = (filters.status ?? '') === tab.value;
           return (
@@ -504,10 +543,8 @@ function ContainerCard({ container, linkState, formState, canEdit, canDelete, on
             </span>
           </CardRow>
         )}
-        <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Arrivée">
-          <span className={`tabular-nums ${container.arrival_datetime ? 'text-slate-700' : 'text-slate-500'}`}>
-            {container.arrival_datetime ? formatDateTime(container.arrival_datetime) : 'Arrivée non renseignée'}
-          </span>
+        <CardRow icon={<ClockIcon className="h-4 w-4" />} label="Mouvement">
+          <MovementBadge type={container.last_movement_type} at={container.last_movement_at} formatDate={formatDateTime} />
         </CardRow>
         {container.merchandise && (
           <CardRow icon={<PackageIcon className="h-4 w-4" />} label="Marchandise">

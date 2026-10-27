@@ -18,6 +18,7 @@ import EmptyState from '../components/EmptyState';
 import AssignDriverDialog from '../components/AssignDriverDialog';
 import { PlateLink, TrailerPlate, VehicleStatusBadge, VehicleTypeBadge } from '../components/VehicleBadges';
 import { DraftsButton } from '../components/DraftsNotice';
+import ExportMenu from '../components/ExportMenu';
 import {
   AlertIcon,
   CheckCircleIcon,
@@ -187,38 +188,21 @@ export default function Vehicles() {
     {
       key: 'plate_number',
       label: 'Immatriculation',
-      render: (vehicle) => (
-        <div className="min-w-0">
-          <PlateLink vehicle={vehicle} state={linkState} />
-          <TrailerPlate vehicle={vehicle} />
-          <p className="text-xs text-slate-500">{missionsLabel(vehicle.missions_count)}</p>
-        </div>
-      ),
-    },
-    { key: 'type', label: 'Type', render: (vehicle) => <VehicleTypeBadge type={vehicle.type} wrap /> },
-    {
-      key: 'model',
-      label: 'Véhicule',
-      // Marque et modèle, puis année et kilométrage : une colonne au lieu de trois (le tableau
-      // tient dans un écran de 1440 px, menu compris).
+      // Marque, modèle, année et kilométrage sous la plaque, seulement s'ils sont connus : une colonne
+      // à part restait vide (« Non renseignés ») pour la flotte importée. Le détail est sur la fiche.
       render: (vehicle) => {
-        const label = vehicleLabel(vehicle);
-        const specs = [vehicle.year, formatMileage(vehicle.mileage)].filter(Boolean).join(' · ');
-        if (!label && !specs) return <span className="text-slate-500">Non renseignés</span>;
+        const details = [vehicleLabel(vehicle), vehicle.year, formatMileage(vehicle.mileage)].filter(Boolean).join(' · ');
         return (
           <div className="min-w-0">
-            {label ? (
-              <span className="block max-w-40 truncate text-slate-700" title={label}>
-                {label}
-              </span>
-            ) : (
-              <span className="block text-slate-500">Marque non renseignée</span>
-            )}
-            {specs && <span className="block text-xs tabular-nums text-slate-500">{specs}</span>}
+            <PlateLink vehicle={vehicle} state={linkState} />
+            <TrailerPlate vehicle={vehicle} />
+            {details && <p className="max-w-56 text-xs tabular-nums text-slate-600">{details}</p>}
+            <p className="text-xs text-slate-500">{missionsLabel(vehicle.missions_count)}</p>
           </div>
         );
       },
     },
+    { key: 'type', label: 'Type', render: (vehicle) => <VehicleTypeBadge type={vehicle.type} wrap /> },
     { key: 'driver', label: 'Chauffeur', render: (vehicle) => <DriverSummary driver={vehicle.driver} /> },
     { key: 'status', label: 'Statut', render: (vehicle) => <VehicleStatusBadge status={vehicle.status} /> },
     {
@@ -279,19 +263,23 @@ export default function Vehicles() {
             )}
           </p>
         </div>
-        {canCreate && (
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <DraftsButton resource="vehicles" />
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
-            >
-              <PlusIcon className="h-4 w-4" />
-              Nouveau véhicule
-            </button>
-          </div>
-        )}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {/* Export : pour tout compte qui lit le module ; le serveur revérifie le droit. */}
+          <ExportMenu module="vehicles" filters={toQuery(filters)} empty={data?.pagination?.total === 0} />
+          {canCreate && (
+            <>
+              <DraftsButton resource="vehicles" />
+              <button
+                type="button"
+                onClick={openCreate}
+                className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 active:bg-slate-950 sm:w-auto ${FOCUS_RING}`}
+              >
+                <PlusIcon className="h-4 w-4" />
+                Nouveau véhicule
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <section aria-label="Indicateurs de la flotte" className="mt-6">

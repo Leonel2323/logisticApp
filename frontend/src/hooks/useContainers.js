@@ -10,10 +10,14 @@ import {
 import { todayInDouala } from '../utils/date';
 import { BOOKING_LIST_STATS_KEY, bookingStatsKey } from './useBookings';
 import { retryUnlessNotFound } from './queryRetry';
+import i18n from '../i18n';
 
 // Clé du détail : l'id arrive en texte depuis l'URL ("7") et en nombre depuis
 // l'API (7). Normalisé, sinon une mutation ne retrouve pas le détail en cache.
 export const containerKey = (id) => ['container', String(id)];
+
+// Bons de sortie d'un conteneur : rangés sous la fiche (invalider la fiche rafraîchit aussi ses bons).
+export const exitDocumentsKey = (id) => [...containerKey(id), 'exit-documents'];
 
 // Cartes de la liste (conteneurs par état, à traiter).
 export const CONTAINER_LIST_STATS_KEY = ['container-list-stats'];
@@ -29,8 +33,9 @@ function invalidateDependents(queryClient) {
 }
 
 // Un traitement avec véhicule ouvre sa mission (véhicule « en mission ») ; son annulation la
-// libère : véhicules (listes, indicateurs, fiches et missions) et chauffeurs à rafraîchir.
-const VEHICLE_DEPENDENTS = [['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver']];
+// libère : véhicules (listes, indicateurs, fiches et missions) et chauffeurs à rafraîchir. Une
+// sortie peut aussi affecter durablement le chauffeur au véhicule : indicateurs des chauffeurs compris.
+const VEHICLE_DEPENDENTS = [['vehicles'], ['vehicle-stats'], ['vehicle'], ['drivers'], ['driver-stats'], ['driver']];
 
 function invalidateVehicles(queryClient) {
   VEHICLE_DEPENDENTS.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
@@ -96,16 +101,21 @@ export function useDeleteContainer() {
   });
 }
 
-export function useMarkContainerProcessed() {
+/**
+ * Sortie d'un conteneur (OUT) avec son bon de sortie. Variables : { id, data } et, depuis le détail d'un
+ * booking, { bookingId, type } pour mettre ses stats à jour tout de suite quand la sortie termine le
+ * traitement. `inlineError` : la fenêtre de sortie affiche elle-même le refus, sans notification en double.
+ * Le résultat { container, exit_document } est rendu à la fenêtre : elle propose télécharger, imprimer, partager.
+ */
+export function useExitContainer() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
-  // Variables : { id, data } et, depuis le détail d'un booking, { bookingId, type }
-  // pour mettre ses stats à jour immédiatement (sans attendre le serveur). `inlineError` :
-  // l'écran affiche lui-même le refus (fenêtre de traitement), sans notification en double.
   return useMutation({
-    mutationFn: ({ id, data }) => containerService.markContainerProcessed(id, data),
-    onMutate: async ({ id, bookingId, type }) => {
+    mutationFn: ({ id, data }) => containerService.exitContainer(id, data),
+    onMutate: async ({ id, bookingId, type, data }) => {
+      // Seule une sortie qui TRAITE le conteneur fait bouger les stats du booking : sinon il est « en cours ».
+      if (!data?.processed) return {};
       const statsKey = bookingStatsKey(bookingId);
       await queryClient.cancelQueries({ queryKey: ['containers'] });
       if (bookingId) await queryClient.cancelQueries({ queryKey: statsKey });
@@ -119,19 +129,76 @@ export function useMarkContainerProcessed() {
 
       return { previousLists, previousStats, statsKey };
     },
-    onSuccess: () => {
-      showToast('Conteneur marqué comme traité.', 'success');
-    },
     onError: (err, { inlineError }, context) => {
       context?.previousLists?.forEach(([key, list]) => queryClient.setQueryData(key, list));
       if (context?.previousStats) queryClient.setQueryData(context.statsKey, context.previousStats);
-      if (!inlineError) showToast(err.message || 'Impossible de marquer le conteneur comme traité.', 'error');
+      if (!inlineError) showToast(err.message || i18n.t('exits:errors.exit'), 'error');
     },
     // Succès ou échec : on resynchronise avec le serveur, qui reste la référence.
     onSettled: (_result, _error, { id, data }) => {
       invalidateDependents(queryClient);
       queryClient.invalidateQueries({ queryKey: containerKey(id) });
+      queryClient.invalidateQueries({ queryKey: exitDocumentsKey(id) });
       if (data?.vehicle_id) invalidateVehicles(queryClient);
+    },
+  });
+}
+
+/** Marque « traité » un conteneur déjà sorti, sans nouveau mouvement. Variables : { id } et { bookingId, type }. */
+export function useMarkContainerTreated() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id }) => containerService.markContainerTreated(id),
+    onSuccess: (_result, { id, bookingId, type }) => {
+      queryClient.setQueriesData({ queryKey: ['containers'] }, (list) => markContainerProcessedInList(list, id));
+      if (bookingId) {
+        const statsKey = bookingStatsKey(bookingId);
+        const stats = queryClient.getQueryData(statsKey);
+        if (stats) queryClient.setQueryData(statsKey, applyProcessedContainer(stats, type));
+      }
+      showToast(i18n.t('exits:toasts.treated'), 'success');
+    },
+    onSettled: (_result, _error, { id }) => {
+      invalidateDependents(queryClient);
+      queryClient.invalidateQueries({ queryKey: containerKey(id) });
+    },
+  });
+}
+
+/** Retour sur le parc d'un conteneur sorti sans être traité : il reste « en cours », la mission du véhicule se termine. */
+export function useReturnContainer() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, data }) => containerService.returnContainer(id, data),
+    onSuccess: () => showToast(i18n.t('exits:toasts.returned'), 'success'),
+    onSettled: (_result, _error, { id }) => {
+      invalidateDependents(queryClient);
+      queryClient.invalidateQueries({ queryKey: containerKey(id) });
+      invalidateVehicles(queryClient);
+    },
+  });
+}
+
+/**
+ * Annule la dernière sortie (admin, supervisor), motif obligatoire : le bon de sortie est annulé avec elle.
+ * Pas d'affichage anticipé : le serveur peut refuser, la boîte de dialogue affiche alors la raison.
+ */
+export function useCancelContainerExit() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ id, reason }) => containerService.cancelContainerExit(id, reason),
+    onSuccess: (_result, { id }) => {
+      showToast(i18n.t('exits:toasts.exitCancelled'), 'success');
+      invalidateDependents(queryClient);
+      queryClient.invalidateQueries({ queryKey: containerKey(id) });
+      queryClient.invalidateQueries({ queryKey: exitDocumentsKey(id) });
+      invalidateVehicles(queryClient);
     },
   });
 }
@@ -167,6 +234,8 @@ export function useCancelContainerProcessing() {
       showToast('Traitement annulé : le conteneur est de nouveau à traiter.', 'success');
       invalidateDependents(queryClient);
       queryClient.invalidateQueries({ queryKey: containerKey(id) });
+      // Le bon de sortie de la sortie annulée est annulé avec elle.
+      queryClient.invalidateQueries({ queryKey: exitDocumentsKey(id) });
       // La mission née du traitement est annulée (et son véhicule libéré s'il était en route).
       invalidateVehicles(queryClient);
     },

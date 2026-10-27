@@ -8,7 +8,7 @@ export function me() {
   return api.get('/auth/me');
 }
 
-/** Mon profil : seul le nom se modifie (rôle, statut, délégation : admin). */
+/** Mon profil : le nom et la langue se modifient (rôle, statut, délégation : admin). */
 export function updateProfile(data) {
   return api.patch('/auth/me', data);
 }

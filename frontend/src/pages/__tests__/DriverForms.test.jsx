@@ -97,12 +97,14 @@ beforeEach(() => {
 });
 
 describe('DriverNew', () => {
-  it('starts on the first name, with the default status and the breadcrumb', () => {
+  it('starts on the first name, never asks for a status, and shows the breadcrumb', () => {
     renderAt('/drivers/new');
 
     expect(screen.getByRole('heading', { level: 1, name: 'Nouveau chauffeur' })).toBeInTheDocument();
     expect(field('Prénom')).toHaveFocus();
-    expect(field('Statut')).toHaveValue('actif');
+    // Un chauffeur est créé en service ; la mise hors service se fait depuis sa fiche, avec un motif.
+    expect(screen.queryByLabelText(/^Statut/)).not.toBeInTheDocument();
+    expect(screen.getByText('Camion porteur : catégorie C, D ou E · Tracteur + semi-remorque : catégorie E.')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Chauffeurs' })).toHaveAttribute('href', '/drivers');
   });
 
@@ -200,7 +202,6 @@ describe('DriverNew', () => {
       permit_number: 'CM-PL000010',
       permit_category: 'D',
       permit_expiry: FUTURE,
-      status: 'actif',
     });
     expect(h.showToast).toHaveBeenCalledWith('Chauffeur « Awa Ndiaye » créé.');
     expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ from: '/drivers?status=actif' });
@@ -280,7 +281,7 @@ describe('DriverEdit', () => {
     expect(field('Numéro de permis')).toHaveValue('CM-PL-000001');
     expect(field('Catégorie')).toHaveValue('C');
     expect(field("Date d'expiration")).toHaveValue(FUTURE);
-    expect(field('Statut')).toHaveValue('actif');
+    expect(screen.queryByLabelText(/^Statut/)).not.toBeInTheDocument();
   });
 
   it('sends only the changed fields, an emptied phone as null', async () => {
@@ -369,17 +370,45 @@ describe('DriverEdit', () => {
     await waitFor(() => expect(h.updateMutateAsync).toHaveBeenCalledWith({ id: 4, data: { first_name: 'Jeannot' } }));
   });
 
-  it('places the refusal to deactivate a driver who drives under the status field', async () => {
+  it('refuses a category that no longer allows the vehicle the driver drives', async () => {
+    mockDriver({ ...DRIVER, permit_category: 'E', vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' } });
+    renderAt('/drivers/4/edit');
+
+    expect(screen.getByText(/Conduit TRSRLT0018 \(tracteur \+ semi-remorque\) : catégorie E exigée\./)).toBeInTheDocument();
+    await userEvent.selectOptions(field('Catégorie'), 'D');
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    const error = await screen.findByText(
+      'Avec la catégorie D, Jean Mbarga ne pourrait plus conduire TRSRLT0018 (catégorie E exigée) : retirez-le d’abord de ce véhicule.',
+      { selector: 'p' }
+    );
+    expect(field('Catégorie')).toHaveAttribute('aria-describedby', expect.stringContaining(error.id));
+    expect(h.updateMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('lets a non-compliant saved category be fixed, or the rest of the record be edited', async () => {
+    mockDriver({ ...DRIVER, permit_category: 'C', vehicle: { id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' } });
+    renderAt('/drivers/4/edit');
+
+    await userEvent.clear(field('Prénom'));
+    await userEvent.type(field('Prénom'), 'Jeannot');
+    await userEvent.selectOptions(field('Catégorie'), 'E');
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
+
+    await waitFor(() => expect(h.updateMutateAsync).toHaveBeenCalledWith({ id: 4, data: { first_name: 'Jeannot', permit_category: 'E' } }));
+  });
+
+  it('places a server refusal about the category under the category field', async () => {
     h.updateMutateAsync.mockRejectedValue(
-      new Error('Jean Mbarga conduit le véhicule TRSRLT0018 : retirez-le de ce véhicule avant de le passer en « inactif ».')
+      new Error('Le permis de Jean Mbarga (catégorie D) ne permet pas de conduire un tracteur + semi-remorque : catégorie E exigée.')
     );
     renderAt('/drivers/4/edit');
 
-    await userEvent.selectOptions(field('Statut'), 'inactif');
+    await userEvent.selectOptions(field('Catégorie'), 'D');
     await userEvent.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }));
 
-    const error = await screen.findByText(/avant de le passer en « inactif »/, { selector: 'p' });
-    expect(field('Statut')).toHaveAttribute('aria-describedby', error.id);
+    const error = await screen.findByText(/ne permet pas de conduire un tracteur/, { selector: 'p' });
+    expect(field('Catégorie')).toHaveAttribute('aria-describedby', expect.stringContaining(error.id));
   });
 
   it('waits for fresh data before filling the form', () => {

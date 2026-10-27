@@ -248,12 +248,20 @@ describe('create', () => {
     });
   });
 
-  it('accepts a driver created inactive', async () => {
-    db.fake.when(INSERT, [{ ...DRIVER, status: 'inactif' }]);
+  it('refuses a driver created out of service (400): the reason is given from his record', async () => {
+    await expect(driverModel.create({ ...VALID, status: 'inactif' })).rejects.toMatchObject({
+      status: 400,
+      message: 'Un nouveau chauffeur est enregistré en service : mettez-le hors service ensuite depuis sa fiche, avec un motif.',
+    });
+    expect(db.fake.find(INSERT)).toHaveLength(0);
+  });
 
-    await driverModel.create({ ...VALID, status: 'inactif' });
+  it('never writes the out-of-service fields from a creation form', async () => {
+    db.fake.when(INSERT, [{ ...DRIVER }]);
 
-    expect(db.fake.find(INSERT)[0].bindings).toContain('inactif');
+    await driverModel.create({ ...VALID, status_reason: 'conge', status_note: 'x', status_changed_by: 1 });
+
+    expect(db.fake.find(INSERT)[0].sql).not.toMatch(/status_reason|status_note|status_changed_by/);
   });
 });
 
@@ -370,21 +378,214 @@ describe('update', () => {
     await expect(driverModel.update(4, { phone: '12' })).rejects.toMatchObject({ status: 400 });
   });
 
-  it('refuses to deactivate a driver who drives a vehicle (409)', async () => {
-    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(DRIVER_VEHICLE, [{ id: 7, plate_number: 'TRSRLT0018' }]);
+  it('refuses a status change from the edit form (400): it goes through the out-of-service actions', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]);
 
     await expect(driverModel.update(4, { status: 'inactif' })).rejects.toMatchObject({
+      status: 400,
+      message: 'Le statut se change avec « Mettre hors service » ou « Remettre en service » : le motif est enregistré.',
+    });
+    db.fake.reset();
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, status: 'inactif', status_reason: 'conge' }]);
+    await expect(driverModel.update(4, { status: 'actif' })).rejects.toMatchObject({ status: 400 });
+    expect(db.fake.find(UPDATE)).toHaveLength(0);
+  });
+
+  it('accepts the current status sent back unchanged, without writing it', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(UPDATE, [{ ...DRIVER, first_name: 'Paul' }]);
+
+    await driverModel.update(4, { status: 'actif', first_name: 'Paul' });
+
+    expect(db.fake.find(UPDATE)[0].bindings).toEqual(['Paul', 4]);
+  });
+
+  it('refuses a permit category that no longer allows the vehicle the driver drives (409)', async () => {
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, permit_category: 'E' }]).when(DRIVER_VEHICLE, [{ id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' }]);
+
+    await expect(driverModel.update(4, { permit_category: 'C' })).rejects.toMatchObject({
       status: 409,
-      message: 'Jean Mbarga conduit le véhicule TRSRLT0018 : retirez-le de ce véhicule avant de le passer en « inactif ».',
+      message:
+        'Jean Mbarga conduit le véhicule TRSRLT0018 : le permis de Jean Mbarga (catégorie C) ne permet pas de conduire un tracteur + semi-remorque : ' +
+        'catégorie E exigée. Retirez-le de ce véhicule ou corrigez la catégorie.',
     });
     expect(db.fake.find(UPDATE)).toHaveLength(0);
   });
 
-  it('deactivates and reactivates a driver without vehicle', async () => {
-    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(UPDATE, [{ ...DRIVER, status: 'inactif' }]);
+  it('accepts a category that still allows the vehicle, or a driver without vehicle', async () => {
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, permit_category: 'E' }]).when(DRIVER_VEHICLE, [{ id: 7, plate_number: 'LT123AB', type: 'PORTEUR', status: 'disponible' }]).when(UPDATE, [DRIVER]);
 
-    await expect(driverModel.update(4, { status: 'inactif' })).resolves.toMatchObject({ status: 'inactif' });
-    expect(db.fake.find(UPDATE)[0].bindings).toEqual(['inactif', 4]);
+    await driverModel.update(4, { permit_category: 'C' });
+
+    expect(db.fake.find(UPDATE)).toHaveLength(1);
+  });
+
+  it('puts back in service a driver stopped by his expired permit as soon as it is renewed', async () => {
+    const expired = { ...DRIVER, permit_expiry: '2026-10-01' };
+    db.fake.when(SELECT_ACTIVE, [expired]).when(UPDATE, [{ ...expired, permit_expiry: '2031-10-01' }]);
+
+    await expect(driverModel.update(4, { permit_expiry: '2031-10-01' })).resolves.toMatchObject({ status: 'actif', status_reason: null, status_auto: false });
+  });
+});
+
+describe('effective status in what the API returns', () => {
+  it('shows a driver whose permit expired as out of service, automatically, with its reason', async () => {
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, permit_expiry: '2026-10-13' }]).when(UPDATE, [{ ...DRIVER, permit_expiry: '2026-10-13', first_name: 'Paul' }]);
+
+    await expect(driverModel.update(4, { first_name: 'Paul' })).resolves.toMatchObject({
+      status: 'inactif',
+      status_reason: 'permis_expire',
+      status_auto: true,
+      permit_status: 'expired',
+    });
+  });
+});
+
+describe('setOutOfService', () => {
+  const OUT = /^update "drivers" set "status" = \$1/;
+  const LOCKED = /^select \* from "drivers" where "id" = \$1 and "deleted_at" is null limit \$2 for update/;
+
+  it('returns null for a missing driver', async () => {
+    await expect(driverModel.setOutOfService(99, { reason: 'conge' }, 1)).resolves.toBeNull();
+    expect(db.fake.find(OUT)).toHaveLength(0);
+  });
+
+  it('records the reason, the details, the expected return, when and by whom — locking the driver', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(OUT, [{ ...DRIVER, status: 'inactif', status_reason: 'conge', status_note: 'Congé annuel', status_until: '2026-11-02' }]);
+
+    const driver = await driverModel.setOutOfService(4, { reason: 'conge', note: '  Congé annuel ', until: '2026-11-02' }, 12);
+
+    const { sql, bindings } = db.fake.find(OUT)[0];
+    expect(sql).toBe(
+      'update "drivers" set "status" = $1, "status_reason" = $2, "status_note" = $3, "status_until" = $4, "status_changed_at" = CURRENT_TIMESTAMP, ' +
+        '"status_changed_by" = $5 where "id" = $6 and "deleted_at" is null returning *'
+    );
+    expect(bindings).toEqual(['inactif', 'conge', 'Congé annuel', '2026-11-02', 12, 4]);
+    expect(driver).toMatchObject({ status: 'inactif', status_reason: 'conge', status_auto: false, previous_vehicle: null, previous: { status: 'actif', status_reason: null } });
+    expect(db.fake.find(LOCKED)).toHaveLength(1);
+    expect(db.fake.sql().at(-1)).toBe('COMMIT;');
+  });
+
+  it('stores an empty note and no return date as null', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(OUT, [{ ...DRIVER, status: 'inactif', status_reason: 'accident' }]);
+
+    await driverModel.setOutOfService(4, { reason: 'accident', note: '  ' }, 12);
+
+    expect(db.fake.find(OUT)[0].bindings).toEqual(['inactif', 'accident', null, null, 12, 4]);
+  });
+
+  it.each([
+    [{ reason: 'permis_expire' }, 'Motif invalide : « permis_expire ». Motifs possibles : Congé, Suspension, Mise à pied, Indisponibilité temporaire, Accident, Autre motif.'],
+    [{ reason: '' }, 'Le motif est obligatoire.'],
+    [{ reason: 'autre' }, 'Précisez le motif « Autre » (3 caractères au moins).'],
+    [{ reason: 'autre', note: 'ab' }, 'Précisez le motif « Autre » (3 caractères au moins).'],
+    [{ reason: 'conge', note: 'x'.repeat(501) }, 'La précision ne doit pas dépasser 500 caractères.'],
+    [{ reason: 'conge', until: '2026-10-13' }, 'Le retour prévu (13/10/2026) est déjà passé : choisissez une date à partir du 14/10/2026.'],
+    [{ reason: 'conge', until: '2026-02-30' }, 'Date de retour prévu invalide : « 2026-02-30 ». Format attendu : AAAA-MM-JJ.'],
+    [{ reason: 'conge', until: '2028-10-14' }, 'Le retour prévu (14/10/2028) est trop lointain : deux ans au plus.'],
+  ])('refuses %j (400)', async (input, message) => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]);
+
+    await expect(driverModel.setOutOfService(4, input, 12)).rejects.toMatchObject({ status: 400, message });
+    expect(db.fake.find(OUT)).toHaveLength(0);
+  });
+
+  it('accepts a return expected today, which is the earliest', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(OUT, [{ ...DRIVER, status: 'inactif', status_reason: 'conge' }]);
+
+    await driverModel.setOutOfService(4, { reason: 'conge', until: '2026-10-14' }, 12);
+
+    expect(db.fake.find(OUT)[0].bindings).toContain('2026-10-14');
+  });
+
+  it('refuses a driver who drives a vehicle unless he is released from it (409)', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(DRIVER_VEHICLE, [{ id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' }]);
+
+    await expect(driverModel.setOutOfService(4, { reason: 'conge' }, 12)).rejects.toMatchObject({
+      status: 409,
+      message: 'Jean Mbarga conduit le véhicule TRSRLT0018 : retirez-le de ce véhicule pour le mettre hors service.',
+    });
+    expect(db.fake.find(OUT)).toHaveLength(0);
+    expect(db.fake.sql().at(-1)).toBe('ROLLBACK');
+  });
+
+  it('releases the vehicle in the same transaction when asked, the vehicle locked first', async () => {
+    db.fake
+      .when(SELECT_ACTIVE, [DRIVER])
+      .when(DRIVER_VEHICLE, [{ id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'disponible' }])
+      .when(UPDATE_VEHICLE, 1)
+      .when(OUT, [{ ...DRIVER, status: 'inactif', status_reason: 'suspension' }]);
+
+    const driver = await driverModel.setOutOfService(4, { reason: 'suspension', release_vehicle: true }, 12);
+
+    expect(driver).toMatchObject({ vehicle: null, previous_vehicle: { id: 7, plate_number: 'TRSRLT0018' } });
+    const sql = db.fake.sql();
+    const vehicleLock = sql.findIndex((text) => /^select "id", "plate_number", "type", "status" from "vehicles" .* for update$/.test(text));
+    const driverLock = sql.findIndex((text) => LOCKED.test(text));
+    expect(vehicleLock).toBeGreaterThan(-1);
+    expect(vehicleLock).toBeLessThan(driverLock);
+    expect(db.fake.find(UPDATE_VEHICLE)[0].sql).toMatch(/^update "vehicles" set "driver_id" = \$1 where "id" = \$2 and "deleted_at" is null/);
+  });
+
+  it('refuses while the vehicle is on a mission (409), even with the release asked', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(DRIVER_VEHICLE, [{ id: 7, plate_number: 'TRSRLT0018', type: 'TRACTEUR_SEMI', status: 'en_mission' }]);
+
+    await expect(driverModel.setOutOfService(4, { reason: 'accident', release_vehicle: true }, 12)).rejects.toMatchObject({
+      status: 409,
+      message: 'Jean Mbarga est en mission avec le véhicule TRSRLT0018 : terminez la mission avant de le mettre hors service.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
+  it('changes the reason or the expected return of a driver already out of service', async () => {
+    const out = { ...DRIVER, status: 'inactif', status_reason: 'conge', status_until: '2026-10-20' };
+    db.fake.when(SELECT_ACTIVE, [out]).when(OUT, [{ ...out, status_until: '2026-10-30' }]);
+
+    const driver = await driverModel.setOutOfService(4, { reason: 'conge', until: '2026-10-30' }, 12);
+
+    expect(driver.previous).toEqual({ status: 'inactif', status_reason: 'conge' });
+  });
+});
+
+describe('putBackInService', () => {
+  const BACK = /^update "drivers" set "status" = \$1, "status_reason" = \$2/;
+
+  it('returns null for a missing driver', async () => {
+    await expect(driverModel.putBackInService(99, 12)).resolves.toBeNull();
+  });
+
+  it('clears the reason and records when and by whom', async () => {
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, status: 'inactif', status_reason: 'conge', status_note: 'x', status_until: '2026-10-20' }]).when(BACK, [DRIVER]);
+
+    const driver = await driverModel.putBackInService(4, 12);
+
+    const { sql, bindings } = db.fake.find(BACK)[0];
+    expect(sql).toBe(
+      'update "drivers" set "status" = $1, "status_reason" = $2, "status_note" = $3, "status_until" = $4, "status_changed_at" = CURRENT_TIMESTAMP, ' +
+        '"status_changed_by" = $5 where "id" = $6 and "deleted_at" is null returning *'
+    );
+    expect(bindings).toEqual(['actif', null, null, null, 12, 4]);
+    expect(driver).toMatchObject({ status: 'actif', previous: { status: 'inactif', status_reason: 'conge' } });
+    expect(db.fake.find(SELECT_ACTIVE)[0].sql).toMatch(/for update$/);
+  });
+
+  it('refuses a driver already in service (409)', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]);
+
+    await expect(driverModel.putBackInService(4, 12)).rejects.toMatchObject({ status: 409, message: 'Jean Mbarga est déjà en service.' });
+  });
+
+  it('refuses while the permit has expired (409): it must be renewed first, whatever the reason', async () => {
+    const message = "Le permis de Jean Mbarga a expiré le 01/10/2026 : enregistrez d'abord le permis renouvelé (Modifier), il sera alors remis en service.";
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, permit_expiry: '2026-10-01' }]);
+    await expect(driverModel.putBackInService(4, 12)).rejects.toMatchObject({ status: 409, message });
+
+    db.fake.reset();
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, status: 'inactif', status_reason: 'conge', permit_expiry: '2026-10-01' }]);
+    await expect(driverModel.putBackInService(4, 12)).rejects.toMatchObject({
+      status: 409,
+      message: "Le permis de Jean Mbarga a expiré le 01/10/2026 : enregistrez d'abord le permis renouvelé (Modifier) avant de le remettre en service.",
+    });
+    expect(db.fake.find(BACK)).toHaveLength(0);
   });
 });
 
@@ -404,15 +605,18 @@ describe('findByPermitNumber', () => {
 });
 
 describe('findAll — véhicule actuel de chaque chauffeur', () => {
-  it('names the active vehicle of each driver, sorted by name, without deleted drivers', async () => {
-    db.fake.when(/from "drivers"/, [{ id: 4, first_name: 'Jean', last_name: 'Mbarga', vehicle_id: 7, vehicle_plate: 'TRSRLT0018' }]);
+  it('names the active vehicle of each driver (type and status: can it leave?), sorted by name, without deleted drivers', async () => {
+    const row = { id: 4, first_name: 'Jean', last_name: 'Mbarga', vehicle_id: 7, vehicle_plate: 'TRSRLT0018', vehicle_type: 'TRACTEUR_SEMI', vehicle_status: 'disponible' };
+    db.fake.when(/from "drivers"/, [row]);
 
     const drivers = await driverModel.findAll();
 
-    expect(drivers).toEqual([{ id: 4, first_name: 'Jean', last_name: 'Mbarga', vehicle_id: 7, vehicle_plate: 'TRSRLT0018' }]);
+    expect(drivers).toEqual([
+      { ...row, full_name: 'Jean Mbarga', permit_status: 'none', permit_days_left: null, status: 'actif', status_reason: null, status_auto: false },
+    ]);
     const [query] = db.fake.queries;
     expect(query.sql).toBe(
-      'select "d".*, "v"."id" as "vehicle_id", "v"."plate_number" as "vehicle_plate" from "drivers" as "d" ' +
+      'select "d".*, "v"."id" as "vehicle_id", "v"."plate_number" as "vehicle_plate", "v"."type" as "vehicle_type", "v"."status" as "vehicle_status" from "drivers" as "d" ' +
         'left join "vehicles" as "v" on "v"."driver_id" = "d"."id" and "v"."deleted_at" is null ' +
         'where "d"."deleted_at" is null ' +
         'order by "d"."last_name" asc, "d"."first_name" asc, "d"."id" asc'
@@ -489,11 +693,47 @@ describe('findPage', () => {
     await driverModel.findPage({ status: 'actif', permit_category: 'C', has_vehicle: false });
 
     [db.fake.find(COUNT)[0], db.fake.find(/^select "d"\.\*/)[0]].forEach((query) => {
-      expect(query.sql).toContain('"d"."status" = $');
+      // En service : statut posé « actif » ET permis non échu (le jour de l'échéance compte encore).
+      expect(query.sql).toMatch(/"d"\."status" = \$\d+ and \("d"\."permit_expiry" is null or "d"\."permit_expiry" >= \$\d+\)/);
       expect(query.sql).toContain('"d"."permit_category" = $');
       expect(query.sql).toContain('"v"."id" is null');
-      expect(query.bindings).toEqual(expect.arrayContaining(['actif', 'C']));
+      expect(query.bindings).toEqual(expect.arrayContaining(['actif', '2026-10-14', 'C']));
     });
+  });
+
+  it('counts a driver whose permit expired among the drivers out of service', async () => {
+    db.fake.when(COUNT, [{ count: '1' }]);
+
+    await driverModel.findPage({ status: 'inactif' });
+
+    const count = db.fake.find(COUNT)[0];
+    expect(count.sql).toMatch(/\("d"\."status" = \$1 or "d"\."permit_expiry" < \$2\)/);
+    expect(count.bindings.slice(0, 2)).toEqual(['inactif', '2026-10-14']);
+  });
+
+  it.each([
+    ['conge', /"d"\."status" = \$1 and "d"\."status_reason" = \$2/, ['inactif', 'conge']],
+    ['permis_expire', /"d"\."status" = \$1 and "d"\."permit_expiry" < \$2/, ['actif', '2026-10-14']],
+  ])('filters the reason %s', async (status_reason, sql, bindings) => {
+    db.fake.when(COUNT, [{ count: '1' }]);
+
+    await driverModel.findPage({ status_reason });
+
+    const count = db.fake.find(COUNT)[0];
+    expect(count.sql).toMatch(sql);
+    expect(count.bindings.slice(0, 2)).toEqual(bindings);
+  });
+
+  it('returns the effective status of each driver', async () => {
+    db.fake.when(COUNT, [{ count: '2' }]).when(/^select "d"\.\*/, [
+      { ...ROW, permit_expiry: '2026-10-01' },
+      { ...ROW, id: 5, status: 'inactif', status_reason: 'accident', status_until: '2026-11-01' },
+    ]);
+
+    const { data } = await driverModel.findPage({ page: 1 });
+
+    expect(data[0]).toMatchObject({ status: 'inactif', status_reason: 'permis_expire', status_auto: true });
+    expect(data[1]).toMatchObject({ status: 'inactif', status_reason: 'accident', status_auto: false, status_until: '2026-11-01' });
   });
 
   it('filters drivers that have a vehicle', async () => {
@@ -654,6 +894,18 @@ describe('findById', () => {
     ]);
   });
 
+  it('names who put the driver out of service, never selecting user secrets', async () => {
+    db.fake.when(/^select "d"\.\*/, [{ ...ROW, status: 'inactif', status_reason: 'conge', status_changed_by: 12, status_changed_by_name: 'Bruno Sup' }]);
+
+    const driver = await driverModel.findById(4);
+
+    expect(driver).toMatchObject({ status: 'inactif', status_reason: 'conge', status_changed_by_name: 'Bruno Sup' });
+    const { sql } = db.fake.find(/^select "d"\.\*/)[0];
+    expect(sql).toContain('left join "users" as "su" on "su"."id" = "d"."status_changed_by"');
+    expect(sql).toContain('"su"."full_name" as "status_changed_by_name"');
+    expect(sql).not.toMatch(/"su"\.\*|password/);
+  });
+
   it('limits recent missions to 5, newest first, and never selects user secrets', async () => {
     db.fake.when(/^select "d"\.\*/, [ROW]);
 
@@ -707,12 +959,18 @@ describe('getStats', () => {
         { permit_category: null, count: 2 },
       ]);
 
+    db.fake.when(/AS reason/, [
+      { reason: 'conge', count: 1 },
+      { reason: 'permis_expire', count: 2 },
+    ]);
+
     const stats = await driverModel.getStats();
 
     expect(stats).toEqual({
       total: 30,
       active: 27,
       inactive: 3,
+      by_reason: { conge: 1, suspension: 0, mise_a_pied: 0, indisponibilite: 0, accident: 0, autre: 0, permis_expire: 2 },
       expired_permits: 2,
       expiring_permits: 4,
       without_permit: 1,
@@ -723,18 +981,32 @@ describe('getStats', () => {
       as_of: '2026-10-14',
     });
     const totals = db.fake.find(/^select count\(\*\)::int AS total/)[0];
-    expect(totals.bindings.slice(0, 3)).toEqual(['2026-10-14', '2026-10-14', '2026-11-13']);
     expect(totals.sql).toContain('"d"."deleted_at" is null');
   });
 
-  it('only counts permit alerts of active drivers', async () => {
+  it('counts the effective status: an expired permit puts the driver out of service', async () => {
     db.fake.when(/^select count\(\*\)::int AS total/, [TOTALS]);
 
     await driverModel.getStats();
 
-    const { sql } = db.fake.find(/^select count\(\*\)::int AS total/)[0];
-    expect(sql).toContain("FILTER (WHERE d.status = 'actif' AND d.permit_expiry < ?)".replace('?', '$1'));
-    expect(sql).toContain("d.status = 'actif' AND d.permit_expiry BETWEEN $2 AND $3");
+    const { sql, bindings } = db.fake.find(/^select count\(\*\)::int AS total/)[0];
+    expect(sql).toContain("count(*) FILTER (WHERE d.status = 'actif' AND (d.permit_expiry IS NULL OR d.permit_expiry >= $1))::int AS active");
+    expect(sql).toContain("count(*) FILTER (WHERE d.status = 'inactif' OR d.permit_expiry < $2)::int AS inactive");
+    // Tout permis échu compte, même celui d'un chauffeur déjà hors service pour un autre motif.
+    expect(sql).toContain('count(*) FILTER (WHERE d.permit_expiry < $3)::int AS expired_permits');
+    expect(sql).toContain("d.status = 'actif' AND d.permit_expiry BETWEEN $4 AND $5");
+    expect(bindings.slice(0, 5)).toEqual(['2026-10-14', '2026-10-14', '2026-10-14', '2026-10-14', '2026-11-13']);
+  });
+
+  it('breaks the drivers out of service down by reason, the expired permit for those not stopped by hand', async () => {
+    db.fake.when(/^select count\(\*\)::int AS total/, [TOTALS]);
+
+    await driverModel.getStats();
+
+    const { sql, bindings } = db.fake.find(/AS reason/)[0];
+    expect(sql).toContain("CASE WHEN status = 'inactif' THEN status_reason ELSE 'permis_expire' END AS reason");
+    expect(sql).toMatch(/"deleted_at" is null and \("status" = \$1 or "permit_expiry" < \$2\) group by 1/);
+    expect(bindings).toEqual(['inactif', '2026-10-14']);
   });
 
   it('returns zeros for an empty fleet (never NaN)', async () => {
@@ -742,7 +1014,12 @@ describe('getStats', () => {
 
     const stats = await driverModel.getStats();
 
-    expect(stats).toMatchObject({ total: 0, without_vehicle: 0, by_category: { A: 0, B: 0, C: 0, D: 0, E: 0, none: 0 } });
+    expect(stats).toMatchObject({
+      total: 0,
+      without_vehicle: 0,
+      by_category: { A: 0, B: 0, C: 0, D: 0, E: 0, none: 0 },
+      by_reason: { conge: 0, permis_expire: 0 },
+    });
   });
 });
 
@@ -876,12 +1153,31 @@ describe('assignVehicle', () => {
     expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
   });
 
-  it('refuses an inactive driver (409)', async () => {
-    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, status: 'inactif' }]).when(SELECT_VEHICLE, [VEHICLE]);
+  it('refuses a driver out of service (409), naming the reason', async () => {
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, status: 'inactif', status_reason: 'suspension' }]).when(SELECT_VEHICLE, [VEHICLE]);
 
     await expect(driverModel.assignVehicle(4, 7)).rejects.toMatchObject({
       status: 409,
-      message: 'Jean Mbarga est inactif : réactivez-le avant de lui affecter un véhicule.',
+      message: 'Jean Mbarga est hors service (Suspension) : remettez-le en service avant de lui affecter un véhicule.',
+    });
+    expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
+  });
+
+  it('refuses a driver whose permit has expired (409)', async () => {
+    db.fake.when(SELECT_ACTIVE, [{ ...DRIVER, permit_expiry: '2026-10-13' }]).when(SELECT_VEHICLE, [VEHICLE]);
+
+    await expect(driverModel.assignVehicle(4, 7)).rejects.toMatchObject({
+      status: 409,
+      message: "Le permis de Jean Mbarga a expiré le 13/10/2026 : ce chauffeur est hors service jusqu'au renouvellement du permis.",
+    });
+  });
+
+  it('refuses a permit category that does not allow the vehicle (409)', async () => {
+    db.fake.when(SELECT_ACTIVE, [DRIVER]).when(SELECT_VEHICLE, [{ ...VEHICLE, type: 'TRACTEUR_SEMI' }]);
+
+    await expect(driverModel.assignVehicle(4, 7)).rejects.toMatchObject({
+      status: 409,
+      message: 'Le permis de Jean Mbarga (catégorie C) ne permet pas de conduire un tracteur + semi-remorque : catégorie E exigée.',
     });
     expect(db.fake.find(UPDATE_VEHICLE)).toHaveLength(0);
   });

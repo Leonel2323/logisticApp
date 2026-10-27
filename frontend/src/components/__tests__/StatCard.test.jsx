@@ -69,4 +69,10 @@ describe('StatCard — variante indicateur', () => {
 
     expect(screen.getByTestId('icon').parentElement).toHaveClass('bg-slate-100');
   });
+
+  it('takes a translated reading as its accessible name, in place of the French one', () => {
+    render(<StatCard variant="kpi" label="All" value={12} hint="Excel and PDF" name="All: 12 (Excel and PDF)" onClick={() => {}} />);
+
+    expect(screen.getByRole('button', { name: 'All: 12 (Excel and PDF)' })).toBeInTheDocument();
+  });
 });

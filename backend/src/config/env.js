@@ -7,4 +7,6 @@ module.exports = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   aiServiceUrl: process.env.AI_SERVICE_URL,
+  // Adresse publique de l'application : liens de vérification (QR) et de partage des bons de sortie.
+  appPublicUrl: (process.env.APP_PUBLIC_URL || 'http://localhost:5173').replace(/\/+$/, ''),
 };

@@ -33,10 +33,11 @@ const TONES = {
  * @param {() => void} [props.onClick] - variante kpi : filtre rapide.
  * @param {boolean} [props.active=false]
  * @param {boolean} [props.loading=false]
+ * @param {string} [props.name] - variante kpi : nom accessible déjà rédigé (page traduite) ; sinon lecture en français.
  */
-export default function StatCard({ variant = 'code', code, label, value, hint, icon, tone = 'slate', onClick, active = false, loading = false }) {
+export default function StatCard({ variant = 'code', code, label, value, hint, icon, tone = 'slate', onClick, active = false, loading = false, name }) {
   if (variant === 'kpi') {
-    return <KpiCard label={label} value={value} hint={hint} icon={icon} tone={tone} onClick={onClick} active={active} loading={loading} />;
+    return <KpiCard label={label} value={value} hint={hint} icon={icon} tone={tone} onClick={onClick} active={active} loading={loading} name={name} />;
   }
   return (
     <div role="group" aria-label={code} className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
@@ -56,15 +57,15 @@ export default function StatCard({ variant = 'code', code, label, value, hint, i
   );
 }
 
-function KpiCard({ label, value, hint, icon, tone, onClick, active, loading }) {
+function KpiCard({ label, value, hint, icon, tone, onClick, active, loading, name: givenName }) {
   const colors = TONES[tone] ?? TONES.slate;
   // Nom lu d'un seul tenant et ponctué (« Disponibles : 22 (59 % de la flotte) ») : sans lui,
   // le lecteur d'écran collerait libellé, valeur et indication.
-  const name = loading ? `${label} : chargement…` : `${label} : ${value}${hint ? ` (${hint})` : ''}`;
+  const name = givenName ?? (loading ? `${label} : chargement…` : `${label} : ${value}${hint ? ` (${hint})` : ''}`);
   const body = (
     <>
       <span className="flex items-start justify-between gap-2">
-        <span className="text-xs font-medium leading-tight text-slate-600 sm:text-sm">{label}</span>
+        <span className="min-w-0 text-xs font-medium leading-tight break-words hyphens-auto text-slate-600 sm:text-sm">{label}</span>
         {icon && (
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 ${colors.chip}`} aria-hidden="true">
             {icon}

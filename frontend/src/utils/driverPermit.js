@@ -1,5 +1,35 @@
 import { formatDate, todayInDouala } from './date';
 
+// Catégorie de permis exigée par type de véhicule (mêmes valeurs que le serveur : constants/drivers.js).
+// La catégorie enregistrée est la plus élevée du permis (B → C → D → E) : camion porteur C au moins,
+// tracteur + semi-remorque E.
+export const VEHICLE_PERMIT_CATEGORIES = {
+  TRACTEUR_SEMI: ['E'],
+  PORTEUR: ['C', 'D', 'E'],
+};
+
+const VEHICLE_PHRASES = { TRACTEUR_SEMI: 'un tracteur + semi-remorque', PORTEUR: 'un camion porteur' };
+const orList = (values) => (values.length > 1 ? `${values.slice(0, -1).join(', ')} ou ${values.at(-1)}` : values[0]);
+
+/** Le permis de cette catégorie permet-il ce type de véhicule ? (type sans exigence : oui) */
+export function permitFitsVehicle(category, vehicleType) {
+  const required = VEHICLE_PERMIT_CATEGORIES[vehicleType];
+  return !required || required.includes(category);
+}
+
+/** « catégorie E », « catégorie C, D ou E » ; null pour un type sans exigence. */
+export function requiredPermitText(vehicleType) {
+  const required = VEHICLE_PERMIT_CATEGORIES[vehicleType];
+  return required ? `catégorie ${orList(required)}` : null;
+}
+
+/** Pourquoi le permis de ce chauffeur ne permet pas ce véhicule (le serveur refusera : 409), sinon null. */
+export function permitMismatch(driver, vehicleType) {
+  if (!driver || permitFitsVehicle(driver.permit_category, vehicleType)) return null;
+  const requirement = `${VEHICLE_PHRASES[vehicleType]} exige la ${requiredPermitText(vehicleType)}.`;
+  return driver.permit_category ? `Permis de catégorie ${driver.permit_category} : ${requirement}` : `Catégorie du permis non renseignée : ${requirement}`;
+}
+
 // Alerte un mois avant l'échéance : le temps de renouveler le permis.
 const WARNING_DAYS = 30;
 const DAY_MS = 86_400_000;

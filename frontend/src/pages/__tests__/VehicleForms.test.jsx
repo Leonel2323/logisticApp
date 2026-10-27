@@ -28,8 +28,8 @@ const MANAGER = ['vehicles:read', 'vehicles:create', 'vehicles:update'];
 const asUser = (permissions = MANAGER) => h.useAuth.mockReturnValue({ user: { id: 1 }, can: (p) => permissions.includes(p) });
 
 const DRIVERS = [
-  { id: 12, first_name: 'Jean', last_name: 'Mbarga', phone: '+237699001122', vehicle_id: 3, vehicle_plate: 'CMSRLT0001' },
-  { id: 13, first_name: 'Awa', last_name: 'Ndiaye', phone: '+237677001122', vehicle_id: null, vehicle_plate: null },
+  { id: 12, first_name: 'Jean', last_name: 'Mbarga', phone: '+237699001122', permit_category: 'E', vehicle_id: 3, vehicle_plate: 'CMSRLT0001' },
+  { id: 13, first_name: 'Awa', last_name: 'Ndiaye', phone: '+237677001122', permit_category: 'E', vehicle_id: null, vehicle_plate: null },
 ];
 const VEHICLE = {
   id: 7,
@@ -170,6 +170,59 @@ describe('VehicleNew', () => {
     expect(within(screen.getByRole('listbox', { name: 'Chauffeur' })).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Awa Ndiaye+237 6 77 00 11 22',
     ]);
+  });
+
+  it('only offers the drivers whose permit allows the chosen type', async () => {
+    h.useDrivers.mockReturnValue({
+      data: [
+        ...DRIVERS,
+        { id: 14, first_name: 'Eric', last_name: 'Tchana', phone: null, permit_category: 'C', vehicle_id: null, vehicle_plate: null },
+        { id: 15, first_name: 'Paul', last_name: 'Ngono', phone: null, permit_category: null, vehicle_id: null, vehicle_plate: null },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderAt('/vehicles/new');
+    const offered = async () => {
+      await userEvent.click(screen.getByRole('combobox', { name: 'Chauffeur' }));
+      const names = within(screen.getByRole('listbox', { name: 'Chauffeur' }))
+        .getAllByRole('option')
+        .map((option) => option.textContent.replace(/\+.*|Sans téléphone/, ''));
+      await userEvent.keyboard('{Escape}');
+      return names;
+    };
+
+    await userEvent.click(typeChoice('Tracteur + semi-remorque'));
+    expect(await offered()).toEqual(['Awa Ndiaye']);
+    expect(screen.getByText('Tracteur + semi-remorque : seuls les chauffeurs au permis de catégorie E sont proposés (2 écartés).')).toBeInTheDocument();
+
+    await userEvent.click(typeChoice('Camion porteur'));
+    expect(await offered()).toEqual(['Awa Ndiaye', 'Eric Tchana']);
+    expect(screen.getByText('Camion porteur : seuls les chauffeurs au permis de catégorie C, D ou E sont proposés (1 écarté).')).toBeInTheDocument();
+  });
+
+  it('flags a chosen driver whose permit no longer fits after a change of type', async () => {
+    h.useDrivers.mockReturnValue({
+      data: [{ id: 14, first_name: 'Eric', last_name: 'Tchana', phone: null, permit_category: 'C', vehicle_id: null, vehicle_plate: null }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderAt('/vehicles/new');
+
+    await userEvent.click(typeChoice('Camion porteur'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Chauffeur' }));
+    await userEvent.click(screen.getByRole('option', { name: /Eric Tchana/ }));
+    await userEvent.click(typeChoice('Tracteur + semi-remorque'));
+
+    expect(
+      await screen.findByText('Eric Tchana — permis de catégorie C : un tracteur + semi-remorque exige la catégorie E.', { selector: 'p' })
+    ).toBeInTheDocument();
+    await userEvent.type(plateField(), 'TRSRLT0040');
+    await userEvent.type(field('Immatriculation de la semi-remorque'), 'SRCE0140');
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le véhicule' }));
+    expect(h.createMutateAsync).not.toHaveBeenCalled();
   });
 
   it('creates the vehicle with a normalized payload and a free driver, then opens its detail', async () => {

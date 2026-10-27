@@ -1,7 +1,7 @@
 import OriginLink from './OriginLink';
 import StatusBadge from './StatusBadge';
-import { AlertIcon, CheckCircleIcon, ClockIcon, ShieldIcon } from './icons';
-import { DRIVER_STATUS_COLORS, DRIVER_STATUS_DOTS, DRIVER_STATUS_LABELS, driverFullName } from '../utils/driverTypes';
+import { AlertIcon, CheckCircleIcon, ClockIcon, ShieldIcon, UserXIcon } from './icons';
+import { AUTO_STATUS_REASON, DRIVER_STATUS_COLORS, DRIVER_STATUS_DOTS, DRIVER_STATUS_LABELS, driverFullName, statusReasonLabel } from '../utils/driverTypes';
 import { permitBadge, permitValidity } from '../utils/driverPermit';
 import { initials } from '../utils/initials';
 
@@ -20,6 +20,24 @@ const STATUS_LABELS = Object.fromEntries(
 
 export function DriverStatusBadge({ status }) {
   return <StatusBadge status={status} colorMap={DRIVER_STATUS_COLORS} labelMap={STATUS_LABELS} />;
+}
+
+/**
+ * Motif d'un chauffeur hors service, sous son statut : « Congé », « Mise à pied »… Le permis expiré
+ * (automatique, à renouveler) est en rouge ; les autres motifs restent neutres. Rien pour un chauffeur en service.
+ */
+export function DriverReasonTag({ driver }) {
+  const label = statusReasonLabel(driver);
+  if (!label) return null;
+  const auto = driver.status_reason === AUTO_STATUS_REASON;
+  const Icon = auto ? AlertIcon : UserXIcon;
+  return (
+    <span data-reason={driver.status_reason} className={`inline-flex items-center gap-1 text-xs font-medium ${auto ? 'text-red-700' : 'text-slate-600'}`}>
+      <Icon className="h-3.5 w-3.5" />
+      <span className="sr-only">Motif : </span>
+      <span>{label}</span>
+    </span>
+  );
 }
 
 // Texte 700/800 sur fond 50 : contraste ≥ 4,5:1. Vert au-delà de 30 jours, orange jusqu'à

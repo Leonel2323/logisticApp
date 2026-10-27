@@ -1,15 +1,15 @@
-// Libellés des rôles et des droits, pour les écrans « Mon profil » et « Accès refusé ».
-// Les droits viennent toujours de /auth/me : ce fichier ne fait que les traduire.
+import i18n from '../i18n';
 
-export const ROLE_LABELS = {
-  admin: 'Administrateur',
-  supervisor: 'Superviseur',
-  operator: 'Opérateur',
-  viewer: 'Lecteur',
-};
+// Libellés des rôles et des droits, pour les écrans « Mon profil » et « Accès refusé ».
+// Les droits viennent toujours de /auth/me : ce fichier ne fait que les traduire, dans la langue en
+// cours (common.json). Un composant qui les affiche s'abonne à la langue (useTranslation) pour se
+// redessiner quand elle change.
+
+/** Les quatre rôles, dans l'ordre d'affichage (mêmes valeurs que le serveur). */
+export const ROLE_VALUES = Object.freeze(['admin', 'supervisor', 'operator', 'viewer']);
 
 export function roleLabel(role) {
-  return ROLE_LABELS[role] ?? 'Rôle inconnu';
+  return ROLE_VALUES.includes(role) ? i18n.t(`common:roles.${role}`) : i18n.t('common:roles.unknown');
 }
 
 /** Initiales (deux au plus) pour l'avatar : « Jean-Paul Mbarga » → « JM ». */
@@ -22,36 +22,26 @@ export function initials(name) {
     .join('');
 }
 
-// Ordre d'affichage des ressources et libellé de chaque action, en français courant.
+// Ordre d'affichage des ressources et des actions ; leurs libellés sont dans common.json (access.*).
 const RESOURCES = [
-  ['bookings', 'Bookings'],
-  ['containers', 'Conteneurs'],
-  ['imports', 'Import de fichiers'],
-  ['clients', 'Clients'],
-  ['vehicles', 'Véhicules'],
-  ['drivers', 'Chauffeurs'],
-  ['fuel', 'Carburant'],
-  ['sales', 'Ventes'],
-  ['cash', 'Caisse'],
-  ['expenses', 'Dépenses'],
-  ['users', 'Comptes utilisateurs'],
-  ['audit', "Journal d'audit"],
-  ['movements', 'Mouvements de conteneurs'],
-  ['accounts', 'Plan comptable'],
-  ['embeddings', 'Base du chatbot'],
+  'bookings',
+  'containers',
+  'imports',
+  'clients',
+  'vehicles',
+  'drivers',
+  'fuel',
+  'sales',
+  'cash',
+  'expenses',
+  'users',
+  'audit',
+  'movements',
+  'accounts',
+  'embeddings',
 ];
 
-const ACTIONS = [
-  ['read', 'consulter'],
-  ['create', 'créer'],
-  ['update', 'modifier'],
-  ['update_any', 'modifier ceux des autres'],
-  ['delete', 'supprimer'],
-  ['process', 'marquer traité'],
-  ['unprocess', 'annuler un traitement'],
-  ['reverse', 'contre-passer'],
-  ['anomalies', 'voir les anomalies'],
-];
+const ACTIONS = ['read', 'create', 'update', 'update_any', 'delete', 'process', 'unprocess', 'reverse', 'anomalies'];
 
 /**
  * Regroupe les permissions par ressource, dans un ordre stable.
@@ -60,12 +50,12 @@ const ACTIONS = [
  */
 export function describeAccess(permissions = []) {
   const granted = new Set(permissions ?? []);
-  return RESOURCES.map(([resource, label]) => ({
+  return RESOURCES.map((resource) => ({
     resource,
-    label,
-    actions: ACTIONS.filter(([action]) => granted.has(`${resource}:${action}`)).map(([, text]) =>
+    label: i18n.t(`common:access.resources.${resource}`),
+    actions: ACTIONS.filter((action) => granted.has(`${resource}:${action}`)).map((action) =>
       // Import de fichiers : une seule action, plus parlante au verbe.
-      resource === 'imports' ? 'importer' : text
+      resource === 'imports' ? i18n.t('common:access.importAction') : i18n.t(`common:access.actions.${action}`)
     ),
   })).filter(({ actions }) => actions.length > 0);
 }

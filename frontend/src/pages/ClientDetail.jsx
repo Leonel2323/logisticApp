@@ -11,6 +11,7 @@ import Pagination from '../components/Pagination';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ClientNotFound from '../components/ClientNotFound';
 import { ArrowLeftIcon, ExternalLinkIcon, LockIcon, MailIcon, PlusIcon, MapPinIcon, PencilIcon, PhoneIcon, SearchIcon, TrashIcon } from '../components/icons';
+import Breadcrumbs from '../components/Breadcrumbs';
 import { CLIENT_TYPE_COLORS, CLIENT_TYPE_LABELS } from '../utils/clientTypes';
 import { formatPhone, phoneHref } from '../utils/phone';
 import { formatDate } from '../utils/date';
@@ -25,6 +26,7 @@ const BOOKINGS_PAGE_SIZE = 10;
 // Filtre par statut des bookings du client ; `empty` complète « Aucun booking … pour ce client. ».
 const STATUS_FILTERS = [
   { value: '', label: 'Tous', empty: '' },
+  { value: 'en_attente', label: 'En attente', empty: ' en attente' },
   { value: 'en_cours', label: 'En cours', empty: ' en cours' },
   { value: 'retard', label: 'En retard', empty: ' en retard' },
   { value: 'cloture', label: 'Clôturés', empty: ' clôturé' },
@@ -128,17 +130,7 @@ export default function ClientDetail() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
-          Clients
-        </Link>
-        <span className="mx-2 text-slate-400" aria-hidden="true">
-          /
-        </span>
-        <span className="break-words text-slate-700" aria-current="page">
-          {client.name}
-        </span>
-      </nav>
+      <Breadcrumbs items={[{ label: 'Clients', to: origin.listHref }, { label: client.name }]} />
 
       <header className="mt-3 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
@@ -344,7 +336,7 @@ function ClientBookings({ clientId, deletedCount, canCreate, returnTo }) {
 
   return (
     <section aria-labelledby="client-bookings-title" className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h2 id="client-bookings-title" className="text-base font-semibold text-slate-900">
             Bookings
@@ -364,7 +356,7 @@ function ClientBookings({ clientId, deletedCount, canCreate, returnTo }) {
             </Link>
           )}
         </div>
-        <div role="group" aria-label="Filtrer par statut" className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1 sm:flex">
+        <div role="group" aria-label="Filtrer par statut" className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 sm:flex sm:self-start">
           {STATUS_FILTERS.map((filter) => {
             const active = filter.value === status;
             return (

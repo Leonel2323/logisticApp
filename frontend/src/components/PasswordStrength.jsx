@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { evaluatePassword, MAX_PASSWORD_BYTES } from '../utils/passwordStrength';
 import { CheckIcon, DotIcon } from './icons';
 
@@ -11,6 +12,7 @@ const TEXT = ['text-slate-500', 'text-red-700', 'text-amber-800', 'text-emerald-
  * @param {{ id: string, password: string }} props - `id` à passer en `hintId` au champ
  */
 export default function PasswordStrength({ id, password }) {
+  const { t } = useTranslation('auth');
   const { score, label, checks, tooLong } = evaluatePassword(password);
 
   return (
@@ -26,7 +28,7 @@ export default function PasswordStrength({ id, password }) {
         ))}
       </div>
       <p role="status" aria-live="polite" className={`min-h-5 text-xs font-medium ${TEXT[score]}`}>
-        {password ? `Robustesse : ${label}` : ''}
+        {password ? t('password.strength', { level: label }) : ''}
       </p>
       <ul className="grid gap-1 text-xs sm:grid-cols-2">
         {checks.map((check) => (
@@ -34,15 +36,13 @@ export default function PasswordStrength({ id, password }) {
             {check.ok ? <CheckIcon className="h-3.5 w-3.5" /> : <DotIcon className="h-3.5 w-3.5" />}
             <span>
               {check.label}
-              <span className="sr-only">{check.ok ? ' (respecté)' : ' (non respecté)'}</span>
+              <span className="sr-only">{check.ok ? t('password.met') : t('password.unmet')}</span>
             </span>
           </li>
         ))}
       </ul>
       {tooLong && (
-        <p className="text-xs font-medium text-red-700">
-          Trop long : {MAX_PASSWORD_BYTES} octets maximum (les lettres accentuées comptent double).
-        </p>
+        <p className="text-xs font-medium text-red-700">{t('password.tooLong', { count: MAX_PASSWORD_BYTES })}</p>
       )}
     </div>
   );

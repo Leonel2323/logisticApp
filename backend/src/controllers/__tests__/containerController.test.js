@@ -1,5 +1,6 @@
 jest.mock('../../services/auditService', () => ({
   record: jest.fn(async (req, spec, work) => work('trx')),
+  log: jest.fn(async () => {}),
 }));
 jest.mock('../../models/containerModel', () => ({
   findAll: jest.fn(),
@@ -8,21 +9,31 @@ jest.mock('../../models/containerModel', () => ({
   update: jest.fn(),
   remove: jest.fn(),
   findForAudit: jest.fn(),
-  markAsProcessed: jest.fn(),
-  cancelProcessing: jest.fn(),
   getMovements: jest.fn(),
+  listExitDocuments: jest.fn(),
+}));
+jest.mock('../../services/containerExitService', () => ({
+  exitContainer: jest.fn(),
+  returnContainer: jest.fn(),
+  markTreated: jest.fn(),
+  cancelLastExit: jest.fn(),
 }));
 
 const audit = require('../../services/auditService');
 const containerModel = require('../../models/containerModel');
+const containerExitService = require('../../services/containerExitService');
 const {
   list,
   detail,
   create,
   update,
   remove,
-  markProcessed,
+  exit,
+  returnToYard,
+  markTreated,
   cancelProcessing,
+  cancelExit,
+  exitDocumentsOf,
   movements,
 } = require('../containerController');
 
@@ -243,43 +254,243 @@ describe('remove', () => {
   });
 });
 
-describe('markProcessed', () => {
-  it('marks the container as processed and returns it', async () => {
-    const container = { id: 1, is_processed: true };
-    containerModel.markAsProcessed.mockResolvedValue(container);
+describe('exit', () => {
+  const body = { vehicle_id: 7, destination_type: 'client', destination_name: 'CAMRAIL', reason: 'livraison', processed: false };
+  const container = { id: 1, container_number: 'MSCU1234567', movement_id: 31, status: 'en_cours' };
+  const document = { id: 4, document_number: 'BS-2026-000012', destination_type: 'client', destination_name: 'CAMRAIL', reason: 'livraison', processed: false };
 
-    const req = { user: ADMIN, params: { id: '1' }, body: {} };
+  it('records the exit with the connected user and answers 201 with the container and its document', async () => {
+    containerExitService.exitContainer.mockResolvedValue({ container, document });
+
+    const req = { user: ADMIN, params: { id: '1' }, body };
     const res = mockRes();
-    const next = jest.fn();
+    await exit(req, res, jest.fn());
 
-    await markProcessed(req, res, next);
+    expect(containerExitService.exitContainer).toHaveBeenCalledWith(ADMIN, '1', body, 'trx');
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { container, exit_document: document, driver_assignment: null } }));
+  });
 
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
+  it('journalises the exit with its document, destination and reason (never a token or a code)', async () => {
+    containerExitService.exitContainer.mockResolvedValue({ container, document });
+
+    await exit({ user: ADMIN, params: { id: '1' }, body }, mockRes(), jest.fn());
+
+    const [, spec] = audit.record.mock.calls.at(-1);
+    expect(spec).toMatchObject({ action: 'container.exit', resource: 'containers', resourceId: '1' });
+    expect(spec.details({ container, document })).toEqual({
+      container_number: 'MSCU1234567',
+      label: 'MSCU1234567',
+      movement_id: 31,
+      document_number: 'BS-2026-000012',
+      destination_type: 'client',
+      destination_name: 'CAMRAIL',
+      reason: 'livraison',
+      processed: false,
+      vehicle_id: 7,
+      driver_id: null,
+      driver_assigned: false,
+    });
   });
 
   it('returns 404 when the container does not exist', async () => {
-    containerModel.markAsProcessed.mockResolvedValue(null);
+    containerExitService.exitContainer.mockResolvedValue(null);
+    const res = mockRes();
+    await exit({ user: ADMIN, params: { id: '999' }, body }, res, jest.fn());
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
 
-    const req = { user: ADMIN, params: { id: '999' }, body: {} };
+  it('forwards a conflict (already out, vehicle in mission) to next', async () => {
+    const err = Object.assign(new Error('Ce conteneur est déjà sorti.'), { status: 409 });
+    containerExitService.exitContainer.mockRejectedValue(err);
+    const next = jest.fn();
+    await exit({ user: ADMIN, params: { id: '1' }, body }, mockRes(), next);
+    expect(next).toHaveBeenCalledWith(err);
+  });
+
+  describe('lasting assignment of the driver', () => {
+    const assignment = { vehicle_id: 7, plate_number: 'TRSRLT0018', driver_id: 12, driver_name: 'Paul Ngono' };
+    const assigning = { ...body, driver_id: 12, assign_driver: true };
+
+    it('is refused (403) to whoever cannot assign drivers, before anything is written', async () => {
+      const res = mockRes();
+      await exit({ user: { id: 3, role: 'operator', is_active: true }, params: { id: '1' }, body: assigning }, res, jest.fn());
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: "Vous n'avez pas le droit d'affecter un chauffeur à un véhicule." }));
+      expect(containerExitService.exitContainer).not.toHaveBeenCalled();
+    });
+
+    it('lets an operator record an exit without assignment', async () => {
+      containerExitService.exitContainer.mockResolvedValue({ container, document, assignment: null });
+      const res = mockRes();
+      await exit({ user: { id: 3, role: 'operator', is_active: true }, params: { id: '1' }, body: { ...body, assign_driver: false } }, res, jest.fn());
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('journalises the assignment on the vehicle, in the transaction of the exit, and returns it', async () => {
+      containerExitService.exitContainer.mockResolvedValue({ container, document, assignment });
+      const res = mockRes();
+      await exit({ user: ADMIN, params: { id: '1' }, body: assigning, ip: '10.0.0.1' }, res, jest.fn());
+
+      expect(audit.log).toHaveBeenCalledWith(
+        {
+          userId: 1,
+          action: 'vehicle.assign_driver',
+          resource: 'vehicles',
+          resourceId: 7,
+          details: {
+            plate_number: 'TRSRLT0018',
+            driver_id: 12,
+            driver_name: 'Paul Ngono',
+            previous_driver_id: null,
+            reason: 'Affecté lors de la sortie du conteneur MSCU1234567 (bon BS-2026-000012).',
+          },
+          ip: '10.0.0.1',
+        },
+        'trx'
+      );
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { container, exit_document: document, driver_assignment: assignment } }));
+      const [, spec] = audit.record.mock.calls.at(-1);
+      expect(spec.details({ container, document, assignment })).toMatchObject({ driver_id: 12, driver_assigned: true });
+    });
+  });
+});
+
+describe('returnToYard', () => {
+  it('records the return and journalises it', async () => {
+    const container = { id: 1, container_number: 'MSCU1234567', movement_id: 33 };
+    containerExitService.returnContainer.mockResolvedValue(container);
+
+    const res = mockRes();
+    await returnToYard({ user: ADMIN, params: { id: '1' }, body: { vehicle_id: 7 } }, res, jest.fn());
+
+    expect(containerExitService.returnContainer).toHaveBeenCalledWith(ADMIN, '1', { vehicle_id: 7 }, 'trx');
+    const [, spec] = audit.record.mock.calls.at(-1);
+    expect(spec.action).toBe('container.return');
+    expect(spec.details(container)).toEqual({ container_number: 'MSCU1234567', label: 'MSCU1234567', movement_id: 33 });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
+  });
+
+  it('returns 404 for an unknown container', async () => {
+    containerExitService.returnContainer.mockResolvedValue(null);
+    const res = mockRes();
+    await returnToYard({ user: ADMIN, params: { id: '9' }, body: {} }, res, jest.fn());
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe('markTreated', () => {
+  it('marks the container treated without a new movement', async () => {
+    const container = { id: 1, container_number: 'MSCU1234567', status: 'traite' };
+    containerExitService.markTreated.mockResolvedValue(container);
+
+    const res = mockRes();
+    await markTreated({ user: ADMIN, params: { id: '1' }, body: {} }, res, jest.fn());
+
+    expect(containerExitService.markTreated).toHaveBeenCalledWith('1', 'trx');
+    expect(audit.record.mock.calls.at(-1)[1].action).toBe('container.process');
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
+  });
+
+  it('returns 404 for an unknown container and forwards a conflict', async () => {
+    containerExitService.markTreated.mockResolvedValueOnce(null);
+    const res = mockRes();
+    await markTreated({ user: ADMIN, params: { id: '9' }, body: {} }, res, jest.fn());
+    expect(res.status).toHaveBeenCalledWith(404);
+
+    const err = Object.assign(new Error('Ce conteneur est déjà marqué comme traité.'), { status: 409 });
+    containerExitService.markTreated.mockRejectedValueOnce(err);
+    const next = jest.fn();
+    await markTreated({ user: ADMIN, params: { id: '1' }, body: {} }, mockRes(), next);
+    expect(next).toHaveBeenCalledWith(err);
+  });
+});
+
+describe('cancelProcessing', () => {
+  it('cancels the processing (treated only) with the reason and the connected user', async () => {
+    const container = { id: 5, is_processed: false, cancelled_movement_id: 9, cancelled_document_number: 'BS-2026-000012' };
+    containerExitService.cancelLastExit.mockResolvedValue(container);
+
+    const req = { user: ADMIN, params: { id: '5' }, body: { reason: 'Erreur de saisie' } };
     const res = mockRes();
     const next = jest.fn();
 
-    await markProcessed(req, res, next);
+    await cancelProcessing(req, res, next);
+
+    expect(containerExitService.cancelLastExit).toHaveBeenCalledWith(ADMIN, '5', { reason: 'Erreur de saisie', onlyTreated: true }, 'trx');
+    const [, spec] = audit.record.mock.calls.at(-1);
+    expect(spec.action).toBe('container.unprocess');
+    expect(spec.details({ ...container, container_number: 'MSCU1234567', created_by: 3 })).toEqual({
+      container_number: 'MSCU1234567',
+      reason: 'Erreur de saisie',
+      movement_id: 9,
+      document_number: 'BS-2026-000012',
+      label: 'MSCU1234567',
+      created_by: 3,
+    });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when the container does not exist', async () => {
+    containerExitService.cancelLastExit.mockResolvedValue(null);
+
+    const res = mockRes();
+    await cancelProcessing({ user: ADMIN, params: { id: '99' }, body: { reason: 'Erreur de saisie' } }, res, jest.fn());
 
     expect(res.status).toHaveBeenCalledWith(404);
   });
 
-  it('forwards a conflict error (already processed) to next', async () => {
-    const err = new Error('Ce conteneur est déjà marqué comme traité.');
-    err.status = 409;
-    containerModel.markAsProcessed.mockRejectedValue(err);
+  it('forwards a conflict error (not processed) to next', async () => {
+    const err = Object.assign(new Error("Ce conteneur n'est pas marqué comme traité."), { status: 409 });
+    containerExitService.cancelLastExit.mockRejectedValue(err);
 
-    const req = { user: ADMIN, params: { id: '1' }, body: {} };
-    const res = mockRes();
     const next = jest.fn();
+    await cancelProcessing({ user: ADMIN, params: { id: '5' }, body: { reason: 'Erreur de saisie' } }, mockRes(), next);
 
-    await markProcessed(req, res, next);
+    expect(next).toHaveBeenCalledWith(err);
+  });
+});
 
+describe('cancelExit', () => {
+  it('cancels the last exit of a container that is out, under its own audit action', async () => {
+    const container = { id: 5, cancelled_movement_id: 9, cancelled_document_number: 'BS-2026-000012' };
+    containerExitService.cancelLastExit.mockResolvedValue(container);
+
+    await cancelExit({ user: ADMIN, params: { id: '5' }, body: { reason: 'Sortie saisie par erreur' } }, mockRes(), jest.fn());
+
+    expect(containerExitService.cancelLastExit).toHaveBeenCalledWith(ADMIN, '5', { reason: 'Sortie saisie par erreur', onlyTreated: false }, 'trx');
+    expect(audit.record.mock.calls.at(-1)[1].action).toBe('container.exit_cancel');
+  });
+
+  it('returns 404 for an unknown container', async () => {
+    containerExitService.cancelLastExit.mockResolvedValue(null);
+    const res = mockRes();
+    await cancelExit({ user: ADMIN, params: { id: '99' }, body: { reason: 'abc' } }, res, jest.fn());
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe('exitDocumentsOf', () => {
+  it('lists the documents of a container', async () => {
+    containerModel.listExitDocuments.mockResolvedValue([{ id: 4 }]);
+    const res = mockRes();
+    await exitDocumentsOf({ params: { id: '1' } }, res, jest.fn());
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: [{ id: 4 }] }));
+  });
+
+  it('returns 404 for an unknown container and forwards errors', async () => {
+    containerModel.listExitDocuments.mockResolvedValueOnce(null);
+    const res = mockRes();
+    await exitDocumentsOf({ params: { id: '9' } }, res, jest.fn());
+    expect(res.status).toHaveBeenCalledWith(404);
+
+    const err = new Error('panne');
+    containerModel.listExitDocuments.mockRejectedValueOnce(err);
+    const next = jest.fn();
+    await exitDocumentsOf({ params: { id: '1' } }, mockRes(), next);
     expect(next).toHaveBeenCalledWith(err);
   });
 });
@@ -311,46 +522,3 @@ describe('movements', () => {
   });
 });
 
-describe('cancelProcessing', () => {
-  it('cancels the processing with the reason and the connected user, then returns the container', async () => {
-    const container = { id: 5, is_processed: false, cancelled_movement_id: 9 };
-    containerModel.cancelProcessing.mockResolvedValue(container);
-
-    const req = { user: ADMIN, params: { id: '5' }, body: { reason: 'Erreur de saisie' } };
-    const res = mockRes();
-    const next = jest.fn();
-
-    await cancelProcessing(req, res, next);
-
-    expect(containerModel.cancelProcessing).toHaveBeenCalledWith('5', { reason: 'Erreur de saisie', userId: 1 }, 'trx');
-    const [, spec] = audit.record.mock.calls.at(-1);
-    expect(spec.details({ ...container, container_number: 'MSCU1234567', created_by: 3 })).toEqual({
-      container_number: 'MSCU1234567',
-      reason: 'Erreur de saisie',
-      movement_id: 9,
-      label: 'MSCU1234567',
-      created_by: 3,
-    });
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: container }));
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it('returns 404 when the container does not exist', async () => {
-    containerModel.cancelProcessing.mockResolvedValue(null);
-
-    const res = mockRes();
-    await cancelProcessing({ user: ADMIN, params: { id: '99' }, body: { reason: 'Erreur de saisie' } }, res, jest.fn());
-
-    expect(res.status).toHaveBeenCalledWith(404);
-  });
-
-  it('forwards a conflict error (not processed) to next', async () => {
-    const err = Object.assign(new Error("Ce conteneur n'est pas marqué comme traité."), { status: 409 });
-    containerModel.cancelProcessing.mockRejectedValue(err);
-
-    const next = jest.fn();
-    await cancelProcessing({ user: ADMIN, params: { id: '5' }, body: { reason: 'Erreur de saisie' } }, mockRes(), next);
-
-    expect(next).toHaveBeenCalledWith(err);
-  });
-});

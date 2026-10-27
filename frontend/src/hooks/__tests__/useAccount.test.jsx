@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useChangePassword, useUpdateProfile } from '../useAccount';
+import i18n from '../../i18n';
+import { useChangePassword, useUpdateLanguage, useUpdateProfile } from '../useAccount';
 
 const { authService, updateUser, refreshUser, showToast } = vi.hoisted(() => ({
   authService: { updateProfile: vi.fn(), changePassword: vi.fn() },
@@ -67,5 +68,39 @@ describe('useChangePassword', () => {
       status: 400,
     });
     expect(refreshUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('useUpdateLanguage', () => {
+  it('saves only the language, refreshes the session and confirms in the NEW language', async () => {
+    const fresh = { id: 4, full_name: 'Awa', language: 'en', permissions: [] };
+    authService.updateProfile.mockResolvedValue({ data: { data: fresh } });
+    const result = setup(() => useUpdateLanguage());
+
+    await act(() => result.current.mutateAsync('en'));
+
+    expect(authService.updateProfile).toHaveBeenCalledWith({ language: 'en' });
+    expect(updateUser).toHaveBeenCalledWith(fresh);
+    // L'interface est encore en français à cet instant : la confirmation est pourtant écrite en anglais.
+    expect(i18n.language).toBe('fr');
+    expect(showToast).toHaveBeenCalledWith('Language updated.', 'success');
+  });
+
+  it('confirms in French when the user goes back to French', async () => {
+    authService.updateProfile.mockResolvedValue({ data: { data: { id: 4, language: 'fr' } } });
+    const result = setup(() => useUpdateLanguage());
+
+    await act(() => result.current.mutateAsync('fr'));
+
+    expect(showToast).toHaveBeenCalledWith('Langue mise à jour.', 'success');
+  });
+
+  it('keeps the session and shows the server refusal when the language cannot be saved', async () => {
+    authService.updateProfile.mockRejectedValue({ response: { status: 400, data: { error: 'La langue doit être fr (français) ou en (anglais).' } } });
+    const result = setup(() => useUpdateLanguage());
+
+    await expect(act(() => result.current.mutateAsync('de'))).rejects.toThrow('La langue doit être fr (français) ou en (anglais).');
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

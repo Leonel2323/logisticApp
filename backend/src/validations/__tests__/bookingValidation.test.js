@@ -23,8 +23,8 @@ describe('bookingValidation — statut calculé', () => {
     expect(update.validate({ status: 'retard' }).error.details[0].message).toBe(CALCULATED);
   });
 
-  it('still allows filtering the list by status', () => {
-    expect(list.validate({ status: 'retard' }).error).toBeUndefined();
+  it('still allows filtering the list by status, « en attente » included', () => {
+    ['en_attente', 'en_cours', 'retard', 'cloture'].forEach((status) => expect(list.validate({ status }).error).toBeUndefined());
     expect(list.validate({ status: 'inconnu' }).error).toBeDefined();
   });
 });

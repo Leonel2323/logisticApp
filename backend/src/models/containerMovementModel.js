@@ -81,4 +81,50 @@ async function findByContainerId(containerId) {
   return rows.map(withDriverName);
 }
 
-module.exports = { findAll, findById, findByContainerId };
+/**
+ * Véhicule et chauffeur d'un mouvement, pour son rapport : plaque, semi-remorque et type ; nom, téléphone
+ * complet (E.164) et permis. Colonnes choisies une à une. { vehicle: null, driver: null } sans l'un ni l'autre.
+ */
+async function findParties(movementId) {
+  const row = await db(`${TABLE} as m`)
+    .leftJoin('vehicles as v', 'v.id', 'm.vehicle_id')
+    .leftJoin('drivers as d', 'd.id', 'm.driver_id')
+    .where('m.id', movementId)
+    .first([
+      'v.id as vehicle_id',
+      'v.plate_number',
+      'v.trailer_plate_number',
+      'v.type as vehicle_type',
+      'd.id as driver_id',
+      'd.first_name',
+      'd.last_name',
+      'd.phone',
+      'd.permit_number',
+    ]);
+  return {
+    vehicle: row?.vehicle_id
+      ? { id: row.vehicle_id, plate_number: row.plate_number, trailer_plate_number: row.trailer_plate_number ?? null, type: row.vehicle_type }
+      : null,
+    driver: row?.driver_id
+      ? {
+          id: row.driver_id,
+          name: [row.first_name, row.last_name].filter(Boolean).join(' ') || null,
+          phone: row.phone ?? null,
+          permit_number: row.permit_number ?? null,
+        }
+      : null,
+  };
+}
+
+/** Mission du véhicule ouverte par un mouvement de sortie : dates, qui l'a terminée, état. null sans mission. */
+async function findMission(movementId) {
+  const mission = await db('vehicle_missions as vm')
+    .leftJoin('users as u', 'u.id', 'vm.ended_by')
+    .where('vm.movement_id', movementId)
+    .first(['vm.id', 'vm.started_at', 'vm.ended_at', 'vm.cancelled_at', 'u.full_name as ended_by_full_name']);
+  if (!mission) return null;
+  const state = mission.cancelled_at ? 'cancelled' : mission.ended_at ? 'ended' : 'open';
+  return { ...mission, state };
+}
+
+module.exports = { findAll, findById, findByContainerId, findParties, findMission };

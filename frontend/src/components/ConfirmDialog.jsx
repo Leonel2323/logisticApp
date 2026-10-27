@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { FEEDBACK_VARIANTS, FeedbackIcon } from './FeedbackDialog';
 import Modal from './Modal';
 
 /**
@@ -14,6 +15,8 @@ import Modal from './Modal';
  * @param {string} [props.confirmLabel='Confirmer']
  * @param {string} [props.cancelLabel='Annuler']
  * @param {string} [props.loadingLabel='Suppression...'] - Libellé du bouton pendant l'action.
+ * @param {'danger'|'warning'|'info'|'success'} [props.tone='danger'] - icône et couleur du bouton de confirmation :
+ *   rouge pour une suppression, ambre pour un abandon ou une perte, vert pour une validation, neutre pour une information
  * @param {boolean} [props.loading=false]
  * @param {string} [props.error] - Message d'erreur à afficher (ex: suite à l'échec de l'action confirmée).
  * @param {() => void} props.onConfirm
@@ -26,15 +29,25 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirmer',
   cancelLabel = 'Annuler',
   loadingLabel = 'Suppression...',
+  tone = 'danger',
   loading = false,
   error,
   onConfirm,
   onCancel,
 }) {
   const cancelButtonRef = useRef(null);
+  const kind = FEEDBACK_VARIANTS[tone] ? tone : 'danger';
 
   return (
-    <Modal open={open} title={title} description={message} onClose={onCancel} busy={loading} initialFocusRef={cancelButtonRef}>
+    <Modal
+      open={open}
+      title={title}
+      description={message}
+      onClose={onCancel}
+      busy={loading}
+      initialFocusRef={cancelButtonRef}
+      icon={<FeedbackIcon variant={kind} />}
+    >
       {error && (
         <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-inset ring-red-200">
           {error}
@@ -54,7 +67,7 @@ export default function ConfirmDialog({
           type="button"
           onClick={onConfirm}
           disabled={loading}
-          className="min-h-11 cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`min-h-11 cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 ${FEEDBACK_VARIANTS[kind].button}`}
         >
           {loading ? loadingLabel : confirmLabel}
         </button>

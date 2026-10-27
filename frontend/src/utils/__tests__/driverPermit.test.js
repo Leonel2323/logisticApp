@@ -1,7 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { permitBadge, permitValidity } from '../driverPermit';
+import { VEHICLE_PERMIT_CATEGORIES, permitBadge, permitFitsVehicle, permitMismatch, permitValidity, requiredPermitText } from '../driverPermit';
 
 const TODAY = '2026-10-14';
+
+describe('permit and vehicle', () => {
+  it('requires the same categories as the server, per vehicle type', () => {
+    const backend = readFileSync(resolve(__dirname, '../../../../backend/src/constants/drivers.js'), 'utf8');
+    Object.entries(VEHICLE_PERMIT_CATEGORIES).forEach(([type, categories]) => {
+      expect(backend).toContain(`${type}: Object.freeze([${categories.map((category) => `'${category}'`).join(', ')}])`);
+    });
+    expect(Object.keys(VEHICLE_PERMIT_CATEGORIES).sort()).toEqual(['PORTEUR', 'TRACTEUR_SEMI']);
+  });
+
+  it('lets a category drive the vehicles it allows', () => {
+    expect(permitFitsVehicle('E', 'TRACTEUR_SEMI')).toBe(true);
+    expect(permitFitsVehicle('D', 'TRACTEUR_SEMI')).toBe(false);
+    expect(permitFitsVehicle('C', 'PORTEUR')).toBe(true);
+    expect(permitFitsVehicle('B', 'PORTEUR')).toBe(false);
+    expect(permitFitsVehicle(null, 'PORTEUR')).toBe(false);
+    // Type sans exigence (ancienne remorque) ou inconnu : rien à vérifier.
+    expect(permitFitsVehicle('B', 'REMORQUE')).toBe(true);
+    expect(permitFitsVehicle('B', undefined)).toBe(true);
+  });
+
+  it('writes the required categories', () => {
+    expect(requiredPermitText('TRACTEUR_SEMI')).toBe('catégorie E');
+    expect(requiredPermitText('PORTEUR')).toBe('catégorie C, D ou E');
+    expect(requiredPermitText('REMORQUE')).toBeNull();
+  });
+
+  it('explains a permit that does not allow the vehicle, or nothing when it does', () => {
+    expect(permitMismatch({ permit_category: 'C' }, 'TRACTEUR_SEMI')).toBe('Permis de catégorie C : un tracteur + semi-remorque exige la catégorie E.');
+    expect(permitMismatch({ permit_category: 'B' }, 'PORTEUR')).toBe('Permis de catégorie B : un camion porteur exige la catégorie C, D ou E.');
+    expect(permitMismatch({ permit_category: null }, 'PORTEUR')).toBe('Catégorie du permis non renseignée : un camion porteur exige la catégorie C, D ou E.');
+    expect(permitMismatch({ permit_category: 'E' }, 'TRACTEUR_SEMI')).toBeNull();
+    expect(permitMismatch(null, 'TRACTEUR_SEMI')).toBeNull();
+  });
+});
 
 describe('permitValidity', () => {
   it('says nothing without an expiry date', () => {

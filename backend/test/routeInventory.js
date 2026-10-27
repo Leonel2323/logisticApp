@@ -4,7 +4,14 @@ const routes = require('../src/routes');
 const { authenticate } = require('../src/middlewares/authMiddleware');
 
 // Routes publiques (aucun token).
-const PUBLIC = ['GET /health', 'POST /auth/login'];
+const PUBLIC = [
+  'GET /health',
+  'POST /auth/login',
+  // Bon de sortie : lien de partage (jeton de 256 bits) et vérification du QR ; débit limité par IP.
+  'GET /public/exit-documents/:token',
+  'GET /public/exit-documents/:token/pdf',
+  'GET /public/exit-documents/verify/:number/:code',
+];
 // Routes ouvertes à tout utilisateur connecté, sans permission particulière.
 // Notifications : chaque source y est filtrée par sa propre permission (notificationService).
 // Brouillons : ceux du compte seulement, pour les formulaires qu'il peut utiliser (draftService).
@@ -21,6 +28,13 @@ const AUTHENTICATED_ONLY = [
   'POST /drafts',
   'PUT /drafts/:id',
   'DELETE /drafts/:id',
+  // Mes téléchargements : ses propres exports ; la permission du module est vérifiée par le service.
+  'GET /exports',
+  'POST /exports',
+  'GET /exports/:id/file',
+  'POST /exports/:id/refresh',
+  'PATCH /exports/:id',
+  'DELETE /exports/:id',
 ];
 
 function mountPath(layer) {

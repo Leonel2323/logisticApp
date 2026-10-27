@@ -353,8 +353,8 @@ export default function ImportHistory({ currentUserId, isAdmin, onResume }) {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div className="col-span-2 flex lg:col-span-1 [&>*]:w-full">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
+        <div className="col-span-2 flex md:col-span-4 xl:col-span-1 [&>*]:w-full">
           <StatCard
             variant="kpi"
             label="Tous"

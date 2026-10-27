@@ -34,6 +34,7 @@ const {
   }));
 
 vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
+vi.mock('../../hooks/useExports', () => import('../../test/exportsMock'));
 vi.mock('../../hooks/useBookings', () => ({ useBookings, useBookingListStats, useDeleteBooking, useShippingCompanies }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
@@ -83,7 +84,7 @@ function mockList({ bookings = BOOKINGS, total = bookings.length, page = 1, limi
   });
 }
 
-const STATS = { total: 114, by_status: { en_cours: 47, retard: 44, cloture: 23 }, remaining_containers: 323, late_containers: 109 };
+const STATS = { total: 114, by_status: { en_attente: 12, en_cours: 35, retard: 44, cloture: 23 }, remaining_containers: 323, late_containers: 109 };
 
 function mockStats(state = {}) {
   useBookingListStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: refetchStats, ...state });
@@ -243,7 +244,8 @@ describe('Bookings — cartes de statut', () => {
 
     const cards = within(screen.getByRole('region', { name: 'Indicateurs des bookings' }));
     expect(cards.getByRole('button', { name: 'Total bookings : 114 (323 conteneurs à traiter)' })).toBeInTheDocument();
-    expect(cards.getByRole('button', { name: 'En cours : 47 (41 % des bookings)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: 'En attente : 12 (11 % des bookings)' })).toBeInTheDocument();
+    expect(cards.getByRole('button', { name: 'En cours : 35 (31 % des bookings)' })).toBeInTheDocument();
     expect(cards.getByRole('button', { name: 'En retard : 44 (109 conteneurs en attente)' })).toBeInTheDocument();
     expect(cards.getByRole('button', { name: 'Clôturés : 23 (20 % des bookings)' })).toBeInTheDocument();
   });
@@ -260,6 +262,17 @@ describe('Bookings — cartes de statut', () => {
 
     expect(card('Total bookings')).toHaveAttribute('aria-pressed', 'true');
     expect(card('En retard')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('filters on the bookings that have not started (« En attente »), from the card and from the URL', async () => {
+    renderPage('/bookings?status=en_attente');
+
+    // Une adresse saisie à la main avec ce statut est conservée, pas nettoyée.
+    expect(lastFilters()).toEqual({ status: 'en_attente', page: 1, limit: 10 });
+    expect(card('En attente')).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(card('En cours'));
+    expect(location()).toBe('/bookings?status=en_cours');
   });
 
   it('marks the card of the status read from the URL', () => {

@@ -92,7 +92,7 @@ function expiredPermits(drivers) {
         title: `Permis expiré : ${driver.full_name}`,
         message:
           `Le permis${driver.permit_number ? ` ${driver.permit_number}` : ''} a expiré le ${frDate(driver.permit_expiry)}, ` +
-          `il y a ${plural(days, 'jour')}. Ce chauffeur ne doit plus conduire tant qu’il n’est pas renouvelé.`,
+          `il y a ${plural(days, 'jour')}. Ce chauffeur est hors service automatiquement jusqu’au renouvellement du permis.`,
         link: { to: `/drivers/${driver.id}`, label: 'Voir le chauffeur' },
         date: driver.permit_expiry,
       });

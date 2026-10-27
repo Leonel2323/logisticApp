@@ -1,0 +1,132 @@
+{
+  "title": "Mon profil",
+  "intro": "Votre compte, votre sécurité et vos documents au même endroit.",
+  "identity": "Identité",
+  "importDelegated": "Import délégué",
+  "modules_one": "{{count}} module",
+  "modules_other": "{{count}} modules",
+  "passwordHint": "12 caractères minimum. Le collage et les gestionnaires de mots de passe sont acceptés.",
+  "accessHint": "Définis par votre rôle. Seul un administrateur peut les modifier.",
+  "form": {
+    "fullName": "Nom complet",
+    "email": "Adresse e-mail",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "toast": "Profil mis à jour.",
+    "errors": {
+      "required": "Le nom complet est requis.",
+      "tooShort": "Le nom complet doit contenir au moins {{count}} caractères.",
+      "tooLong": "Le nom complet ne doit pas dépasser {{count}} caractères.",
+      "generic": "Le profil n’a pas pu être enregistré. Réessayez."
+    }
+  },
+  "access": {
+    "none": "Aucun accès pour le moment.",
+    "rightsOn": "Droits sur {{label}}",
+    "showMore_one": "Voir l’autre accès",
+    "showMore_other": "Voir les {{count}} autres accès",
+    "showLess": "Voir moins"
+  },
+  "language": {
+    "title": "Langue",
+    "hint": "Langue de l’interface et des messages du serveur. Elle suit votre compte, sur tous vos appareils.",
+    "saved": "Langue mise à jour.",
+    "error": "La langue n’a pas pu être enregistrée. Réessayez."
+  },
+  "hub": {
+    "list": "Rubriques du profil",
+    "settings": "Réglages du profil : informations personnelles",
+    "status": {
+      "active": "Compte actif",
+      "temporary": "Mot de passe à changer"
+    }
+  },
+  "unread_one": "{{count}} non lue",
+  "unread_other": "{{count}} non lues",
+  "menu": {
+    "personal": {
+      "title": "Informations personnelles",
+      "subtitle": "Identité, e-mail et langue"
+    },
+    "security": {
+      "title": "Sécurité",
+      "subtitle": "Mot de passe et connexion"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "subtitle": "Vos alertes, lues et non lues"
+    },
+    "account": {
+      "title": "Compte professionnel",
+      "subtitle": "Rôle et statut du compte"
+    },
+    "downloads": {
+      "title": "Mes téléchargements",
+      "subtitle": "Vos exports PDF et Excel"
+    },
+    "access": {
+      "title": "Mes accès",
+      "subtitle": "Ce que votre rôle vous permet de faire"
+    }
+  },
+  "breadcrumb": {
+    "profile": "Mon profil"
+  },
+  "personal": {
+    "title": "Informations personnelles",
+    "intro": "Votre identité, votre adresse e-mail et la langue de l’interface.",
+    "nameSection": "Identité",
+    "emailSection": "Adresse e-mail",
+    "languageSection": "Langue"
+  },
+  "email": {
+    "current": "Adresse e-mail actuelle",
+    "hint": "C’est votre identifiant de connexion.",
+    "change": "Modifier l’adresse",
+    "dialogTitle": "Modifier mon adresse e-mail",
+    "dialogIntro": "Cette adresse est votre identifiant de connexion. Confirmez avec votre mot de passe actuel.",
+    "newLabel": "Nouvelle adresse e-mail",
+    "passwordLabel": "Mot de passe actuel",
+    "passwordRequired": "Le mot de passe actuel est requis.",
+    "same": "C’est déjà votre adresse actuelle.",
+    "submit": "Enregistrer l’adresse",
+    "saving": "Enregistrement…",
+    "cancel": "Annuler",
+    "toast": "Adresse e-mail mise à jour.",
+    "generic": "L’adresse n’a pas pu être modifiée. Réessayez.",
+    "errors": {
+      "required": "L’adresse e-mail est requise.",
+      "invalid": "L’adresse e-mail n’est pas valide.",
+      "tooLong": "L’adresse e-mail ne doit pas dépasser 254 caractères."
+    },
+    "serverMessages": {
+      "taken": "Cet email est déjà utilisé.",
+      "invalid": "L'adresse e-mail n'est pas valide."
+    }
+  },
+  "security": {
+    "title": "Sécurité",
+    "intro": "Choisissez un mot de passe solide, que vous seul connaissez."
+  },
+  "professional": {
+    "title": "Compte professionnel",
+    "intro": "Votre rôle, votre statut et les délégations de votre compte.",
+    "role": "Rôle",
+    "status": "Statut du compte",
+    "statusActive": "Actif",
+    "statusTemporary": "Mot de passe temporaire à changer",
+    "importLabel": "Import de fichiers",
+    "importDelegated": "Délégué à votre compte",
+    "importOwn": "Autorisé par votre rôle",
+    "importNone": "Non autorisé",
+    "since": "Compte créé le",
+    "email": "Identifiant de connexion",
+    "roleHint": "Seul un administrateur peut modifier votre rôle.",
+    "editEmail": "Modifier l’adresse e-mail"
+  },
+  "accessPage": {
+    "title": "Mes accès",
+    "intro": "Ce que votre rôle vous permet de faire dans chaque module."
+  },
+  "sectionsNav": "Rubriques du profil"
+}

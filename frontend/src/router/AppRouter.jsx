@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Login from '../pages/Login';
 import Dashboard from '../pages/Dashboard';
 import Bookings from '../pages/Bookings';
@@ -23,13 +23,20 @@ import DriverDetail from '../pages/DriverDetail';
 import DriverEdit from '../pages/DriverEdit';
 import Fuel from '../pages/Fuel';
 import Notifications from '../pages/Notifications';
+import Downloads from '../pages/Downloads';
 import FuelNew from '../pages/FuelNew';
 import FuelDetail from '../pages/FuelDetail';
 import FuelEdit from '../pages/FuelEdit';
 import ImportFiles from '../pages/ImportFiles';
 import Profile from '../pages/Profile';
+import MyAccess from '../pages/profile/MyAccess';
+import PersonalInfo from '../pages/profile/PersonalInfo';
+import ProfessionalAccount from '../pages/profile/ProfessionalAccount';
+import Security from '../pages/profile/Security';
 import ChangePassword from '../pages/ChangePassword';
 import UsersAdmin from '../pages/UsersAdmin';
+import SharedExitDocument from '../pages/SharedExitDocument';
+import VerifyExitDocument from '../pages/VerifyExitDocument';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
 import PrivateRoute, { CHANGE_PASSWORD_PATH } from '../components/PrivateRoute';
@@ -46,6 +53,12 @@ function RootRedirect() {
   return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
 }
 
+// Ancienne adresse d'une page déplacée : même page à sa nouvelle adresse, filtres de l'URL conservés.
+function MovedTo({ to }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
+}
+
 /**
  * Routes de l'application. Chaque page métier exige la permission correspondante
  * (mêmes noms que le backend) ; sans elle, « Accès refusé ».
@@ -55,6 +68,9 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<Login />} />
+      {/* Sans compte : lien de partage d'un bon de sortie et vérification de son QR (le serveur limite le débit). */}
+      <Route path="/bon/:token" element={<SharedExitDocument />} />
+      <Route path="/verification/:number/:code" element={<VerifyExitDocument />} />
 
       <Route element={<PrivateRoute />}>
         {/* Écran plein, sans menu : rien d'autre n'est accessible avant le changement. */}
@@ -63,8 +79,15 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profil" element={<Profile />} />
+          <Route path="/profil/informations" element={<PersonalInfo />} />
+          <Route path="/profil/securite" element={<Security />} />
+          <Route path="/profil/compte" element={<ProfessionalAccount />} />
+          <Route path="/profil/acces" element={<MyAccess />} />
           {/* Pour tous : le serveur ne renvoie que les alertes permises à chacun. */}
           <Route path="/notifications" element={<Notifications />} />
+          {/* Pour tous : chacun ses exports ; le serveur vérifie le droit du module à chaque action. */}
+          <Route path="/profil/telechargements" element={<Downloads />} />
+          <Route path="/telechargements" element={<MovedTo to="/profil/telechargements" />} />
 
           <Route element={<RequirePermission permission="bookings:read" />}>
             <Route path="/bookings" element={<Bookings />} />

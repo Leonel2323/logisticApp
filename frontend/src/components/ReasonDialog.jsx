@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Modal from './Modal';
 
 const MIN_LENGTH = 3;
@@ -20,6 +21,7 @@ const MAX_LENGTH = 500;
  * @param {() => void} props.onCancel
  */
 export default function ReasonDialog({ open, title, description, label, confirmLabel, loading = false, error, onConfirm, onCancel }) {
+  const { t } = useTranslation('common');
   const ids = useId();
   const fieldId = `${ids}-motif`;
   const fieldErrorId = `${ids}-erreur`;
@@ -40,7 +42,7 @@ export default function ReasonDialog({ open, title, description, label, confirmL
     event.preventDefault();
     const trimmed = reason.trim();
     if (trimmed.length < MIN_LENGTH) {
-      setFieldError(`Indiquez un motif d’au moins ${MIN_LENGTH} caractères.`);
+      setFieldError(t('reasonDialog.tooShort', { count: MIN_LENGTH }));
       fieldRef.current?.focus();
       return;
     }
@@ -93,14 +95,14 @@ export default function ReasonDialog({ open, title, description, label, confirmL
             disabled={loading}
             className="min-h-11 rounded-lg px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Retour
+            {t('reasonDialog.back')}
           </button>
           <button
             type="submit"
             disabled={loading}
             className="min-h-11 rounded-lg bg-amber-700 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? 'Envoi…' : confirmLabel}
+            {loading ? t('reasonDialog.sending') : confirmLabel}
           </button>
         </div>
       </form>

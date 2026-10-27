@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assignBlockedHint,
   assignBlockedReason,
+  canChangeDriverStatus,
+  deactivateBlockedReason,
+  reactivateBlockedReason,
   canAssignVehicle,
   canEditDriver,
   deleteBlockedHint,
@@ -41,9 +45,41 @@ describe('deleteBlockedReason / deleteBlockedHint', () => {
 });
 
 describe('assignBlockedReason', () => {
-  it('blocks an inactive driver only', () => {
-    expect(assignBlockedReason({ status: 'inactif' })).toBe('Ce chauffeur est inactif : réactivez-le avant de lui affecter un véhicule.');
+  it('blocks a driver out of service, naming the reason', () => {
+    expect(assignBlockedReason({ status: 'inactif', status_reason: 'conge' })).toBe(
+      'Ce chauffeur est hors service (Congé) : remettez-le en service avant de lui affecter un véhicule.'
+    );
+    expect(assignBlockedReason({ status: 'inactif', status_reason: 'permis_expire' })).toBe(
+      "Le permis de ce chauffeur a expiré : il est hors service jusqu'à son renouvellement."
+    );
     expect(assignBlockedReason({ status: 'actif' })).toBeNull();
+  });
+
+  it('gives a short hint for a table row', () => {
+    expect(assignBlockedHint({ status: 'inactif', status_reason: 'accident' })).toBe('Affectation impossible : hors service (Accident)');
+    expect(assignBlockedHint({ status: 'actif' })).toBeNull();
+  });
+});
+
+describe('status changes', () => {
+  it('follow drivers:update', () => {
+    expect(canChangeDriverStatus(can('drivers:update'))).toBe(true);
+    expect(canChangeDriverStatus(can('drivers:assign'))).toBe(false);
+  });
+
+  it('cannot put out of service a driver whose vehicle is on a mission', () => {
+    expect(deactivateBlockedReason({ vehicle: { plate_number: 'TRSRLT0018', status: 'en_mission' } })).toBe(
+      'En mission avec le véhicule TRSRLT0018 : terminez la mission avant de le mettre hors service.'
+    );
+    expect(deactivateBlockedReason({ vehicle: { plate_number: 'TRSRLT0018', status: 'disponible' } })).toBeNull();
+    expect(deactivateBlockedReason({ vehicle: null })).toBeNull();
+  });
+
+  it('cannot put back in service a driver whose permit has expired: renew it first', () => {
+    expect(reactivateBlockedReason({ permit_expiry: '2026-10-01', permit_status: 'expired' })).toBe(
+      "Son permis a expiré le 01/10/2026 : enregistrez d'abord le permis renouvelé (Modifier)."
+    );
+    expect(reactivateBlockedReason({ permit_expiry: '2027-10-01', permit_status: 'valid' })).toBeNull();
   });
 });
 

@@ -238,7 +238,7 @@ describe('importRows', () => {
 
     await importRows([row(2)], { userId: 4 });
 
-    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ created_by: 4 }));
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ created_by: 4 }), undefined, { source: 'import' });
     expect(containerModel.markAsProcessed).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ user_id: 4 }));
   });
 
@@ -247,7 +247,7 @@ describe('importRows', () => {
 
     await importRows([row(2)]);
 
-    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ created_by: null }));
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ created_by: null }), undefined, { source: 'import' });
     expect(containerModel.markAsProcessed).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ user_id: null }));
   });
 
@@ -478,7 +478,7 @@ describe('importRows', () => {
       { row: 3, message: 'N° TC invalide : "AB1" (4 à 50 lettres et chiffres).' },
     ]);
     expect(containerModel.create).toHaveBeenCalledTimes(1);
-    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ container_number: 'MSCU7654321' }));
+    expect(containerModel.create).toHaveBeenCalledWith(expect.objectContaining({ container_number: 'MSCU7654321' }), undefined, { source: 'import' });
   });
 
   it('keeps importing when a model throws unexpectedly', async () => {

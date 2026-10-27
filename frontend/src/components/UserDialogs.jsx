@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useCreateUser, useResetUserPassword, useUpdateUser } from '../hooks/useUsers';
+import { EMAIL_MESSAGES, normalizeEmail, validateEmail } from '../utils/email';
 import { generateTemporaryPassword } from '../utils/passwordGenerator';
 import { evaluatePassword, MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH } from '../utils/passwordStrength';
 import CopyButton from './CopyButton';
@@ -15,6 +16,9 @@ const PRIMARY =
   'min-h-11 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 const SECONDARY =
   'min-h-11 rounded-lg px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 transition-colors duration-150 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60';
+
+// Refus du serveur qui concerne l'adresse : affiché sous le champ, pas en bandeau.
+const isEmailRefusal = (message) => message === EMAIL_TAKEN || message === EMAIL_MESSAGES.invalid;
 
 function validateTemporaryPassword(value) {
   const { tooLong } = evaluatePassword(value);
@@ -156,7 +160,7 @@ export function CreateUserDialog({ open, onClose }) {
     setFormError(null);
     const payload = {
       full_name: values.full_name.trim(),
-      email: values.email.trim().toLowerCase(),
+      email: normalizeEmail(values.email),
       role: values.role,
       can_import: values.role === 'supervisor' && values.can_import === true,
       temporary_password: values.temporary_password,
@@ -165,8 +169,8 @@ export function CreateUserDialog({ open, onClose }) {
       const user = await createUser.mutateAsync(payload);
       setCreated({ user: { ...user, email: user.email ?? payload.email }, password: payload.temporary_password });
     } catch (err) {
-      if (err?.message === EMAIL_TAKEN) {
-        setError('email', { message: EMAIL_TAKEN });
+      if (isEmailRefusal(err?.message)) {
+        setError('email', { message: err.message });
         setFocus('email');
       } else {
         setFormError(err?.message || 'Le compte n’a pas pu être créé. Réessayez.');
@@ -223,14 +227,7 @@ export function CreateUserDialog({ open, onClose }) {
           autoCapitalize="none"
           spellCheck={false}
           error={errors.email?.message}
-          inputProps={register('email', {
-            validate: (value) => {
-              const trimmed = value.trim();
-              if (!trimmed) return "L'adresse e-mail est requise.";
-              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return "L'adresse e-mail n'est pas valide.";
-              return true;
-            },
-          })}
+          inputProps={register('email', { validate: (value) => validateEmail(value, { required: true }) })}
         />
         <RoleRadioGroup value={role} error={errors.role?.message} {...register('role', { required: 'Choisissez un rôle.' })} />
         {role === 'supervisor' && <DelegationCheckbox id={`${ids}-import`} inputProps={register('can_import')} />}
@@ -256,23 +253,25 @@ export function CreateUserDialog({ open, onClose }) {
   );
 }
 
-/** Modification d'un compte (admin) : nom, rôle, délégation. Seuls les champs modifiés sont envoyés. */
+/** Modification d'un compte (admin) : nom, adresse e-mail, rôle, délégation. Seuls les champs modifiés sont envoyés. */
 export function EditUserDialog({ open, user, isSelf, onClose }) {
   const ids = useId();
   const [formError, setFormError] = useState(null);
   const updateUser = useUpdateUser();
-  const initial = { full_name: user?.full_name ?? '', role: user?.role ?? '', can_import: Boolean(user?.can_import) };
+  const initial = { full_name: user?.full_name ?? '', email: user?.email ?? '', role: user?.role ?? '', can_import: Boolean(user?.can_import) };
   const {
     register,
     handleSubmit,
     watch,
     reset,
+    setError,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm({ defaultValues: initial });
 
   useEffect(() => {
     if (open && user) {
-      reset({ full_name: user.full_name ?? '', role: user.role, can_import: Boolean(user.can_import) });
+      reset({ full_name: user.full_name ?? '', email: user.email ?? '', role: user.role, can_import: Boolean(user.can_import) });
       setFormError(null);
     }
   }, [open, user, reset]);
@@ -282,6 +281,7 @@ export function EditUserDialog({ open, user, isSelf, onClose }) {
   const values = watch();
   const changes = {};
   if ((values.full_name ?? '').trim() !== user.full_name) changes.full_name = (values.full_name ?? '').trim();
+  if (normalizeEmail(values.email) !== normalizeEmail(user.email)) changes.email = normalizeEmail(values.email);
   if (values.role && values.role !== user.role) changes.role = values.role;
   // La délégation n'existe que pour un supervisor : un changement de rôle la retire.
   const nextCanImport = values.role === 'supervisor' && values.can_import === true;
@@ -294,6 +294,11 @@ export function EditUserDialog({ open, user, isSelf, onClose }) {
       await updateUser.mutateAsync({ id: user.id, data: changes, successMessage: `Compte de ${user.full_name} mis à jour.` });
       onClose();
     } catch (err) {
+      if (isEmailRefusal(err?.message)) {
+        setError('email', { message: err.message });
+        setFocus('email');
+        return;
+      }
       setFormError(err?.message || 'Le compte n’a pas pu être modifié. Réessayez.');
     }
   }
@@ -307,6 +312,17 @@ export function EditUserDialog({ open, user, isSelf, onClose }) {
           autoComplete="off"
           error={errors.full_name?.message}
           inputProps={register('full_name', { validate: validateName })}
+        />
+        <TextField
+          id={`${ids}-email`}
+          label="Adresse e-mail"
+          type="email"
+          inputMode="email"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          error={errors.email?.message}
+          inputProps={register('email', { validate: (value) => validateEmail(value, { required: true }) })}
         />
         <RoleRadioGroup
           value={values.role}

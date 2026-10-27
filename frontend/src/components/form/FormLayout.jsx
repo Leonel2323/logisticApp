@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom';
 import ConfirmDialog from '../ConfirmDialog';
+import Breadcrumbs from '../Breadcrumbs';
 import LeaveDialog from './LeaveDialog';
 import { DraftsBanner } from '../DraftsNotice';
 import { AlertIcon, BookmarkIcon, CheckIcon, InfoIcon, XIcon } from '../icons';
@@ -30,28 +30,7 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
 
   return (
     <div className="mx-auto max-w-4xl">
-      <nav aria-label="Fil d'Ariane" className="text-sm">
-        <ol className="flex flex-wrap items-center gap-x-2">
-          {breadcrumb.map((item, index) => (
-            <li key={`${index}-${item.label}`} className="flex min-w-0 items-center gap-x-2">
-              {index > 0 && (
-                <span className="text-slate-400" aria-hidden="true">
-                  /
-                </span>
-              )}
-              {item.to ? (
-                <Link to={item.to} state={item.state} className={`inline-flex min-h-6 items-center rounded break-words text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
-                  {item.label}
-                </Link>
-              ) : (
-                <span className="break-words text-slate-700" aria-current="page">
-                  {item.label}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <Breadcrumbs items={breadcrumb} />
 
       <header className="mt-2 flex items-start justify-between gap-4">
         <div className="min-w-0">
@@ -211,6 +190,7 @@ export default function FormLayout({ form, title, description, breadcrumb, legen
           title="Abandonner la saisie ?"
           message={leaveMessage}
           confirmLabel="Abandonner"
+          tone="warning"
           cancelLabel="Continuer la saisie"
           onConfirm={form.onLeave}
           onCancel={form.closeConfirmLeave}

@@ -21,8 +21,27 @@ export function deleteContainer(id) {
   return unwrapResponse(api.delete(`/containers/${id}`));
 }
 
-export function markContainerProcessed(id, data = {}) {
-  return unwrapResponse(api.post(`/containers/${id}/mark-processed`, data));
+/**
+ * Sortie du conteneur (OUT) et émission de son bon : { container, exit_document }.
+ * data : véhicule, chauffeur, destination, motif, navire (export), traité oui/non.
+ */
+export function exitContainer(id, data) {
+  return unwrapResponse(api.post(`/containers/${id}/exit`, data));
+}
+
+/** Retour sur le parc d'un conteneur sorti sans être traité. */
+export function returnContainer(id, data = {}) {
+  return unwrapResponse(api.post(`/containers/${id}/return`, data));
+}
+
+/** Marque traité un conteneur déjà sorti (sans nouveau mouvement). */
+export function markContainerTreated(id) {
+  return unwrapResponse(api.post(`/containers/${id}/mark-treated`, {}));
+}
+
+/** Annule la dernière sortie d'un conteneur sorti (admin, supervisor) ; le motif est obligatoire. */
+export function cancelContainerExit(id, reason) {
+  return unwrapResponse(api.post(`/containers/${id}/cancel-exit`, { reason }));
 }
 
 /** Annule un traitement fait par erreur (admin, supervisor) ; le motif est obligatoire. */

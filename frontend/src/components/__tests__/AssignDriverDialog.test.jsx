@@ -153,6 +153,59 @@ describe('AssignDriverDialog — affectation', () => {
     expect(screen.getByText('Aucun chauffeur libre : les autres conduisent déjà un véhicule ou sont inactifs.')).toBeInTheDocument();
   });
 
+  it('only offers the drivers whose permit allows the vehicle type, and says how many are left out', async () => {
+    useDrivers.mockReturnValue({
+      data: [
+        { ...DRIVERS[0], permit_category: 'E' },
+        { ...DRIVERS[1], permit_category: 'C' },
+        { id: 16, first_name: 'Eric', last_name: 'Tchana', phone: null, permit_category: null, vehicle_id: null, vehicle_plate: null },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: refetchDrivers,
+    });
+    renderDialog({ ...FREE_VEHICLE, type: 'TRACTEUR_SEMI' });
+
+    await userEvent.click(driverField());
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Jean Mbarga+237 6 99 00 11 22']);
+    expect(
+      screen.getByText('2 chauffeurs libres sans le permis exigé (catégorie E) ne sont pas proposés.')
+    ).toBeInTheDocument();
+  });
+
+  it('accepts C, D and E for a rigid truck', async () => {
+    useDrivers.mockReturnValue({
+      data: [
+        { ...DRIVERS[0], permit_category: 'D' },
+        { ...DRIVERS[1], permit_category: 'B' },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: refetchDrivers,
+    });
+    renderDialog({ ...FREE_VEHICLE, type: 'PORTEUR' });
+
+    await userEvent.click(driverField());
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Jean Mbarga+237 6 99 00 11 22']);
+    expect(screen.getByText("1 chauffeur libre sans le permis exigé (catégorie C, D ou E) n'est pas proposé.")).toBeInTheDocument();
+  });
+
+  it('says so when no free driver holds the required permit', () => {
+    useDrivers.mockReturnValue({
+      data: [{ ...DRIVERS[0], permit_category: 'C' }],
+      isLoading: false,
+      isError: false,
+      refetch: refetchDrivers,
+    });
+    renderDialog({ ...FREE_VEHICLE, type: 'TRACTEUR_SEMI' });
+
+    expect(
+      screen.getByText('Aucun chauffeur libre ne peut conduire ce véhicule : la catégorie E est exigée. Complétez ou mettez à jour le permis sur la fiche du chauffeur.')
+    ).toBeInTheDocument();
+  });
+
   it('offers to retry when the drivers cannot be loaded', async () => {
     useDrivers.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: refetchDrivers });
     renderDialog();

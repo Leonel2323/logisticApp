@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../../i18n';
 import { AuthProvider, useAuth } from '../AuthContext';
 
 const { authService, api } = vi.hoisted(() => ({
@@ -242,7 +243,8 @@ describe('AuthContext — session expirée ou compte désactivé', () => {
     expect(screen.getByText('déconnecté')).toBeInTheDocument();
     expect(localStorage.getItem('token')).toBeNull();
     expect(queryClient.getQueryData(['bookings', {}])).toBeUndefined();
-    expect(auth.sessionNotice).toBe('Votre session a expiré ou votre compte a été désactivé. Reconnectez-vous.');
+    // Clé de traduction : la page de connexion l'écrit dans la langue en cours.
+    expect(auth.sessionNotice).toBe('auth:session.refused');
     // Le serveur a déjà refusé le token : pas d'appel de déconnexion inutile.
     expect(authService.logout).not.toHaveBeenCalled();
   });
@@ -270,5 +272,64 @@ describe('AuthContext — session expirée ou compte désactivé', () => {
     unmount();
 
     expect(api.setUnauthorizedHandler).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('AuthContext — langue du compte', () => {
+  it('applies the language of the account to the interface when the session is restored', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: { ...ADMIN, language: 'en' } } });
+
+    renderProvider();
+    await screen.findByText('connecté : admin@example.com');
+
+    await waitFor(() => expect(i18n.language).toBe('en'));
+  });
+
+  it('applies it after a login, so the interface follows the person on every device', async () => {
+    authService.login.mockResolvedValue({ data: { data: { token: 'jeton', user: { ...ADMIN, language: 'en' } } } });
+    renderProvider();
+    await screen.findByText('déconnecté');
+
+    await act(() => auth.login('admin@example.com', 'secret'));
+
+    await waitFor(() => expect(i18n.language).toBe('en'));
+  });
+
+  it('applies a language changed from the profile (the server answer replaces the account)', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: { ...ADMIN, language: 'fr' } } });
+    renderProvider();
+    await screen.findByText('connecté : admin@example.com');
+    expect(i18n.language).toBe('fr');
+
+    act(() => auth.updateUser({ ...ADMIN, language: 'en' }));
+
+    await waitFor(() => expect(i18n.language).toBe('en'));
+  });
+
+  it('keeps the current language for an account that has none, and ignores an unknown one', async () => {
+    await i18n.changeLanguage('en');
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: { ...ADMIN, language: 'de' } } });
+
+    renderProvider();
+    await screen.findByText('connecté : admin@example.com');
+
+    expect(i18n.language).toBe('en');
+  });
+
+  it('keeps the language after the user signs out (the login page speaks it too)', async () => {
+    localStorage.setItem('token', 'token-valide');
+    authService.me.mockResolvedValue({ data: { data: { ...ADMIN, language: 'en' } } });
+    authService.logout.mockResolvedValue({});
+    renderProvider();
+    await screen.findByText('connecté : admin@example.com');
+    await waitFor(() => expect(i18n.language).toBe('en'));
+
+    await act(() => auth.logout());
+
+    expect(screen.getByText('déconnecté')).toBeInTheDocument();
+    expect(i18n.language).toBe('en');
   });
 });

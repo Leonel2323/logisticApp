@@ -24,6 +24,7 @@ import {
   TruckIcon,
   UserIcon,
 } from '../components/icons';
+import Breadcrumbs from '../components/Breadcrumbs';
 import { formatConsumption, formatCostPerKm, formatCostPerLiter, formatFcfa, formatLiters } from '../utils/fuel';
 import { VEHICLE_TYPE_LABELS, formatMileage, vehicleLabel } from '../utils/vehicleTypes';
 import { formatDate, formatDateTime } from '../utils/date';
@@ -114,17 +115,7 @@ export default function FuelDetail() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
-          Carburant
-        </Link>
-        <span className="mx-2 text-slate-400" aria-hidden="true">
-          /
-        </span>
-        <span className="text-slate-700" aria-current="page">
-          Ravitaillement du {day}
-        </span>
-      </nav>
+      <Breadcrumbs items={[{ label: 'Carburant', to: origin.listHref }, { label: `Ravitaillement du ${day}` }]} />
 
       <header className="mt-3 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">

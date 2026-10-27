@@ -21,6 +21,7 @@ const { useContainers, useContainerListStats, useDeleteContainer, deleteMutate, 
   }));
 
 vi.mock('../../hooks/useDrafts', () => import('../../test/draftsMock'));
+vi.mock('../../hooks/useExports', () => import('../../test/exportsMock'));
 vi.mock('../../hooks/useContainers', () => ({ useContainers, useContainerListStats, useDeleteContainer }));
 vi.mock('../../hooks/useClientSearch', () => ({ useClientSearch }));
 vi.mock('../../hooks/useBookingSearch', () => ({ useBookingSearch }));
@@ -51,6 +52,9 @@ const CONTAINERS = [
     consignee_client_id: 70,
     consignee_name: 'CIMENCAM',
     is_processed: false,
+    status: 'en_attente',
+    last_movement_type: 'IN',
+    last_movement_at: '2026-10-14T07:30:00.000Z',
     arrival_datetime: '2026-10-14T07:30:00.000Z',
     created_by: 2,
   },
@@ -68,6 +72,9 @@ const CONTAINERS = [
     client_name: null,
     client_code: null,
     is_processed: true,
+    status: 'traite',
+    last_movement_type: 'OUT',
+    last_movement_at: '2026-10-16T10:00:00.000Z',
     arrival_datetime: null,
     created_by: 2,
   },
@@ -116,7 +123,13 @@ function renderPage(path = '/containers') {
   );
 }
 
-const STATS = { total: 516, by_state: { PLEIN: 423, VIDE: 93 }, pending: 323 };
+const STATS = {
+  total: 516,
+  by_state: { PLEIN: 423, VIDE: 93 },
+  by_status: { en_attente: 140, en_cours: 183, traite: 193 },
+  by_movement: { IN: 52, OUT: 464 },
+  pending: 323,
+};
 
 function mockStats(state = {}) {
   useContainerListStats.mockReturnValue({ data: STATS, isLoading: false, isError: false, refetch: refetchStats, ...state });
@@ -160,7 +173,7 @@ describe('Containers — affichage', () => {
     expect(screen.getByText('1 conteneur')).toBeInTheDocument();
   });
 
-  it('shows number, type, state, category, booking, client, arrival (Douala time) and status', () => {
+  it('shows number, type, state, category, booking, client, last movement (Douala time) and status', () => {
     renderPage();
     const row = within(table()).getByRole('link', { name: 'MSCU1234567' }).closest('tr');
 
@@ -169,8 +182,54 @@ describe('Containers — affichage', () => {
     expect(within(row).getByText('Frigorifique (reefer)')).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'ZU1400003' })).toHaveAttribute('href', '/bookings/103');
     expect(within(row).getByText('WOURI LOGISTICS')).toBeInTheDocument();
+    // « Mouvement » remplace « Arrivée » : IN ou OUT, avec la date du dernier mouvement.
+    expect(within(row).getByText('IN')).toBeInTheDocument();
     expect(within(row).getByText('14/10/2026 08:30')).toBeInTheDocument();
     expect(within(row).getByText('En attente')).toBeInTheDocument();
+  });
+
+  it('replaces the « Arrivée » column by « Mouvement » on this page only', () => {
+    renderPage();
+    const headers = within(table()).getAllByRole('columnheader').map((header) => header.textContent);
+
+    expect(headers).toContain('Mouvement');
+    expect(headers).not.toContain('Arrivée');
+  });
+
+  it('says in words, not only by colour, which movement came last', () => {
+    renderPage();
+    const [waiting, out] = within(table()).getAllByRole('row').slice(1);
+
+    expect(within(waiting).getByText('Dernier mouvement : arrivée sur le parc')).toBeInTheDocument();
+    expect(within(out).getByText('OUT')).toBeInTheDocument();
+    expect(within(out).getByText('Dernier mouvement : sortie')).toBeInTheDocument();
+    expect(within(out).getByText('16/10/2026 11:00')).toBeInTheDocument();
+  });
+
+  it('shows the movement on the cards too, instead of the arrival', () => {
+    renderPage();
+    const card = within(cards()).getAllByRole('article')[0];
+
+    expect(within(card).getByText('Mouvement')).toBeInTheDocument();
+    expect(within(card).queryByText('Arrivée')).not.toBeInTheDocument();
+    expect(within(card).getByText('IN')).toBeInTheDocument();
+  });
+
+  it('shows a container that left without being treated as « En cours »', () => {
+    mockList({ containers: [{ ...CONTAINERS[0], status: 'en_cours', is_processed: false, last_movement_type: 'OUT' }] });
+    renderPage();
+    const row = within(table()).getByRole('link', { name: 'MSCU1234567' }).closest('tr');
+
+    expect(within(row).getByText('En cours')).toBeInTheDocument();
+    expect(within(row).getByText('OUT')).toBeInTheDocument();
+  });
+
+  it('keeps a dash when the movement is unknown (older data)', () => {
+    mockList({ containers: [{ ...CONTAINERS[0], last_movement_type: undefined, last_movement_at: undefined }] });
+    renderPage();
+    const row = within(table()).getByRole('link', { name: 'MSCU1234567' }).closest('tr');
+
+    expect(within(row).getByText('—')).toBeInTheDocument();
   });
 
   it('names a deleted booking without linking to it', () => {
@@ -309,7 +368,7 @@ describe('Containers — cartes Plein / Vide', () => {
     await user.click(card('Pleins'));
 
     expect(location()).toBe('/containers?status=en_attente&state=PLEIN');
-    expect(lastQuery()).toEqual({ is_processed: false, state: 'PLEIN', page: 1, limit: 10 });
+    expect(lastQuery()).toEqual({ status: 'en_attente', state: 'PLEIN', page: 1, limit: 10 });
   });
 
   it('removes the state when its card is pressed again, or with « Total »', async () => {
@@ -344,13 +403,64 @@ describe('Containers — cartes Plein / Vide', () => {
   });
 });
 
+describe('Containers — cartes IN / OUT', () => {
+  const card = (name) => screen.getByRole('button', { name: new RegExp(`^${name} :`) });
+
+  it('counts the containers on the yard (IN) and out (OUT), with the treated ones among the exits', () => {
+    renderPage();
+
+    const region = within(screen.getByRole('region', { name: 'Indicateurs des conteneurs' }));
+    expect(region.getByRole('button', { name: 'IN · sur le parc : 52 (10 % des conteneurs)' })).toBeInTheDocument();
+    expect(region.getByRole('button', { name: 'OUT · sortis : 464 (dont 193 traités)' })).toBeInTheDocument();
+  });
+
+  it('filters by last movement from a card, back to the first page, keeping the other filters', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?state=PLEIN&page=3');
+
+    await user.click(card('OUT · sortis'));
+
+    expect(location()).toBe('/containers?state=PLEIN&movement=OUT');
+    expect(lastQuery()).toEqual({ state: 'PLEIN', movement: 'OUT', page: 1, limit: 10 });
+    expect(card('OUT · sortis')).toHaveAttribute('aria-pressed', 'true');
+    expect(card('Pleins')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('removes the movement when its card is pressed again; « Total » clears state and movement', async () => {
+    const user = userEvent.setup();
+    renderPage('/containers?movement=IN');
+    expect(card('Total conteneurs')).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(card('IN · sur le parc'));
+    expect(location()).toBe('/containers');
+
+    await user.click(card('Vides'));
+    await user.click(card('OUT · sortis'));
+    expect(location()).toBe('/containers?state=VIDE&movement=OUT');
+    await user.click(card('Total conteneurs'));
+    expect(location()).toBe('/containers');
+    expect(card('Total conteneurs')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('ignores a movement typed by hand that does not exist (no 400)', () => {
+    renderPage('/containers?movement=SORTIE');
+    expect(lastQuery()).toEqual({ page: 1, limit: 10 });
+  });
+
+  it('shows skeletons while loading and dashes when the counters fail', () => {
+    mockStats({ data: undefined, isLoading: true });
+    renderPage();
+    expect(card('IN · sur le parc')).toHaveAccessibleName('IN · sur le parc : chargement…');
+  });
+});
+
 describe('Containers — filtres dans l’URL', () => {
-  it('reads every filter and the page from the URL; the status becomes is_processed', () => {
+  it('reads every filter and the page from the URL; the lifecycle status is sent as it is', () => {
     mockList({ total: 35, limit: 20 });
     renderPage('/containers?status=traite&type=40HC&state=VIDE&category=reefer&booking_id=103&client_id=62&search=MSCU&page=2&limit=20');
 
     expect(lastQuery()).toEqual({
-      is_processed: true,
+      status: 'traite',
       type: '40HC',
       state: 'VIDE',
       category: 'reefer',
@@ -365,7 +475,14 @@ describe('Containers — filtres dans l’URL', () => {
   it('asks for the containers still to process with status=en_attente', () => {
     renderPage('/containers?status=en_attente');
 
-    expect(lastQuery()).toMatchObject({ is_processed: false });
+    expect(lastQuery()).toMatchObject({ status: 'en_attente' });
+    expect(lastQuery()).not.toHaveProperty('is_processed');
+  });
+
+  it('asks for the containers in progress with status=en_cours', () => {
+    renderPage('/containers?status=en_cours');
+
+    expect(lastQuery()).toMatchObject({ status: 'en_cours' });
   });
 
   it('uses 10 rows per page by default', () => {
@@ -393,6 +510,7 @@ describe('Containers — filtres dans l’URL', () => {
     renderPage('/containers?page=2');
     const group = screen.getByRole('group', { name: 'Filtrer par statut' });
 
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual(['Tous', 'En attente', 'En cours', 'Traités']);
     expect(within(group).getByRole('button', { name: 'Tous' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(group).getByRole('button', { name: 'En attente' }));
     expect(location()).toBe('/containers?status=en_attente');

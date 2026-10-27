@@ -25,7 +25,7 @@ const VEHICLES = [
   { id: 9, plate_number: 'RMSRNO0009', type: 'REMORQUE', status: 'disponible', brand: null, model: null },
 ];
 
-const FREE_DRIVER = { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', status: 'actif', vehicle: null };
+const FREE_DRIVER = { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', status: 'actif', permit_category: 'E', vehicle: null };
 const DRIVING_DRIVER = { ...FREE_DRIVER, vehicle: { id: 3, plate_number: 'CMSRLT0001', type: 'PORTEUR', status: 'disponible' } };
 
 function mockVehicles(overrides = {}) {
@@ -75,6 +75,28 @@ describe('AssignVehicleDialog — affectation', () => {
       'TRSRLT0018Tracteur + semi-remorque · Mercedes Actros · Disponible',
       'CMSRNO0006Camion porteur · En maintenance',
     ]);
+  });
+
+  it('only offers the vehicles the permit allows, and says which ones are left out', async () => {
+    renderDialog({ ...FREE_DRIVER, permit_category: 'C' });
+
+    await userEvent.click(vehicleField());
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['CMSRNO0006Camion porteur · En maintenance']);
+    expect(screen.getByText('Permis de catégorie C : les tracteurs + semi-remorques (catégorie E) ne sont pas proposés.')).toBeInTheDocument();
+  });
+
+  it('asks to complete a record without permit category before any assignment', () => {
+    const { dialog } = renderDialog({ ...FREE_DRIVER, permit_category: null });
+
+    expect(within(dialog).getByText("La catégorie du permis de ce chauffeur n'est pas renseignée : complétez sa fiche avant de lui affecter un véhicule.")).toBeInTheDocument();
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('refuses a driver out of service before trying, naming the reason', () => {
+    const { dialog } = renderDialog({ ...FREE_DRIVER, status: 'inactif', status_reason: 'permis_expire' });
+
+    expect(within(dialog).getByText("Le permis de ce chauffeur a expiré : il est hors service jusqu'à son renouvellement.")).toBeInTheDocument();
   });
 
   it('searches vehicles on the server as the user types', async () => {
@@ -231,11 +253,11 @@ describe('AssignVehicleDialog — retrait', () => {
   });
 });
 
-describe('AssignVehicleDialog — chauffeur inactif', () => {
+describe('AssignVehicleDialog — chauffeur hors service', () => {
   it('explains why no vehicle can be assigned, without any form', () => {
-    const { dialog } = renderDialog({ ...FREE_DRIVER, status: 'inactif' });
+    const { dialog } = renderDialog({ ...FREE_DRIVER, status: 'inactif', status_reason: 'conge' });
 
-    expect(dialog).toHaveTextContent('Ce chauffeur est inactif : réactivez-le avant de lui affecter un véhicule.');
+    expect(dialog).toHaveTextContent('Ce chauffeur est hors service (Congé) : remettez-le en service avant de lui affecter un véhicule.');
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Affecter' })).not.toBeInTheDocument();
     expect(h.useFreeVehicles).toHaveBeenCalledWith({ enabled: false });

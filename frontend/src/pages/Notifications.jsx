@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import ProfilePage from '../components/profile/ProfilePage';
 import OriginLink from '../components/OriginLink';
 import { useNotifications } from '../hooks/useNotifications';
 import { DESKTOP_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
@@ -161,28 +162,29 @@ export default function Notifications() {
   }, [shown]);
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Notifications</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-500" aria-live="polite">
-            {isLoading ? (
-              <span className="inline-block h-4 w-40 rounded bg-slate-200 align-middle motion-safe:animate-pulse" aria-hidden="true" />
-            ) : (
-              <>
-                <span className="font-medium tabular-nums text-slate-700">{unreadLabel(unreadCount, notifications.length)}</span>
-                {generatedAt && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>Vérifiées à {doualaTime.format(new Date(generatedAt))}</span>
-                  </>
-                )}
-              </>
-            )}
-          </p>
-        </div>
-        {/* Mobile : « Actualiser » en icône (nom accessible inchangé), l’action principale sur le reste. */}
-        <div className="flex gap-2">
+    <ProfilePage
+      title="Notifications"
+      width="7xl"
+      intro={
+        <span className="flex flex-wrap items-center gap-x-2" aria-live="polite">
+          {isLoading ? (
+            <span className="inline-block h-4 w-40 rounded bg-slate-200 align-middle motion-safe:animate-pulse" aria-hidden="true" />
+          ) : (
+            <>
+              <span className="font-medium tabular-nums text-slate-700">{unreadLabel(unreadCount, notifications.length)}</span>
+              {generatedAt && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>Vérifiées à {doualaTime.format(new Date(generatedAt))}</span>
+                </>
+              )}
+            </>
+          )}
+        </span>
+      }
+      actions={
+        // Mobile : « Actualiser » en icône (nom accessible inchangé), l’action principale sur le reste.
+        <div className="flex w-full gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => refetch()}
@@ -204,13 +206,13 @@ export default function Notifications() {
             Tout marquer comme lu
           </button>
         </div>
-      </header>
-
+      }
+    >
       {incomplete && !isError && (
         <div
           role="status"
           aria-label="Vérifications incomplètes"
-          className="mt-6 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center"
+          className="mb-6 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center"
         >
           <AlertIcon className="h-5 w-5 shrink-0 text-amber-700" />
           <p className="flex-1">Certaines vérifications n’ont pas pu être faites : la liste peut être incomplète.</p>
@@ -221,7 +223,7 @@ export default function Notifications() {
       )}
 
       {isError ? (
-        <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
           <p className="text-sm text-red-700">{error?.message || 'Impossible de charger les notifications.'}</p>
           <button type="button" onClick={() => refetch()} className={`${BUTTON} mt-3 border border-red-300 bg-white text-red-700 hover:bg-red-100`}>
             Réessayer
@@ -237,7 +239,7 @@ export default function Notifications() {
           <div
             role="group"
             aria-label="Filtrer les notifications"
-            className="-mx-4 mt-6 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+            className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
           >
             {filters.map((item) => {
               const pressed = item.id === filter;
@@ -288,7 +290,7 @@ export default function Notifications() {
           )}
         </>
       )}
-    </div>
+    </ProfilePage>
   );
 }
 
@@ -424,7 +426,7 @@ function NotificationItem({ item, markRead }) {
 
 function AllClear() {
   return (
-    <div className="mt-6 flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
+    <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-100" aria-hidden="true">
         <CheckCircleIcon className="h-7 w-7" />
       </span>
@@ -440,7 +442,7 @@ function AllClear() {
 function ListSkeleton() {
   const bar = 'rounded bg-slate-200 motion-safe:animate-pulse';
   return (
-    <div role="status" aria-busy="true" aria-label="Chargement des notifications" className="mt-6">
+    <div role="status" aria-busy="true" aria-label="Chargement des notifications">
       <span className="sr-only">Chargement des notifications…</span>
       <div aria-hidden="true">
         <div className="flex gap-2">

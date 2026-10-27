@@ -8,8 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { canEditContainer } from '../utils/containerAccess';
-import { DEFAULT_CONTAINER_CATEGORY } from '../utils/containerTypes';
-import { isoToDoualaLocal } from '../utils/date';
+import { DEFAULT_CONTAINER_CATEGORY, arrivalOf } from '../utils/containerTypes';
 import { readId } from '../utils/listParams';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -26,7 +25,6 @@ function toFormValues(container) {
     client_id: container.client_id ? String(container.client_id) : '',
     consignee_client_id: container.consignee_client_id ? String(container.consignee_client_id) : '',
     merchandise: container.merchandise ?? '',
-    arrival_datetime: isoToDoualaLocal(container.arrival_datetime),
   };
 }
 
@@ -118,6 +116,7 @@ export default function ContainerEdit() {
         { label: 'Modifier' },
       ]}
       defaultValues={toFormValues(container)}
+      arrivalAt={arrivalOf(container)}
       bookingFallbackLabel={container.booking?.deleted_at ? `${container.booking.booking_number} (supprimé)` : undefined}
       save={(changes) => updateContainer.mutateAsync({ id: container.id, data: changes })}
       onSaved={(updated) => {

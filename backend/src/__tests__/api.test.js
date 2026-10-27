@@ -43,10 +43,23 @@ jest.mock('../models/containerModel', () => ({
   update: jest.fn(),
   remove: jest.fn(),
   findForAudit: jest.fn(),
-  markAsProcessed: jest.fn(),
-  cancelProcessing: jest.fn(),
   lockById: jest.fn(),
   getMovements: jest.fn(),
+  listExitDocuments: jest.fn(),
+}));
+// Sortie, retour, traitement et annulations : le service écrit mouvement, statut, mission et bon de sortie ;
+// ses propres tests couvrent le SQL, ici on juge la route (droits, validation, réponses).
+jest.mock('../services/containerExitService', () => ({
+  exitContainer: jest.fn(),
+  returnContainer: jest.fn(),
+  markTreated: jest.fn(),
+  cancelLastExit: jest.fn(),
+}));
+// Historique : le rapport d'un mouvement et le PDF ont leurs propres tests ; ici, la route.
+jest.mock('../services/containerHistoryService', () => ({ movementReport: jest.fn(), containerHistory: jest.fn() }));
+jest.mock('../services/containerHistoryPdfService', () => ({
+  renderContainerHistory: jest.fn(),
+  historyFileName: (container) => `historique-${container.container_number}.pdf`,
 }));
 
 const bcrypt = require('bcrypt');
@@ -56,6 +69,7 @@ const { generateToken } = require('../services/authService');
 const userModel = require('../models/userModel');
 const bookingModel = require('../models/bookingModel');
 const containerModel = require('../models/containerModel');
+const containerExitService = require('../services/containerExitService');
 const clientModel = require('../models/clientModel');
 const { extractBookingDocument } = require('../services/bookingDocumentService');
 const { clearUserCache } = require('../services/currentUserService');
@@ -139,7 +153,7 @@ describe('Auth', () => {
     const res = await request(app).post('/api/auth/login').send({ email: 'pas-un-email' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain("L'email doit être une adresse valide.");
+    expect(res.body.error).toContain("L'adresse e-mail n'est pas valide.");
     expect(res.body.error).toContain('Le mot de passe est requis.');
     expect(userModel.findByEmail).not.toHaveBeenCalled();
   });
@@ -205,7 +219,7 @@ describe('Comptes relus en base', () => {
 
     const read = await request(app).get('/api/bookings').set('Authorization', asViewer);
     const write = await request(app).post('/api/bookings').set('Authorization', asViewer).send({});
-    const process = await request(app).post('/api/containers/5/mark-processed').set('Authorization', asViewer).send({});
+    const process = await request(app).post('/api/containers/5/exit').set('Authorization', asViewer).send({});
 
     expect(read.status).toBe(200);
     expect([write.status, process.status]).toEqual([403, 403]);
@@ -525,17 +539,141 @@ describe('Containers', () => {
     expect(other.body.error).toBe('Vous ne pouvez modifier que les conteneurs que vous avez créés et qui ne sont pas encore traités.');
   });
 
-  it('« marquer traité » : ouvert à l\'opérateur, avec son identifiant sur le mouvement', async () => {
-    containerModel.markAsProcessed.mockResolvedValue({ id: 5, is_processed: true });
+  const EXIT = { vehicle_id: 7, destination_type: 'client', destination_name: 'CAMRAIL', reason: 'livraison', seal_number: 'P123', notes: 'RAS', processed: false };
+  const EXIT_RESULT = { container: { id: 5, status: 'en_cours', movement_id: 31 }, document: { id: 4, document_number: 'BS-2026-000012' } };
 
-    const res = await request(app).post('/api/containers/5/mark-processed').set('Authorization', asOperator).send({});
+  it('sortie : ouverte à l\'opérateur, avec son identifiant ; renvoie le conteneur et le bon (201)', async () => {
+    containerExitService.exitContainer.mockResolvedValue(EXIT_RESULT);
 
+    const res = await request(app).post('/api/containers/5/exit').set('Authorization', asOperator).send(EXIT);
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toEqual({ container: EXIT_RESULT.container, exit_document: EXIT_RESULT.document, driver_assignment: null });
+    const [actor, id, body, trx] = containerExitService.exitContainer.mock.calls[0];
+    expect([actor.id, id, trx]).toEqual([2, '5', 'trx']);
+    expect(body).toEqual({ ...EXIT, assign_driver: false });
+  });
+
+  it('sortie : le véhicule, la destination, le motif et la réponse « traité » sont obligatoires (400 en français), sans rien écrire', async () => {
+    const noVehicle = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send({ ...EXIT, vehicle_id: null });
+    const noDestination = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send({ ...EXIT, destination_name: '' });
+    const noReason = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send({ ...EXIT, reason: undefined });
+    const noAnswer = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send({ ...EXIT, processed: undefined });
+    const noVessel = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send({ ...EXIT, reason: 'export' });
+
+    expect(noVehicle.body.error).toBe('Le véhicule est requis pour une sortie.');
+    expect(noDestination.body.error).toBe('Le nom de la destination est requis.');
+    expect(noReason.body.error).toBe('Le motif de sortie est requis.');
+    expect(noAnswer.body.error).toBe('Indiquez si le conteneur est traité.');
+    expect(noVessel.body.error).toBe('Le navire est requis pour un export.');
+    expect([noVehicle, noDestination, noReason, noAnswer, noVessel].map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
+    expect(containerExitService.exitContainer).not.toHaveBeenCalled();
+  });
+
+  it('sortie : les observations sont obligatoires (« RAS » suffit)', async () => {
+    const noNotes = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send({ ...EXIT, notes: '  ' });
+    expect(noNotes.status).toBe(400);
+    expect(noNotes.body.error).toBe('Les observations sont requises.');
+    expect(containerExitService.exitContainer).not.toHaveBeenCalled();
+  });
+
+  it("sortie : l'affectation durable du chauffeur exige le droit d'affecter (403 pour l'opérateur, sans rien écrire)", async () => {
+    const res = await request(app)
+      .post('/api/containers/5/exit')
+      .set('Authorization', asOperator)
+      .send({ ...EXIT, driver_id: 12, assign_driver: true });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("Vous n'avez pas le droit d'affecter un chauffeur à un véhicule.");
+    expect(containerExitService.exitContainer).not.toHaveBeenCalled();
+  });
+
+  it('sortie : ignore la date, l\'auteur et le numéro fournis par le client (ni antidatage, ni usurpation)', async () => {
+    containerExitService.exitContainer.mockResolvedValue(EXIT_RESULT);
+
+    await request(app)
+      .post('/api/containers/5/exit')
+      .set('Authorization', asAdmin)
+      .send({ ...EXIT, occurred_at: '2020-01-01T00:00:00Z', user_id: 99, issued_by: 99, document_number: 'BS-1999-000001' });
+
+    const [actor, , body] = containerExitService.exitContainer.mock.calls[0];
+    expect(actor.id).toBe(1);
+    expect(body).toEqual({ ...EXIT, assign_driver: false });
+  });
+
+  it('sortie : 403 pour un viewer, 404 si inconnu, 409 si déjà sorti', async () => {
+    const forbidden = await request(app).post('/api/containers/5/exit').set('Authorization', asViewer).send(EXIT);
+
+    containerExitService.exitContainer.mockResolvedValueOnce(null);
+    const missing = await request(app).post('/api/containers/999999/exit').set('Authorization', asAdmin).send(EXIT);
+
+    containerExitService.exitContainer.mockRejectedValueOnce(httpError(409, 'Ce conteneur est déjà sorti : enregistrez son retour avant une nouvelle sortie.'));
+    const already = await request(app).post('/api/containers/5/exit').set('Authorization', asAdmin).send(EXIT);
+
+    expect([forbidden.status, missing.status, already.status]).toEqual([403, 404, 409]);
+    expect(missing.body.error).toBe('Conteneur introuvable.');
+    expect(containerExitService.exitContainer).toHaveBeenCalledTimes(2);
+  });
+
+  it('historique — rapport d\'un mouvement : ouvert au lecteur, identifiants contrôlés avant tout appel, 404 si inconnu', async () => {
+    const historyService = require('../services/containerHistoryService');
+    historyService.movementReport.mockResolvedValueOnce({ movement: { id: 3, kind: 'exit' } });
+
+    const ok = await request(app).get('/api/containers/5/movements/3').set('Authorization', asViewer);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toEqual({ movement: { id: 3, kind: 'exit' } });
+    expect(historyService.movementReport).toHaveBeenCalledWith(5, 3);
+
+    const bad = await request(app).get('/api/containers/5/movements/abc').set('Authorization', asViewer);
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe("L'identifiant du mouvement doit être un nombre.");
+    expect(historyService.movementReport).toHaveBeenCalledTimes(1);
+
+    historyService.movementReport.mockRejectedValueOnce(Object.assign(new Error('Mouvement introuvable.'), { status: 404 }));
+    const missing = await request(app).get('/api/containers/5/movements/77').set('Authorization', asViewer);
+    expect([missing.status, missing.body.error]).toEqual([404, 'Mouvement introuvable.']);
+
+    const anonymous = await request(app).get('/api/containers/5/movements/3');
+    expect(anonymous.status).toBe(401);
+  });
+
+  it('historique — PDF : ouvert au lecteur, en pièce jointe avec download=1, langue contrôlée', async () => {
+    const historyService = require('../services/containerHistoryService');
+    const { renderContainerHistory } = require('../services/containerHistoryPdfService');
+    historyService.containerHistory.mockResolvedValue({ container: { id: 5, container_number: 'MSCU1234567' } });
+    renderContainerHistory.mockResolvedValue(Buffer.from('%PDF-1.3 test'));
+
+    const res = await request(app).get('/api/containers/5/history/pdf?download=1&lang=en').set('Authorization', asViewer);
     expect(res.status).toBe(200);
-    expect(containerModel.markAsProcessed).toHaveBeenCalledWith('5', { user_id: 2 }, 'trx');
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="historique-MSCU1234567.pdf"');
+    expect(renderContainerHistory.mock.calls[0][1].language).toBe('en');
+
+    const badLang = await request(app).get('/api/containers/5/history/pdf?lang=de').set('Authorization', asViewer);
+    expect(badLang.status).toBe(400);
+  });
+
+  it('retour sur le parc et « marquer traité » : ouverts à l\'opérateur, 404 si inconnu', async () => {
+    containerExitService.returnContainer.mockResolvedValue({ id: 5, last_movement_type: 'IN' });
+    containerExitService.markTreated.mockResolvedValue({ id: 5, status: 'traite' });
+
+    const back = await request(app).post('/api/containers/5/return').set('Authorization', asOperator).send({});
+    const treated = await request(app).post('/api/containers/5/mark-treated').set('Authorization', asOperator).send({});
+    containerExitService.markTreated.mockResolvedValueOnce(null);
+    const missing = await request(app).post('/api/containers/99/mark-treated').set('Authorization', asOperator).send({});
+    const viewer = await request(app).post('/api/containers/5/return').set('Authorization', asViewer).send({});
+
+    expect([back.status, treated.status, missing.status, viewer.status]).toEqual([200, 200, 404, 403]);
+    expect(containerExitService.returnContainer.mock.calls[0][0].id).toBe(2);
+  });
+
+  it('l\'ancienne route « mark-processed » n\'existe plus', async () => {
+    const res = await request(app).post('/api/containers/5/mark-processed').set('Authorization', asAdmin).send({ vehicle_id: 7 });
+    expect(res.status).toBe(404);
   });
 
   it('« annuler le traitement » : supervisor avec motif ; motif obligatoire ; refusé à l\'opérateur', async () => {
-    containerModel.cancelProcessing.mockResolvedValue({ id: 5, is_processed: false, cancelled_movement_id: 31 });
+    containerExitService.cancelLastExit.mockResolvedValue({ id: 5, is_processed: false, cancelled_movement_id: 31 });
 
     const ok = await request(app)
       .post('/api/containers/5/cancel-processing')
@@ -548,21 +686,45 @@ describe('Containers', () => {
       .send({ reason: 'Mauvais conteneur scanné' });
 
     expect(ok.status).toBe(200);
-    expect(containerModel.cancelProcessing).toHaveBeenCalledWith('5', { reason: 'Mauvais conteneur scanné', userId: 3 }, 'trx');
+    const [actor, id, options, trx] = containerExitService.cancelLastExit.mock.calls[0];
+    expect([actor.id, id, trx]).toEqual([3, '5', 'trx']);
+    expect(options).toEqual({ reason: 'Mauvais conteneur scanné', onlyTreated: true });
     expect(noReason.status).toBe(400);
     expect(noReason.body.error).toBe("Le motif de l'annulation est requis.");
     expect(operator.status).toBe(403);
   });
 
+  it('« annuler la sortie » : motif obligatoire, réservé aux responsables, annule aussi le bon', async () => {
+    containerExitService.cancelLastExit.mockResolvedValue({ id: 5, cancelled_movement_id: 31, cancelled_document_number: 'BS-2026-000012' });
+
+    const ok = await request(app).post('/api/containers/5/cancel-exit').set('Authorization', asSupervisor).send({ reason: 'Sortie saisie par erreur' });
+    const noReason = await request(app).post('/api/containers/5/cancel-exit').set('Authorization', asSupervisor).send({});
+    const operator = await request(app).post('/api/containers/5/cancel-exit').set('Authorization', asOperator).send({ reason: 'Sortie saisie par erreur' });
+
+    expect([ok.status, noReason.status, operator.status]).toEqual([200, 400, 403]);
+    expect(containerExitService.cancelLastExit.mock.calls[0][2]).toEqual({ reason: 'Sortie saisie par erreur', onlyTreated: false });
+  });
+
   it('« annuler le traitement » : 404 si inconnu, 409 si non traité', async () => {
-    containerModel.cancelProcessing.mockResolvedValueOnce(null);
+    containerExitService.cancelLastExit.mockResolvedValueOnce(null);
     const missing = await request(app).post('/api/containers/99/cancel-processing').set('Authorization', asAdmin).send({ reason: 'Erreur de saisie' });
 
-    containerModel.cancelProcessing.mockRejectedValueOnce(httpError(409, "Ce conteneur n'est pas marqué comme traité."));
+    containerExitService.cancelLastExit.mockRejectedValueOnce(httpError(409, "Ce conteneur n'est pas marqué comme traité."));
     const notProcessed = await request(app).post('/api/containers/5/cancel-processing').set('Authorization', asAdmin).send({ reason: 'Erreur de saisie' });
 
     expect([missing.status, notProcessed.status]).toEqual([404, 409]);
     expect(missing.body.error).toBe('Conteneur introuvable.');
+  });
+
+  it('bons de sortie d\'un conteneur : lisibles par tous, 404 si le conteneur est inconnu', async () => {
+    containerModel.listExitDocuments.mockResolvedValueOnce([{ id: 4, document_number: 'BS-2026-000012' }]);
+    const viewer = await request(app).get('/api/containers/5/exit-documents').set('Authorization', asViewer);
+    containerModel.listExitDocuments.mockResolvedValueOnce(null);
+    const missing = await request(app).get('/api/containers/99/exit-documents').set('Authorization', asViewer);
+
+    expect(viewer.status).toBe(200);
+    expect(viewer.body.data).toEqual([{ id: 4, document_number: 'BS-2026-000012' }]);
+    expect(missing.status).toBe(404);
   });
 
   it('création : 409 pour un numéro déjà utilisé, 404 pour un booking inexistant', async () => {
@@ -576,31 +738,6 @@ describe('Containers', () => {
     expect(duplicate.body.error).toBe('Le numéro de conteneur "TEST0000001" est déjà utilisé.');
     expect(unknownBooking.status).toBe(404);
     expect(unknownBooking.body.error).toBe("Le booking #10 n'existe pas.");
-  });
-
-  it('marquer traité : ignore la date et l\'auteur fournis par le client (ni antidatage, ni usurpation)', async () => {
-    containerModel.markAsProcessed.mockResolvedValue({ id: 5, is_processed: true });
-
-    const res = await request(app)
-      .post('/api/containers/5/mark-processed')
-      .set('Authorization', asAdmin)
-      .send({ vehicle_id: 7, processed_at: '2020-01-01T00:00:00Z', user_id: 99 });
-
-    expect(res.status).toBe(200);
-    expect(containerModel.markAsProcessed).toHaveBeenCalledWith('5', { vehicle_id: 7, user_id: 1 }, 'trx');
-  });
-
-  it('marquer traité : 403 pour un viewer, 404 si inconnu, 409 si déjà traité', async () => {
-    const forbidden = await request(app).post('/api/containers/5/mark-processed').set('Authorization', asViewer).send({});
-
-    containerModel.markAsProcessed.mockResolvedValueOnce(null);
-    const missing = await request(app).post('/api/containers/999999/mark-processed').set('Authorization', asAdmin).send({});
-
-    containerModel.markAsProcessed.mockRejectedValueOnce(httpError(409, 'Ce conteneur est déjà marqué comme traité.'));
-    const already = await request(app).post('/api/containers/5/mark-processed').set('Authorization', asAdmin).send({});
-
-    expect([forbidden.status, missing.status, already.status]).toEqual([403, 404, 409]);
-    expect(missing.body.error).toBe('Conteneur introuvable.');
   });
 
   it('mouvements : 400 pour un identifiant négatif', async () => {

@@ -90,14 +90,15 @@ beforeEach(() => {
 });
 
 describe('ContainerEdit', () => {
-  it('prefills the form, the arrival in Douala time', async () => {
+  it('prefills the form, the arrival shown as a fixed movement in Douala time', async () => {
     renderPage();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Modifier MSCU1234567' })).toBeInTheDocument();
     expect(screen.getByLabelText(/numéro de conteneur/i)).toHaveValue('MSCU1234567');
     expect(screen.getByLabelText(/^type/i)).toHaveValue('40HC');
     expect(screen.getByLabelText(/^catégorie/i)).toHaveValue('reefer');
-    expect(screen.getByLabelText(/date d'arrivée/i)).toHaveValue('2026-10-14T08:30');
+    const arrival = screen.getByRole('group', { name: 'Date d’arrivée' });
+    expect(within(arrival).getByText('14/10/2026 08:30').closest('time')).toHaveAttribute('datetime', '2026-10-14T07:30:00.000Z');
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Booking' })).toHaveValue('ZU1400003 — YANG MING — WOURI LOGISTICS'));
   });
 
@@ -123,14 +124,31 @@ describe('ContainerEdit', () => {
     expect(JSON.parse(screen.getByTestId('state').textContent).from).toBe('/containers?type=40HC');
   });
 
-  it('sends a changed arrival in Douala time, and a cleared one as null', async () => {
+  it('does not let the arrival be edited: it is a movement of the history, and the server refuses it', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.clear(screen.getByLabelText(/date d'arrivée/i));
-    await user.click(save());
+    expect(screen.queryByLabelText(/date d'arrivée/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Enregistrée avec le conteneur (mouvement IN) : elle ne se modifie plus.')).toBeInTheDocument();
 
-    await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledWith({ id: 501, data: { arrival_datetime: null } }));
+    // Une modification d'un autre champ n'envoie jamais l'arrivée.
+    await user.clear(screen.getByLabelText('Marchandise'));
+    await user.click(save());
+    await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledWith({ id: 501, data: { merchandise: null } }));
+  });
+
+  it('shows the arrival of its movement when the container has no arrival date', () => {
+    mockContainer({ ...CONTAINER, arrival_datetime: null, movements: [{ id: 1, seq: 1, movement_type: 'IN', movement_datetime: '2026-10-08T18:40:00.000Z', cancelled_at: null }] });
+    renderPage();
+
+    expect(within(screen.getByRole('group', { name: 'Date d’arrivée' })).getByText('08/10/2026 19:40')).toBeInTheDocument();
+  });
+
+  it('says so when the arrival is not known (older data)', () => {
+    mockContainer({ ...CONTAINER, arrival_datetime: null });
+    renderPage();
+
+    expect(within(screen.getByRole('group', { name: 'Date d’arrivée' })).getByText('Non renseignée')).toBeInTheDocument();
   });
 
   it('does not call the API when nothing changed', async () => {

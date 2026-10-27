@@ -14,6 +14,16 @@ import {
   PERMIT_MAX_YEARS,
   driverCreatedMessage,
   driverFullName,
+  AUTO_STATUS_REASON,
+  DRIVER_STATUS_REASON_OPTIONS,
+  DRIVER_STATUS_REASON_VALUES,
+  DRIVER_STATUS_REASON_LABELS,
+  REASON_FILTER_OPTIONS,
+  REASONS_REQUIRING_NOTE,
+  STATUS_NOTE_MIN,
+  STATUS_NOTE_MAX,
+  RETURN_MAX_DAYS,
+  statusReasonLabel,
 } from '../driverTypes';
 
 // Les valeurs doivent rester celles du serveur (backend/src/constants/drivers.js).
@@ -22,6 +32,42 @@ const backendList = (name) =>
   BACKEND.match(new RegExp(`${name} = Object\\.freeze\\(\\[([^\\]]+)\\]`))[1]
     .match(/'([^']+)'/g)
     .map((value) => value.slice(1, -1));
+
+describe('reasons of a driver out of service', () => {
+  it('match the server values, in the same order, and never offer the automatic one', () => {
+    expect(DRIVER_STATUS_REASON_VALUES).toEqual(backendList('DRIVER_STATUS_REASONS'));
+    expect(REASONS_REQUIRING_NOTE).toEqual(backendList('REASONS_REQUIRING_NOTE'));
+    expect(BACKEND).toContain(`AUTO_STATUS_REASON = '${AUTO_STATUS_REASON}'`);
+    expect(BACKEND).toContain(`STATUS_NOTE_MIN = ${STATUS_NOTE_MIN};`);
+    expect(BACKEND).toContain(`STATUS_NOTE_MAX = ${STATUS_NOTE_MAX};`);
+    expect(BACKEND).toContain(`RETURN_MAX_DAYS = ${RETURN_MAX_DAYS};`);
+    expect(DRIVER_STATUS_REASON_VALUES).not.toContain(AUTO_STATUS_REASON);
+  });
+
+  it('label and describe each reason, in French', () => {
+    expect(DRIVER_STATUS_REASON_OPTIONS.map((option) => option.label)).toEqual([
+      'Congé',
+      'Suspension',
+      'Mise à pied',
+      'Indisponibilité temporaire',
+      'Accident',
+      'Autre motif',
+    ]);
+    DRIVER_STATUS_REASON_OPTIONS.forEach((option) => expect(option.description).toMatch(/\.$/));
+    expect(DRIVER_STATUS_REASON_LABELS.permis_expire).toBe('Permis expiré');
+  });
+
+  it('filters the list by any reason, the automatic one included', () => {
+    expect(REASON_FILTER_OPTIONS.map((option) => option.value)).toEqual([...DRIVER_STATUS_REASON_VALUES, 'permis_expire']);
+  });
+
+  it('names the reason of a driver, nothing for a driver in service', () => {
+    expect(statusReasonLabel({ status: 'inactif', status_reason: 'mise_a_pied' })).toBe('Mise à pied');
+    expect(statusReasonLabel({ status: 'inactif', status_reason: 'permis_expire' })).toBe('Permis expiré');
+    expect(statusReasonLabel({ status: 'inactif', status_reason: null })).toBeNull();
+    expect(statusReasonLabel({ status: 'actif', status_reason: null })).toBeNull();
+  });
+});
 
 describe('driver constants', () => {
   it('match the server values, in the same order', () => {

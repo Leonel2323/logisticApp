@@ -6,6 +6,7 @@ import { driverName, useDrivers } from '../hooks/useDrivers';
 import { useAssignDriver, useUnassignDriver } from '../hooks/useVehicles';
 import { useToast } from '../context/ToastContext';
 import { driverChangeBlockedReason } from '../utils/vehicleAccess';
+import { permitFitsVehicle, requiredPermitText } from '../utils/driverPermit';
 import { formatPhone, phoneHref } from '../utils/phone';
 import { initials } from '../utils/initials';
 
@@ -16,7 +17,8 @@ const SECONDARY = `${BUTTON} border border-slate-300 bg-white text-slate-700 hov
 
 /**
  * Affecter, remplacer ou retirer le chauffeur d'un véhicule (admin, supervisor).
- * Seuls les chauffeurs libres sont proposés (un chauffeur conduit un seul véhicule actif) ;
+ * Seuls les chauffeurs libres, en service et au permis adapté au type sont proposés (un chauffeur
+ * conduit un seul véhicule actif) ;
  * en mission, le chauffeur présent ne peut pas changer : la fenêtre le dit avant l'essai.
  * Le serveur reste juge : son refus s'affiche dans la fenêtre, et la liste des chauffeurs
  * est relue (quelqu'un a pu affecter le même chauffeur entre-temps).
@@ -80,11 +82,30 @@ export default function AssignDriverDialog({ open, vehicle, onClose }) {
   const blocked = driverChangeBlockedReason(vehicle);
 
   const all = drivers.data ?? [];
-  // Libres : actifs et sans véhicule actif. Le chauffeur actuel est exclu (déjà sur ce véhicule) ;
-  // un chauffeur inactif ne reçoit plus de véhicule (le serveur le refuse).
-  const free = all.filter((driver) => !driver.vehicle_id && driver.status !== 'inactif');
+  // Libres : en service et sans véhicule actif. Le chauffeur actuel est exclu (déjà sur ce véhicule) ;
+  // un chauffeur hors service ne reçoit plus de véhicule, ni un permis qui ne permet pas ce type
+  // (le serveur refuse les deux : 409).
+  const available = all.filter((driver) => !driver.vehicle_id && driver.status !== 'inactif');
+  const free = available.filter((driver) => permitFitsVehicle(driver.permit_category, vehicle.type));
+  const unfit = available.length - free.length;
+  const requirement = requiredPermitText(vehicle.type);
   const inactive = all.filter((driver) => driver.status === 'inactif' && !driver.vehicle_id).length;
   const busyElsewhere = all.filter((driver) => driver.vehicle_id && driver.vehicle_id !== vehicle.id).length;
+  const plural = (count, one, many) => (count > 1 ? many : one);
+  const leftOut = [
+    busyElsewhere > 0 &&
+      `${busyElsewhere} ${plural(busyElsewhere, "chauffeur déjà affecté à un autre véhicule n'est pas proposé", 'chauffeurs déjà affectés à un autre véhicule ne sont pas proposés')}.`,
+    unfit > 0 &&
+      `${unfit} ${plural(unfit, 'chauffeur libre', 'chauffeurs libres')} sans le permis exigé (${requirement}) ${plural(unfit, "n'est pas proposé", 'ne sont pas proposés')}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const emptyHint =
+    unfit > 0
+      ? `Aucun chauffeur libre ne peut conduire ce véhicule : la ${requirement} est exigée. Complétez ou mettez à jour le permis sur la fiche du chauffeur.`
+      : inactive > 0
+        ? 'Aucun chauffeur libre : les autres conduisent déjà un véhicule ou sont inactifs.'
+        : 'Tous les chauffeurs conduisent déjà un véhicule : retirez-en un de son véhicule pour le libérer.';
   const options = free.map((driver) => ({
     value: String(driver.id),
     label: driverName(driver),
@@ -267,17 +288,7 @@ export default function AssignDriverDialog({ open, vehicle, onClose }) {
                   setFieldError(null);
                 }}
                 error={fieldError}
-                hint={
-                  drivers.isLoading
-                    ? undefined
-                    : free.length === 0
-                      ? inactive > 0
-                        ? 'Aucun chauffeur libre : les autres conduisent déjà un véhicule ou sont inactifs.'
-                        : 'Tous les chauffeurs conduisent déjà un véhicule : retirez-en un de son véhicule pour le libérer.'
-                      : busyElsewhere > 0
-                        ? `${busyElsewhere} chauffeur${busyElsewhere > 1 ? 's' : ''} déjà affecté${busyElsewhere > 1 ? 's' : ''} à un autre véhicule ${busyElsewhere > 1 ? 'ne sont' : "n'est"} pas proposé${busyElsewhere > 1 ? 's' : ''}.`
-                        : undefined
-                }
+                hint={drivers.isLoading ? undefined : free.length === 0 ? emptyHint : leftOut || undefined}
               />
             )}
             {noteField}

@@ -1,14 +1,14 @@
-// Sans réponse du serveur, axios ne fournit qu'un message technique en anglais
-// ("Network Error", "timeout of … exceeded") : on le remplace par une phrase utile.
-const NETWORK_MESSAGE = 'Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.';
-const TIMEOUT_MESSAGE = 'Le serveur met trop de temps à répondre. Réessayez dans un instant.';
+import i18n from '../i18n';
 
+// Sans réponse du serveur, axios ne fournit qu'un message technique en anglais
+// ("Network Error", "timeout of … exceeded") : on le remplace par une phrase utile, dans la langue en
+// cours (common.json, errors.*). Un message envoyé par le serveur est déjà dans la langue du compte.
 function errorMessage(err) {
   const apiMessage = err.response?.data?.error;
   if (apiMessage) return apiMessage;
-  if (!err.response && err.code === 'ECONNABORTED') return TIMEOUT_MESSAGE;
-  if (!err.response && (err.code === 'ERR_NETWORK' || err.message === 'Network Error')) return NETWORK_MESSAGE;
-  return err.message || 'Une erreur est survenue.';
+  if (!err.response && err.code === 'ECONNABORTED') return i18n.t('common:errors.timeout');
+  if (!err.response && (err.code === 'ERR_NETWORK' || err.message === 'Network Error')) return i18n.t('common:errors.network');
+  return err.message || i18n.t('common:errors.generic');
 }
 
 export async function unwrapResponse(promise) {

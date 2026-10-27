@@ -1,0 +1,98 @@
+{
+  "appName": "FORTRANS Logistics",
+  "loading": "Loading...",
+  "roles": {
+    "admin": "Administrator",
+    "supervisor": "Supervisor",
+    "operator": "Operator",
+    "viewer": "Viewer",
+    "unknown": "Unknown role"
+  },
+  "access": {
+    "resources": {
+      "bookings": "Bookings",
+      "containers": "Containers",
+      "imports": "File import",
+      "clients": "Clients",
+      "vehicles": "Vehicles",
+      "drivers": "Drivers",
+      "fuel": "Fuel",
+      "sales": "Sales",
+      "cash": "Cash",
+      "expenses": "Expenses",
+      "users": "User accounts",
+      "audit": "Audit log",
+      "movements": "Container movements",
+      "accounts": "Chart of accounts",
+      "embeddings": "Chatbot knowledge base"
+    },
+    "actions": {
+      "read": "view",
+      "create": "create",
+      "update": "edit",
+      "update_any": "edit other people’s",
+      "delete": "delete",
+      "process": "mark as processed",
+      "unprocess": "cancel a processing",
+      "reverse": "reverse entries",
+      "anomalies": "view anomalies"
+    },
+    "importAction": "import"
+  },
+  "language": {
+    "group": "Choose the language",
+    "fr": "Français",
+    "en": "English"
+  },
+  "errors": {
+    "network": "Unable to reach the server. Check your connection, then try again.",
+    "timeout": "The server is taking too long to respond. Try again in a moment.",
+    "generic": "Something went wrong."
+  },
+  "errorBoundary": {
+    "title": "This page ran into an unexpected error.",
+    "text": "Your data is not lost. Try again, or reload the page.",
+    "retry": "Try again",
+    "reload": "Reload the page"
+  },
+  "accessDenied": {
+    "title": "Access denied",
+    "role": "Your role ({{role}}) does not give access to this page.",
+    "help": "If you need it for your work, ask an administrator to adjust your permissions.",
+    "backToDashboard": "Back to the dashboard",
+    "viewMyAccess": "View my access"
+  },
+  "sessionUnavailable": {
+    "title": "Server unreachable",
+    "text": "The server is not responding right now. Your session is kept: try again in a moment, and you will pick up where you left off.",
+    "retrying": "Trying again.",
+    "retryingShort": "Trying again…",
+    "retry": "Try again",
+    "logout": "Sign out"
+  },
+  "reasonDialog": {
+    "tooShort": "Give a reason of at least {{count}} characters.",
+    "back": "Back",
+    "sending": "Sending…"
+  },
+  "feedback": {
+    "close": "Close",
+    "closeNotification": "Dismiss the notification",
+    "error": {
+      "title": "Something went wrong",
+      "confirm": "Got it"
+    },
+    "warning": {
+      "title": "Warning",
+      "confirm": "I understand"
+    },
+    "success": {
+      "title": "Done",
+      "confirm": "Great"
+    },
+    "info": {
+      "title": "Information",
+      "confirm": "OK"
+    }
+  }
+}

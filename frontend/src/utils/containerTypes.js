@@ -25,11 +25,16 @@ export const CONTAINER_CATEGORY_OPTIONS = [
 // La base applique cette catégorie quand aucune n'est envoyée.
 export const DEFAULT_CONTAINER_CATEGORY = 'standard';
 
-// Filtre de traitement des écrans (en_attente → is_processed=false, traite → true).
+// Cycle de vie d'un conteneur (même valeurs que le backend, constants/containers.js) :
+// en_attente (arrivé sur le parc), en_cours (sorti, traitement non terminé), traite.
 export const PROCESSING_STATUS_OPTIONS = [
   { value: 'en_attente', label: 'En attente' },
+  { value: 'en_cours', label: 'En cours' },
   { value: 'traite', label: 'Traité' },
 ];
+
+// Dernier mouvement : IN = arrivée sur le parc, OUT = sortie.
+export const MOVEMENT_TYPE_LABELS = { IN: 'Arrivée sur le parc', OUT: 'Sortie' };
 
 const values = (options) => options.map((option) => option.value);
 const labels = (options) => Object.fromEntries(options.map((option) => [option.value, option.label]));
@@ -51,10 +56,33 @@ export const CONTAINER_CATEGORY_COLORS = {
 
 export const PROCESSING_STATUS_COLORS = {
   en_attente: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+  en_cours: 'bg-blue-50 text-blue-700 ring-blue-600/20',
   traite: 'bg-green-50 text-green-700 ring-green-600/20',
 };
 
 export const PROCESSING_STATUS_LABELS = labels(PROCESSING_STATUS_OPTIONS);
 
-/** Statut de traitement d'un conteneur, pour StatusBadge. */
-export const processingStatus = (container) => (container.is_processed ? 'traite' : 'en_attente');
+/**
+ * Historique d'un conteneur au-delà de son arrivée : les mouvements de rang supérieur à 1 (une
+ * sortie, même annulée, un retour). C'est lui qui interdit la suppression ; l'arrivée seule part
+ * avec le conteneur. Sans rang (donnée ancienne), le mouvement compte : le serveur reste juge.
+ * @param {{ seq?: number }[]} [movements]
+ */
+export const historyBeyondArrival = (movements = []) => movements.filter((movement) => (movement.seq ?? 2) > 1);
+
+/**
+ * Date d'arrivée d'un conteneur : sa colonne, sinon celle de son mouvement IN d'arrivée (conteneurs
+ * enregistrés avant que l'arrivée soit un mouvement, dont la date n'était pas renseignée).
+ * @returns {string|null} date ISO
+ */
+export function arrivalOf(container, movements = container?.movements ?? []) {
+  if (container?.arrival_datetime) return container.arrival_datetime;
+  const arrival = movements.find((movement) => movement.movement_type === 'IN' && movement.seq === 1 && !movement.cancelled_at);
+  return arrival?.movement_datetime ?? null;
+}
+
+/**
+ * Statut d'un conteneur, pour StatusBadge. Le serveur l'envoie (`status`) ; à défaut (cache ou
+ * données plus anciennes), il se déduit de l'indicateur de traitement.
+ */
+export const processingStatus = (container) => container.status ?? (container.is_processed ? 'traite' : 'en_attente');

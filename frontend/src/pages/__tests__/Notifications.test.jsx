@@ -150,6 +150,25 @@ afterEach(() => {
 });
 
 describe('Notifications — en-tête', () => {
+  it('is a section of the profile: the breadcrumb leads to the dashboard and back to « Mon profil »', () => {
+    renderPage();
+
+    const trail = screen.getByRole('navigation', { name: "Fil d'Ariane" });
+    expect(within(trail).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Tableau de bord', '/dashboard'],
+      ['Mon profil', '/profil'],
+    ]);
+    expect(within(trail).getByText('Notifications')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('sits in the profile frame, like « Mes téléchargements » (sections menu, current one marked)', () => {
+    renderPage();
+
+    const menu = screen.getByRole('navigation', { name: 'Rubriques du profil' });
+    expect(within(menu).getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
+    expect(within(menu).getByRole('link', { name: 'Mes téléchargements' })).toHaveAttribute('href', '/profil/telechargements');
+  });
+
   it('shows the unread count and the time of the last check (Douala)', () => {
     renderPage();
 

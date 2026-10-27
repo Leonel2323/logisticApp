@@ -74,6 +74,7 @@ const PAGE_LABELS = {
   '/notifications': 'Retour aux notifications',
   '/import': 'Retour à l’import',
   '/dashboard': 'Retour au tableau de bord',
+  '/profil/telechargements': 'Retour à mes téléchargements',
   '/admin/users': 'Retour aux comptes',
   '/profil': 'Retour au profil',
 };

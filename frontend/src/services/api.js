@@ -1,4 +1,5 @@
 import axios from 'axios';
+import i18n from '../i18n';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
@@ -9,6 +10,8 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Langue de l'interface : le serveur répond dans cette langue avant la connexion (le compte décide ensuite).
+  config.headers['Accept-Language'] = i18n.language;
   return config;
 });
 

@@ -1,6 +1,6 @@
 const Joi = require('joi');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
-const { CONTAINER_TYPES, CONTAINER_STATES, CONTAINER_CATEGORIES } = require('../constants/containers');
+const { CONTAINER_TYPES, CONTAINER_STATES, CONTAINER_STATUSES, CONTAINER_CATEGORIES, MOVEMENT_TYPES } = require('../constants/containers');
 const { INT_MAX } = require('./commonValidation');
 
 // « a, b ou c » pour les messages d'erreur.
@@ -61,15 +61,23 @@ const create = Joi.object({
   }),
 });
 
-// PUT partiel : au moins un champ connu (un corps vide n'atteint pas la base).
+// PUT partiel : au moins un champ connu (un corps vide n'atteint pas la base). L'arrivée est
+// enregistrée avec le conteneur (mouvement IN, historique en ajout seul) : elle ne se modifie plus.
 const update = create
   .fork(['container_number', 'type', 'state', 'booking_id'], (field) => field.optional())
+  .fork(['arrival_datetime'], () =>
+    Joi.any().forbidden().messages({ 'any.unknown': "L'arrivée est enregistrée avec le conteneur : elle ne peut plus être modifiée." })
+  )
   .min(1)
   .messages({ 'object.min': 'Aucune modification à enregistrer.' });
 
 const list = Joi.object({
   type: Joi.string().valid(...CONTAINER_TYPES),
   state: Joi.string().valid(...CONTAINER_STATES),
+  // Cycle de vie : en attente (sur le parc), en cours (sorti, non traité), traité.
+  status: Joi.string().valid(...CONTAINER_STATUSES),
+  // Dernier mouvement : IN (sur le parc) ou OUT (sorti).
+  movement: Joi.string().valid(...MOVEMENT_TYPES),
   category: Joi.string().valid(...CONTAINER_CATEGORIES),
   booking_id: Joi.number().integer().positive(),
   client_id: Joi.number().integer().positive(),
@@ -78,11 +86,6 @@ const list = Joi.object({
   search: Joi.string().trim().min(1).max(100),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(10),
-});
-
-const markProcessed = Joi.object({
-  vehicle_id: Joi.number().integer().positive().allow(null),
-  driver_id: Joi.number().integer().positive().allow(null),
 });
 
 // Annulation d'un traitement : le motif est obligatoire (journal d'audit, mouvement annulé).
@@ -96,4 +99,24 @@ const cancelProcessing = Joi.object({
   }),
 });
 
-module.exports = { create, update, list, markProcessed, cancelProcessing };
+// Rapport d'un mouvement : le conteneur et le mouvement, entiers positifs (au-delà d'un integer
+// PostgreSQL, la base lèverait une erreur).
+const positiveKey = (label) =>
+  Joi.number()
+    .integer()
+    .positive()
+    .max(INT_MAX)
+    .required()
+    .messages({
+      'number.base': `${label} doit être un nombre.`,
+      'number.integer': `${label} doit être un entier.`,
+      'number.positive': `${label} doit être un entier positif.`,
+      'number.max': `${label} est trop grand.`,
+      'any.required': `${label} est requis.`,
+    });
+const movementParams = Joi.object({
+  id: positiveKey("L'identifiant du conteneur"),
+  movementId: positiveKey("L'identifiant du mouvement"),
+});
+
+module.exports = { create, update, list, cancelProcessing, movementParams };

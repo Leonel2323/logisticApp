@@ -1,40 +1,11 @@
 const db = require('../config/db');
 const bookingModel = require('./bookingModel');
 const containerMovementModel = require('./containerMovementModel');
+const exitDocumentModel = require('./exitDocumentModel');
+const lifecycle = require('./containerLifecycleModel');
 const { normalizeContainerNumber } = require('../utils/containerNumber');
-const { CONTAINER_STATES } = require('../constants/containers');
-const { LEGACY_TRAILER_TYPE, PORTEUR_TYPE, PORTEUR_CONTAINER_TYPES } = require('../constants/vehicles');
-
-// Une seule mission ouverte par véhicule (index unique partiel, migration 20261023000001).
-const ONE_OPEN_MISSION = 'vehicle_missions_one_open_per_vehicle';
-
-/**
- * Véhicule apte à cette mission, sinon 404 / 409 avec la raison (vérifié avant toute écriture).
- * `live` : traitement du moment (le véhicule part en mission) ; un traitement historique (import)
- * ne fait qu'inscrire une mission déjà terminée.
- */
-function assertVehicleFits(vehicle, container, { live }) {
-  if (vehicle.type === LEGACY_TRAILER_TYPE) {
-    throw conflictError(
-      `${vehicle.plate_number} est une remorque seule (ancien type) : choisissez le tracteur qui la tire, ou un camion porteur.`
-    );
-  }
-  if (vehicle.type === PORTEUR_TYPE && !PORTEUR_CONTAINER_TYPES.includes(container.type)) {
-    throw conflictError(
-      `Le camion porteur ${vehicle.plate_number} transporte des conteneurs de 20 pieds au plus : ` +
-        `ce conteneur est un ${container.type}. Choisissez un tracteur + semi-remorque.`
-    );
-  }
-  if (!live) return;
-  if (vehicle.status === 'maintenance') {
-    throw conflictError(`Le véhicule ${vehicle.plate_number} est en maintenance : il ne peut pas partir en mission.`);
-  }
-  if (vehicle.status === 'en_mission') {
-    throw conflictError(
-      `Le véhicule ${vehicle.plate_number} est déjà en mission : terminez-la avant de lui confier un autre conteneur.`
-    );
-  }
-}
+const { computeDwell } = require('../utils/dwellTime');
+const { CONTAINER_STATES, CONTAINER_STATUSES, MOVEMENT_TYPES } = require('../constants/containers');
 
 const TABLE = 'containers';
 
@@ -85,9 +56,12 @@ async function assertClientsExist(data, trx) {
   }
 }
 
-function applyFilters(query, { type, state, category, booking_id, client_id, is_processed, search } = {}) {
+function applyFilters(query, { type, state, status, movement, category, booking_id, client_id, is_processed, search } = {}) {
   if (type) query.where('c.type', type);
+  if (status) query.where('c.status', status);
   if (state) query.where('c.state', state);
+  // Dernier mouvement : IN = sur le parc, OUT = sorti (traité ou non).
+  if (movement) query.where('c.last_movement_type', movement);
   if (category) query.where('c.category', category);
   if (booking_id) query.where('c.booking_id', booking_id);
   // Client effectif : celui du conteneur s'il en a un, sinon celui de son booking
@@ -124,8 +98,13 @@ async function findAll(filters = {}) {
       'bcl.name as booking_client_name',
       'dcl.name as consignee_name',
       'dcl.code as consignee_code',
-      // Historique présent : la suppression sera refusée (l'écran le dit avant).
-      db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.container_id = c.id) AS has_movements')
+      // Historique au-delà de l'arrivée (une sortie, même annulée) : la suppression sera refusée
+      // (l'écran le dit avant). La seule arrivée, créée avec le conteneur, ne compte pas.
+      db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.container_id = c.id AND m.seq > 1) AS has_movements'),
+      // Date du dernier mouvement actif : celle qu'affiche la colonne « Mouvement ».
+      db.raw(
+        '(SELECT max(m.movement_datetime) FROM container_movements m WHERE m.container_id = c.id AND m.cancelled_at IS NULL) AS last_movement_at'
+      )
     )
     .orderByRaw('c.created_at DESC NULLS LAST, c.id DESC')
     .limit(limit)
@@ -181,13 +160,29 @@ async function findById(id) {
     containerMovementModel.findByContainerId(id),
   ]);
 
-  return { ...container, booking, client, consignee, movements };
+  // Temps de séjour (premier IN → dernier OUT), calculé à la lecture : jamais stocké, donc jamais périmé.
+  const dwell = computeDwell(movements, { processed: Boolean(container.is_processed) });
+  return { ...container, booking, client, consignee, movements, dwell };
 }
 
-// trx : transaction de l'appelant (journal d'audit) ; par défaut, la connexion.
+// Champs du cycle de vie : écrits par containerLifecycleModel seulement, jamais par une saisie.
+const LIFECYCLE_FIELDS = ['status', 'is_processed', 'last_movement_type', 'departure_datetime'];
+
+function withoutLifecycleFields(input) {
+  const data = { ...input };
+  LIFECYCLE_FIELDS.forEach((field) => delete data[field]);
+  return data;
+}
+
+// trx : transaction de l'appelant (journal d'audit) ; sans elle, une transaction propre : le conteneur
+// et son mouvement IN d'arrivée sont écrits ensemble ou pas du tout.
 // Le numéro est normalisé ici aussi : l'import Excel appelle le modèle sans Joi.
-async function create(input, trx = db) {
-  const data = { ...input, container_number: normalizeContainerNumber(input.container_number) };
+// Un conteneur naît toujours « en attente », arrivé à l'instant donné (par défaut maintenant).
+// source : « app » (saisie) ou « import » (fichier).
+async function create(input, trx = db, { source = 'app' } = {}) {
+  if (trx === db) return db.transaction((t) => create(input, t, { source }));
+
+  const data = { ...withoutLifecycleFields(input), container_number: normalizeContainerNumber(input.container_number) };
   const existingNumber = await findByContainerNumber(data.container_number, null, trx);
   if (existingNumber) {
     throw conflictError(`Le numéro de conteneur "${data.container_number}" est déjà utilisé.`);
@@ -200,12 +195,16 @@ async function create(input, trx = db) {
 
   await assertClientsExist(data, trx);
 
-  const [container] = await trx(TABLE).insert(data).returning('*');
+  const arrival = data.arrival_datetime ?? new Date();
+  const [container] = await trx(TABLE)
+    .insert({ ...data, arrival_datetime: arrival })
+    .returning('*');
+  await lifecycle.recordArrival(trx, container, { userId: data.created_by ?? null, at: arrival, source });
   return container;
 }
 
 async function update(id, input, trx = db) {
-  const data = { ...input };
+  const data = withoutLifecycleFields(input);
   if (data.container_number) {
     data.container_number = normalizeContainerNumber(data.container_number);
     const existingNumber = await findByContainerNumber(data.container_number, id, trx);
@@ -227,11 +226,17 @@ async function update(id, input, trx = db) {
   return container || null;
 }
 
+// Suppression : seulement un conteneur dont l'historique se réduit à son arrivée (créé par erreur,
+// jamais sorti). Dès qu'il y a eu une sortie, même annulée, l'historique est conservé (409). L'arrivée
+// part avec le conteneur : l'historique est en ajout seul, la protection est donc levée pour cette
+// transaction seulement (comme la migration du cycle de vie), après verrouillage du conteneur.
 async function remove(id, trx = db) {
-  const container = await trx(TABLE).where({ id }).first();
+  if (trx === db) return db.transaction((t) => remove(id, t));
+
+  const container = await trx(TABLE).where({ id }).forUpdate().first();
   if (!container) return null;
 
-  const { count } = await trx('container_movements').where({ container_id: id }).count({ count: '*' }).first();
+  const { count } = await trx('container_movements').where({ container_id: id }).where('seq', '>', 1).count({ count: '*' }).first();
   if (Number(count) > 0) {
     throw conflictError('Impossible de supprimer un conteneur ayant des mouvements associés.');
   }
@@ -242,6 +247,8 @@ async function remove(id, trx = db) {
     throw conflictError('Impossible de supprimer un conteneur lié à une vente.');
   }
 
+  await trx.raw("SELECT set_config('sobro.allow_history_reset', 'on', true)");
+  await trx('container_movements').where({ container_id: id }).del();
   await trx(TABLE).where({ id }).del();
   return container;
 }
@@ -251,132 +258,38 @@ async function lockById(id, trx) {
   return trx(TABLE).where({ id }).forUpdate().first();
 }
 
-// trx : transaction de l'appelant (journal d'audit) ; sinon, une transaction propre.
-// user_id : qui a traité le conteneur (enregistré sur le mouvement IN).
-// processed_at : date du traitement (import historique) ; par défaut maintenant.
-// Non exposé par l'API : le schéma Joi markProcessed ne l'accepte pas.
-async function markAsProcessed(id, { vehicle_id, driver_id, processed_at, user_id } = {}, trx = null) {
-  const alreadyProcessed = () => conflictError('Ce conteneur est déjà marqué comme traité.');
-
-  async function run(t) {
-    const container = await t(TABLE).where({ id }).first();
-    if (!container) return null;
-    if (container.is_processed) throw alreadyProcessed();
-
-    // FK vérifiées avant d'écrire : un message précis plutôt que l'erreur de la base.
-    // Un véhicule supprimé (deleted_at) ne prend plus de mission ; sa ligne est verrouillée :
-    // deux traitements simultanés ne l'envoient pas deux fois en mission.
-    const live = !processed_at;
-    let vehicle = null;
-    if (vehicle_id) {
-      vehicle = await t('vehicles').where({ id: vehicle_id }).whereNull('deleted_at').forUpdate().first();
-      if (!vehicle) throw notFound('Le véhicule', vehicle_id);
-      assertVehicleFits(vehicle, container, { live });
-    }
-    if (driver_id && !(await t('drivers').where({ id: driver_id }).first())) throw notFound('Le chauffeur', driver_id);
-    // Sans chauffeur désigné, celui du véhicule conduit la mission.
-    const missionDriverId = driver_id || vehicle?.driver_id || null;
-
-    const now = processed_at || t.fn.now();
-    // Mise à jour conditionnelle : si une autre requête l'a traité entre-temps, aucune
-    // ligne ne change et l'on refuse, sans créer un second mouvement IN.
-    const [updated] = await t(TABLE)
-      .where({ id, is_processed: false })
-      .update({ is_processed: true, departure_datetime: now })
-      .returning('*');
-    if (!updated) throw alreadyProcessed();
-
-    const [movement] = await t('container_movements')
-      .insert({
-        container_id: id,
-        movement_type: 'IN',
-        movement_datetime: now,
-        vehicle_id: vehicle_id || null,
-        driver_id: missionDriverId,
-        user_id: user_id || null,
-      })
-      .returning(['id', 'movement_datetime']);
-
-    // Mission du véhicule : ouverte (et véhicule « en mission ») pour un traitement du moment,
-    // déjà terminée pour un traitement historique (import).
-    if (vehicle) {
-      try {
-        await t('vehicle_missions').insert({
-          vehicle_id: vehicle.id,
-          container_id: id,
-          movement_id: movement?.id ?? null,
-          driver_id: missionDriverId,
-          started_at: movement?.movement_datetime ?? now,
-          ended_at: live ? null : movement?.movement_datetime ?? now,
-          created_by: user_id || null,
-        });
-      } catch (err) {
-        if (err?.code === '23505' && err.constraint === ONE_OPEN_MISSION) {
-          throw conflictError(`Le véhicule ${vehicle.plate_number} vient de partir en mission : actualisez la page, puis choisissez-en un autre.`);
-        }
-        throw err;
-      }
-      if (live) await t('vehicles').where({ id: vehicle.id }).update({ status: 'en_mission' });
-    }
-
-    return updated;
-  }
-
-  return trx ? run(trx) : db.transaction(run);
+/**
+ * « Marquer traité » : la sortie (OUT) du conteneur, qui termine son traitement. Dans l'application
+ * le véhicule et le chauffeur sont obligatoires ; un import historique (processed_at, source
+ * « import ») peut les omettre. Voir containerLifecycleModel.recordOut.
+ * Non exposé par l'API : le schéma Joi markProcessed n'accepte ni processed_at ni source.
+ * @returns le conteneur à jour, ou null s'il n'existe pas.
+ */
+async function markAsProcessed(id, { vehicle_id, driver_id, processed_at, user_id, source } = {}, trx = null) {
+  return lifecycle.recordOut(
+    id,
+    {
+      vehicle_id,
+      driver_id,
+      user_id,
+      occurred_at: processed_at,
+      processed: true,
+      source: source ?? (processed_at ? 'import' : 'app'),
+    },
+    trx
+  );
 }
 
-/**
- * Annule le traitement d'un conteneur : il redevient « à traiter » et son mouvement IN actif
- * est marqué annulé (qui, quand, pourquoi), jamais supprimé.
- * @returns le conteneur avec `cancelled_movement_id`, ou null s'il n'existe pas.
- */
+/** Annule le traitement : la dernière sortie est marquée annulée, jamais supprimée. Voir containerLifecycleModel. */
 async function cancelProcessing(id, { reason, userId }, trx = null) {
-  const notProcessed = () => conflictError("Ce conteneur n'est pas marqué comme traité.");
+  return lifecycle.cancelProcessing(id, { reason, userId }, trx);
+}
 
-  async function run(t) {
-    const container = await t(TABLE).where({ id }).first();
-    if (!container) return null;
-    if (!container.is_processed) throw notProcessed();
-
-    // Un booking supprimé n'a plus aucun conteneur à traiter (règle de suppression).
-    const booking = await t('bookings').where({ id: container.booking_id }).first();
-    if (booking?.deleted_at) throw conflictError('Impossible : le booking de ce conteneur a été supprimé.');
-
-    // Conditionnelle : une annulation concurrente ne s'applique qu'une fois.
-    const [updated] = await t(TABLE)
-      .where({ id, is_processed: true })
-      .update({ is_processed: false, departure_datetime: null })
-      .returning('*');
-    if (!updated) throw notProcessed();
-
-    const [movement] = await t('container_movements')
-      .where({ container_id: id, movement_type: 'IN' })
-      .whereNull('cancelled_at')
-      .update({ cancelled_at: t.fn.now(), cancelled_by: userId, cancel_reason: reason })
-      .returning(['id']);
-
-    // La mission née de ce traitement est annulée ; si elle était en cours, le véhicule redevient
-    // « disponible » (une seule mission à la fois : aucune autre n'est ouverte).
-    let freedVehicleId = null;
-    if (movement) {
-      const [mission] = await t('vehicle_missions')
-        .where({ movement_id: movement.id })
-        .whereNull('cancelled_at')
-        .update({ cancelled_at: t.fn.now() })
-        .returning(['vehicle_id', 'ended_at']);
-      if (mission && !mission.ended_at) {
-        const [freed] = await t('vehicles')
-          .where({ id: mission.vehicle_id, status: 'en_mission' })
-          .update({ status: 'disponible' })
-          .returning(['id']);
-        freedVehicleId = freed?.id ?? null;
-      }
-    }
-
-    return { ...updated, cancelled_movement_id: movement?.id ?? null, freed_vehicle_id: freedVehicleId };
-  }
-
-  return trx ? run(trx) : db.transaction(run);
+/** Bons de sortie du conteneur, le plus récent d'abord ; null s'il n'existe pas. */
+async function listExitDocuments(id) {
+  const container = await db(TABLE).where({ id }).first('id');
+  if (!container) return null;
+  return exitDocumentModel.listByContainer(id);
 }
 
 async function getMovements(id) {
@@ -387,23 +300,38 @@ async function getMovements(id) {
 }
 
 /**
- * Indicateurs de la liste (cartes de filtrage) : conteneurs par état (Plein / Vide) et ceux
- * qui restent à traiter. Même périmètre que la liste, en une requête.
+ * Indicateurs de la liste (cartes de filtrage) : conteneurs par état (Plein / Vide), par statut
+ * (en attente / en cours / traité), par dernier mouvement (IN sur le parc / OUT sorti) et ceux qui
+ * restent à traiter. Même périmètre que la liste, en une requête.
  */
 async function getListStats() {
   const rows = await db(TABLE)
     .groupBy('state')
-    .select('state', db.raw('count(*)::int AS count'), db.raw('count(*) FILTER (WHERE NOT is_processed)::int AS pending'));
+    .select(
+      'state',
+      db.raw('count(*)::int AS count'),
+      db.raw('count(*) FILTER (WHERE NOT is_processed)::int AS pending'),
+      ...CONTAINER_STATUSES.map((status) => db.raw(`count(*) FILTER (WHERE status = '${status}')::int AS ${status}`)),
+      ...MOVEMENT_TYPES.map((type) => db.raw(`count(*) FILTER (WHERE last_movement_type = '${type}')::int AS movement_${type.toLowerCase()}`))
+    );
 
   const byState = Object.fromEntries(CONTAINER_STATES.map((state) => [state, 0]));
+  const byStatus = Object.fromEntries(CONTAINER_STATUSES.map((status) => [status, 0]));
+  const byMovement = Object.fromEntries(MOVEMENT_TYPES.map((type) => [type, 0]));
   let total = 0;
   let pending = 0;
   rows.forEach((row) => {
     total += Number(row.count);
     pending += Number(row.pending);
     if (row.state in byState) byState[row.state] = Number(row.count);
+    CONTAINER_STATUSES.forEach((status) => {
+      byStatus[status] += Number(row[status] ?? 0);
+    });
+    MOVEMENT_TYPES.forEach((type) => {
+      byMovement[type] += Number(row[`movement_${type.toLowerCase()}`] ?? 0);
+    });
   });
-  return { total, by_state: byState, pending };
+  return { total, by_state: byState, by_status: byStatus, by_movement: byMovement, pending };
 }
 
 /**
@@ -428,4 +356,5 @@ module.exports = {
   cancelProcessing,
   lockById,
   getMovements,
+  listExitDocuments,
 };

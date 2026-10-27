@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const { CONTAINER_TYPES } = require('../constants/containers');
+const { BOOKING_STATUSES } = require('../constants/bookings');
 
 const TABLE = 'bookings';
 
@@ -18,15 +19,18 @@ const ATTACHED_SQL = '(SELECT count(*) FROM containers x WHERE x.booking_id = b.
 const REMAINING_AGG = 'GREATEST(COALESCE(b.planned_quantity, 0), COUNT(x.id)) - COUNT(x.id) FILTER (WHERE x.is_processed)';
 const REMAINING_SQL = `(SELECT ${REMAINING_AGG} FROM containers x WHERE x.booking_id = b.id)`;
 
-// Statut calculé (jamais saisi) :
-// - cloture  : au moins un conteneur, tous traités, et autant que prévu (restants = 0)
-// - retard   : des conteneurs restent à enlever et la date de fin est dépassée (Douala)
-// - en_cours : sinon (dont booking vide sans quantité prévue)
+// Statut calculé (jamais saisi), du plus prioritaire au moins prioritaire :
+// - cloture    : au moins un conteneur, tous traités, et autant que prévu (restants = 0)
+// - retard     : des conteneurs restent à enlever et la date de fin est dépassée (Douala)
+// - en_cours   : le traitement a commencé : au moins un conteneur en cours (sorti, traitement non
+//                terminé) ou déjà traité, sans que le booking soit clôturé ni en retard
+// - en_attente : sinon, rien n'a commencé (booking à sa création, dont booking vide sans quantité prévue)
 const STATUS_SQL = `(
   SELECT CASE
            WHEN COUNT(x.id) > 0 AND ${REMAINING_AGG} = 0 THEN 'cloture'
            WHEN ${REMAINING_AGG} > 0 AND b.end_date < ${TODAY_SQL} THEN 'retard'
-           ELSE 'en_cours'
+           WHEN COUNT(x.id) FILTER (WHERE x.status IN ('en_cours', 'traite')) > 0 THEN 'en_cours'
+           ELSE 'en_attente'
          END
     FROM containers x
    WHERE x.booking_id = b.id
@@ -170,7 +174,7 @@ async function create(data, trx = db) {
 
   const [booking] = await trx(TABLE).insert(data).returning('*');
   // Un booking qui vient d'être créé n'a aucun conteneur.
-  return { ...booking, status: 'en_cours', attached_count: 0 };
+  return { ...booking, status: 'en_attente', attached_count: 0 };
 }
 
 // "2026-05-01" ou Date (Joi) → "2026-05-01", comparable en texte.
@@ -291,7 +295,7 @@ async function getStats(id) {
   return rows;
 }
 
-const LIST_STATUSES = Object.freeze(['en_cours', 'retard', 'cloture']);
+const LIST_STATUSES = BOOKING_STATUSES;
 
 /**
  * Indicateurs de la liste (cartes de filtrage) : bookings actifs par statut calculé, comme
@@ -349,6 +353,11 @@ async function findLate() {
 }
 
 module.exports = {
+  // Expressions SQL (alias de table `b`) partagées avec le tableau de bord : une seule définition
+  // du statut, du reste et des rattachés.
+  STATUS_SQL,
+  REMAINING_SQL,
+  ATTACHED_SQL,
   findLate,
   findAll,
   findOne,

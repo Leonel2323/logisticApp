@@ -1,0 +1,123 @@
+{
+  "card": {
+    "title": "Historique des mouvements",
+    "count_one": "{{count}} mouvement",
+    "count_other": "{{count}} mouvements",
+    "emptyTitle": "Aucun mouvement pour l’instant",
+    "emptyText": "L’arrivée (IN) est enregistrée avec le conteneur ; chaque sortie (OUT) et chaque entrée validée s’ajoutent ici.",
+    "list": "Mouvements",
+    "by": "par {{name}}",
+    "unknownAuthor": "Auteur non enregistré",
+    "cancelled": "Annulé",
+    "imported": "Repris",
+    "importedHint": "Mouvement repris de l’ancien historique",
+    "view": "Voir",
+    "viewAria": "Voir le détail : {{label}} du {{date}}",
+    "slip": "Bon {{number}}"
+  },
+  "pdf": {
+    "download": "Télécharger (PDF)",
+    "downloading": "Préparation…",
+    "print": "Imprimer",
+    "printing": "Préparation…",
+    "downloadAria": "Télécharger l’historique de {{number}} en PDF",
+    "printAria": "Imprimer l’historique de {{number}}"
+  },
+  "kinds": {
+    "arrival": "Arrivée sur le parc",
+    "return": "Entrée sur le parc (retour)",
+    "exit": "Sortie du parc"
+  },
+  "short": {
+    "arrival": "Arrivée",
+    "return": "Retour",
+    "exit": "Sortie"
+  },
+  "dwell": {
+    "label": "Temps de séjour",
+    "definition": "Du premier IN au dernier OUT",
+    "on_yard": "En cours : sur le parc depuis le {{date}}",
+    "provisional": "Provisoire : sorti le {{date}} sans être traité",
+    "final": "Définitif : du {{from}} au {{to}}",
+    "reconstructed": "Dates en partie reprises de l’ancien historique : durée indicative.",
+    "none": "Non mesurable : aucune arrivée enregistrée."
+  },
+  "report": {
+    "description": "{{date}} · conteneur {{number}} · mouvement n° {{seq}}",
+    "loading": "Chargement du détail…",
+    "error": "Impossible de charger le détail de ce mouvement.",
+    "retry": "Réessayer",
+    "close": "Fermer",
+    "previous": "Mouvement précédent",
+    "next": "Mouvement suivant",
+    "navigation": "Parcourir l’historique",
+    "active": "Actif",
+    "cancelled": "Annulé",
+    "sections": {
+      "record": "Enregistrement",
+      "transport": "Transport",
+      "slip": "Bon de sortie",
+      "cancellation": "Annulation"
+    },
+    "fields": {
+      "number": "Numéro",
+      "date": "Date du mouvement",
+      "author": "Saisi par",
+      "recordedAt": "Enregistré le",
+      "source": "Origine",
+      "vehicle": "Véhicule",
+      "trailer": "Semi-remorque {{plate}}",
+      "driver": "Chauffeur",
+      "permit": "Permis {{number}}",
+      "mission": "Mission du véhicule",
+      "destination": "Destination",
+      "reason": "Motif",
+      "vessel": "Navire",
+      "seal": "Plomb",
+      "notes": "Observations",
+      "treated": "Traité à la sortie",
+      "issuedBy": "Émis par",
+      "cancelledAt": "Annulé le",
+      "cancelledBy": "Par",
+      "cancelReason": "Motif"
+    },
+    "yes": "Oui",
+    "no": "Non",
+    "none": "Aucun",
+    "noVehicle": "Aucun véhicule enregistré (transporteur extérieur ou historique repris).",
+    "noDriver": "Aucun chauffeur enregistré.",
+    "noSlip": "Aucun bon pour cette sortie : elle a été enregistrée avant les bons de sortie.",
+    "slipValid": "Valide",
+    "slipCancelled": "Annulé",
+    "slipCancelledNote": "Ce bon est annulé avec la sortie : il porte la mention « ANNULÉ ».",
+    "voyage": "voyage n° {{voyage}}",
+    "source": {
+      "app": "Saisi dans l’application",
+      "import": "Import de fichier",
+      "migration": "Repris de l’ancien historique"
+    },
+    "mission": {
+      "open": "En cours depuis le {{date}}",
+      "ended": "Terminée le {{date}}",
+      "endedBy": "Terminée le {{date}} par {{name}}",
+      "cancelled": "Annulée avec la sortie"
+    },
+    "span": {
+      "yard": "Sur le parc",
+      "outside": "Hors du parc",
+      "left": "Jusqu’à la sortie du {{date}}",
+      "on_yard": "Toujours sur le parc",
+      "returned": "Jusqu’à l’entrée du {{date}}",
+      "outsideRunning": "Toujours hors du parc",
+      "final": "Sortie définitive",
+      "finalHint": "Le conteneur est traité : il ne revient pas sur le parc."
+    },
+    "cancelledSpan": "Mouvement annulé : il ne compte dans aucune durée.",
+    "loadingTitle": "Détail du mouvement"
+  },
+  "vehicleTypes": {
+    "TRACTEUR_SEMI": "Tracteur + semi-remorque",
+    "PORTEUR": "Camion porteur",
+    "REMORQUE": "Remorque (ancien type)"
+  }
+}

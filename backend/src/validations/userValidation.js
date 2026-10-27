@@ -1,5 +1,7 @@
 const Joi = require('joi');
 const { ROLES } = require('../config/permissions');
+const { LANGUAGES, DEFAULT_LANGUAGE } = require('../constants/languages');
+const { emailAddress } = require('./emailValidation');
 
 // bcrypt n'utilise que les 72 premiers octets : au-delà, la fin du mot de passe serait
 // ignorée sans erreur. On mesure en octets (un caractère accentué en occupe 2).
@@ -37,22 +39,30 @@ const role = Joi.string()
 
 const canImport = Joi.boolean().messages({ 'boolean.base': 'La délégation de l\'import doit être vrai ou faux.' });
 
+// Langue de l'interface et des messages du serveur : français ou anglais.
+const language = Joi.string()
+  .valid(...LANGUAGES)
+  .messages({
+    'any.only': 'La langue doit être fr (français) ou en (anglais).',
+    'string.base': 'La langue doit être fr (français) ou en (anglais).',
+    'string.empty': 'La langue doit être fr (français) ou en (anglais).',
+  });
+
 const create = Joi.object({
   full_name: fullName.required(),
-  email: Joi.string().trim().lowercase().email().max(255).required().messages({
-    'string.base': "L'email doit être une chaîne de caractères.",
-    'string.empty': "L'email est requis.",
-    'string.email': "L'email doit être une adresse valide.",
-    'any.required': "L'email est requis.",
-  }),
+  email: emailAddress().required(),
   role: role.required(),
   can_import: canImport.default(false),
+  // Facultative : le compte démarre en français ; l'utilisateur change la sienne depuis son profil.
+  language: language.default(DEFAULT_LANGUAGE),
   temporary_password: passwordSchema('Le mot de passe temporaire'),
 });
 
-// L'e-mail et le mot de passe ne se modifient pas ici (mot de passe : reset-password).
+// Le mot de passe ne se modifie pas ici (reset-password). L'e-mail, identifiant de connexion, se corrige
+// ici par un administrateur.
 const update = Joi.object({
   full_name: fullName,
+  email: emailAddress(),
   role,
   can_import: canImport,
   is_active: Joi.boolean().messages({ 'boolean.base': 'Le statut actif doit être vrai ou faux.' }),
@@ -81,4 +91,4 @@ const resetPassword = Joi.object({
   temporary_password: passwordSchema('Le mot de passe temporaire'),
 });
 
-module.exports = { create, update, list, resetPassword, passwordSchema, fullName, MAX_PASSWORD_BYTES };
+module.exports = { create, update, list, resetPassword, passwordSchema, fullName, language, MAX_PASSWORD_BYTES };

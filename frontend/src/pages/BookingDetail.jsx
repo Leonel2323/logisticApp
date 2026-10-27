@@ -1,14 +1,17 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useBookingStats, useDeleteBooking } from '../hooks/useBookings';
 import { useCancelContainerProcessing, useContainers } from '../hooks/useContainers';
-import ProcessContainerDialog from '../components/ProcessContainerDialog';
+import ExitContainerDialog from '../components/exits/ExitContainerDialog';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { ArrowLeftIcon, CheckIcon, ClockIcon, ContainerIcon, DocumentIcon, EyeIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon, UndoIcon } from '../components/icons';
+import { ArrowLeftIcon, ArrowOutIcon, ClockIcon, ContainerIcon, DocumentIcon, EyeIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon, UndoIcon } from '../components/icons';
+import Breadcrumbs from '../components/Breadcrumbs';
 import CardAction from '../components/CardAction';
 import CardRow from '../components/CardRow';
 import { ContainerCategoryBadge, ContainerStateLabel, ContainerTypeTag, ProcessingBadge } from '../components/ContainerBadges';
+import { processingStatus } from '../utils/containerTypes';
 import ReasonDialog from '../components/ReasonDialog';
 import ConfirmDialog from '../components/ConfirmDialog';
 import NotFound from '../components/NotFound';
@@ -49,12 +52,12 @@ function readContainerFilters(searchParams) {
   return { ...filters, page: Number.isInteger(page) && page > 0 ? page : 1 };
 }
 
-/** Filtres de l'écran → paramètres de GET /containers (statut → is_processed). */
+/** Filtres de l'écran → paramètres de GET /containers (le statut du cycle de vie passe tel quel). */
 function containerQuery(filters) {
   return {
     ...(filters.type && { type: filters.type }),
     ...(filters.state && { state: filters.state }),
-    ...(filters.status && { is_processed: filters.status === 'traite' }),
+    ...(filters.status && { status: filters.status }),
   };
 }
 
@@ -181,17 +184,7 @@ export default function BookingDetail() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <nav aria-label="Fil d'Ariane" className="text-sm">
-        <Link to={origin.listHref} className={`inline-flex min-h-6 items-center rounded text-slate-500 hover:text-slate-900 hover:underline ${FOCUS_RING}`}>
-          Bookings
-        </Link>
-        <span className="mx-2 text-slate-400" aria-hidden="true">
-          /
-        </span>
-        <span className="font-mono text-slate-700" aria-current="page">
-          {booking.booking_number}
-        </span>
-      </nav>
+      <Breadcrumbs items={[{ label: 'Bookings', to: origin.listHref }, { label: booking.booking_number, className: 'font-mono' }]} />
 
       <header className="mt-3 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
@@ -348,9 +341,10 @@ function BookingContainers({ bookingId }) {
     page,
     limit: CONTAINERS_PAGE_SIZE,
   });
+  const { t } = useTranslation('exits');
   const cancelProcessing = useCancelContainerProcessing();
   const [cancelTarget, setCancelTarget] = useState(null);
-  // « Marquer traité » : choix du véhicule et du chauffeur dans une fenêtre.
+  // Sortie du conteneur : destination, motif, véhicule et chauffeur dans une fenêtre (bon de sortie à la clé).
   const [processTarget, setProcessTarget] = useState(null);
   const { can } = useAuth();
   const canProcess = can('containers:process');
@@ -414,15 +408,16 @@ function BookingContainers({ bookingId }) {
             </button>
           );
         }
-        if (!canProcess) return null;
+        // Seul un conteneur sur le parc part en sortie ; « en cours » a sa propre action (sortie suivante).
+        if (!canProcess || processingStatus(row) !== 'en_attente') return null;
         return (
           <button
             type="button"
             onClick={() => setProcessTarget(row)}
-            aria-label={`Marquer traité ${row.container_number}`}
+            aria-label={`${t('actions.exit')} ${row.container_number}`}
             className={`min-h-11 cursor-pointer rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 ${FOCUS_RING}`}
           >
-            Marquer traité
+            {t('actions.exitShort')}
           </button>
         );
       },
@@ -525,7 +520,7 @@ function BookingContainers({ bookingId }) {
         onCancel={() => setCancelTarget(null)}
       />
 
-      <ProcessContainerDialog open={Boolean(processTarget)} container={processTarget} bookingId={bookingId} onClose={() => setProcessTarget(null)} />
+      <ExitContainerDialog open={Boolean(processTarget)} container={processTarget} bookingId={bookingId} canShare={canProcess} canAssign={can('vehicles:assign')} onClose={() => setProcessTarget(null)} />
     </section>
   );
 }
@@ -564,6 +559,7 @@ function DetailSkeleton() {
  * catégorie, arrivée, puis les actions sur deux colonnes (cibles 44 px), comme les cartes Chauffeurs.
  */
 function BookingContainerCard({ container, linkState, canProcess, canUnprocess, onProcess, onUnprocess }) {
+  const { t } = useTranslation('exits');
   const number = container.container_number;
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -603,8 +599,8 @@ function BookingContainerCard({ container, linkState, canProcess, canUnprocess, 
       </dl>
       <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 [&>*:last-child:nth-child(odd)]:col-span-2">
         <CardAction to={`/containers/${container.id}`} state={linkState} tone="view" label={`Voir ${number}`} text="Voir" icon={<EyeIcon className="h-4 w-4" />} />
-        {!container.is_processed && canProcess && (
-          <CardAction onClick={onProcess} tone="assign" label={`Marquer traité ${number}`} text="Traité" icon={<CheckIcon className="h-4 w-4" />} />
+        {processingStatus(container) === 'en_attente' && canProcess && (
+          <CardAction onClick={onProcess} tone="assign" label={`${t('actions.exit')} ${number}`} text={t('actions.exitShort')} icon={<ArrowOutIcon className="h-4 w-4" />} />
         )}
         {container.is_processed && canUnprocess && (
           <CardAction onClick={onUnprocess} tone="warning" label={`Annuler le traitement de ${number}`} text="Annuler" icon={<UndoIcon className="h-4 w-4" />} />
