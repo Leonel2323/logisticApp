@@ -126,6 +126,8 @@ export default function BookingDetail() {
   const canUpdate = can('bookings:update');
   const canDelete = can('bookings:delete');
   const canCreateContainer = can('containers:create');
+  const canOpenFile = can('billing:create');
+  const { t: tBilling } = useTranslation('billing');
   const { showToast } = useToast();
 
   const backLink = (
@@ -243,6 +245,17 @@ export default function BookingDetail() {
               >
                 <PlusIcon className="h-4 w-4" />
                 Ajouter un conteneur
+              </Link>
+            )}
+            {canOpenFile && (
+              <Link
+                to={`/facturation/dossiers/nouveau?booking_id=${booking.id}`}
+                state={{ returnTo: here }}
+                title={tBilling('bookingFile.openHint')}
+                className={`${BUTTON} col-span-2 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
+              >
+                <DocumentIcon className="h-4 w-4" />
+                {tBilling('bookingFile.open')}
               </Link>
             )}
             {canUpdate && (

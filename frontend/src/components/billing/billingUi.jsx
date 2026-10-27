@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'rea
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import StatusBadge from '../StatusBadge';
-import { NATURE_COLORS } from '../../utils/billing';
+import { FILE_STATUS_COLORS, NATURE_COLORS } from '../../utils/billing';
 
 // Éléments communs aux écrans de facturation (catalogue, tiers, paramètres) : mêmes classes que le
 // reste de l'application (palette slate, cibles de 44 px, anneaux de focus visibles).
@@ -24,6 +24,11 @@ export function CodeChip({ children }) {
 export function NatureBadge({ nature }) {
   const { t } = useTranslation('billing');
   return <StatusBadge status={nature} colorMap={NATURE_COLORS} labelMap={{ [nature]: t(`natures.${nature}`) }} />;
+}
+
+export function FileStatusBadge({ status }) {
+  const { t } = useTranslation('billing');
+  return <StatusBadge status={status} colorMap={FILE_STATUS_COLORS} labelMap={{ [status]: t(`fileStatuses.${status}`) }} />;
 }
 
 const ACTIVE_COLORS = {

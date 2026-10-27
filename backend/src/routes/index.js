@@ -25,6 +25,7 @@ const publicExitRoutes = require('./publicExitRoutes');
 const settingRoutes = require('./settingRoutes');
 const thirdPartyRoutes = require('./thirdPartyRoutes');
 const billingItemRoutes = require('./billingItemRoutes');
+const billingFileRoutes = require('./billingFileRoutes');
 
 const router = express.Router();
 
@@ -54,6 +55,7 @@ router.use('/exit-documents', exitDocumentRoutes);
 router.use('/settings', settingRoutes);
 router.use('/third-parties', thirdPartyRoutes);
 router.use('/billing-items', billingItemRoutes);
+router.use('/billing-files', billingFileRoutes);
 // Sans compte : lien de partage d'un bon et vérification de son QR (débit limité).
 router.use('/public', publicExitRoutes);
 

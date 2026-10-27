@@ -25,7 +25,8 @@
     "accounts": "Comptes",
     "billingItems": "Catalogue",
     "thirdParties": "Tiers payés",
-    "billingSettings": "Paramètres"
+    "billingSettings": "Paramètres",
+    "billingFiles": "Dossiers"
   },
   "breadcrumb": "Fil d'Ariane",
   "brandHome": "FORTRANS Logistics, tableau de bord",

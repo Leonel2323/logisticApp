@@ -574,7 +574,7 @@ describe('remove', () => {
 
   // containers : lecture verrouillée puis suppression ; container_movements : décompte au-delà de
   // l'arrivée, puis suppression de l'arrivée ; sales : décompte.
-  function scenario({ container = { id: 1 }, beyondArrival = '0', sales = '0' } = {}) {
+  function scenario({ container = { id: 1 }, beyondArrival = '0', sales = '0', files = '0' } = {}) {
     const lookup = chain({ first: container });
     lookup.forUpdate = jest.fn(() => lookup);
     const del = chain();
@@ -584,6 +584,7 @@ describe('remove', () => {
       containers: [lookup, del],
       container_movements: [counter, arrival],
       sales: [chain({ first: { count: sales } })],
+      billing_file_containers: [chain({ first: { count: files } })],
     });
     return { lookup, del, counter, arrival };
   }
@@ -624,6 +625,17 @@ describe('remove', () => {
     await expect(containerModel.remove(1)).rejects.toMatchObject({
       status: 409,
       message: 'Impossible de supprimer un conteneur lié à une vente.',
+    });
+    expect(del.del).not.toHaveBeenCalled();
+    expect(arrival.del).not.toHaveBeenCalled();
+  });
+
+  it('refuses (409) a container listed in a billing file, even a cancelled one', async () => {
+    const { del, arrival } = scenario({ files: '1' });
+
+    await expect(containerModel.remove(1)).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible de supprimer un conteneur rattaché à un dossier de facturation.',
     });
     expect(del.del).not.toHaveBeenCalled();
     expect(arrival.del).not.toHaveBeenCalled();

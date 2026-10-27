@@ -15,12 +15,13 @@ const MAX_LENGTH = 500;
  * @param {string} props.description
  * @param {string} props.label - libellé du champ motif
  * @param {string} props.confirmLabel
+ * @param {number} [props.minLength=3] - longueur minimale du motif (même règle que le serveur)
  * @param {boolean} [props.loading=false]
  * @param {string|null} [props.error] - refus du serveur
  * @param {(reason: string) => void} props.onConfirm - reçoit le motif sans espaces superflus
  * @param {() => void} props.onCancel
  */
-export default function ReasonDialog({ open, title, description, label, confirmLabel, loading = false, error, onConfirm, onCancel }) {
+export default function ReasonDialog({ open, title, description, label, confirmLabel, minLength = MIN_LENGTH, loading = false, error, onConfirm, onCancel }) {
   const { t } = useTranslation('common');
   const ids = useId();
   const fieldId = `${ids}-motif`;
@@ -41,8 +42,8 @@ export default function ReasonDialog({ open, title, description, label, confirmL
   function handleSubmit(event) {
     event.preventDefault();
     const trimmed = reason.trim();
-    if (trimmed.length < MIN_LENGTH) {
-      setFieldError(t('reasonDialog.tooShort', { count: MIN_LENGTH }));
+    if (trimmed.length < minLength) {
+      setFieldError(t('reasonDialog.tooShort', { count: minLength }));
       fieldRef.current?.focus();
       return;
     }

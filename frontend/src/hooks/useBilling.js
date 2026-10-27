@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as billingService from '../services/billingService';
+import { retryUnlessNotFound } from './queryRetry';
 
 // Clés : ['billing-settings'] (vue d'ensemble et historiques), ['third-parties'] et ['billing-items'] (pages
 // filtrées) ; une invalidation de la racine rafraîchit tout ce qui en dépend.
@@ -58,6 +59,49 @@ export const useCreateBillingItem = () => useInvalidatingMutation((data) => bill
 export const useUpdateBillingItem = () =>
   useInvalidatingMutation(({ id, data }) => billingService.updateBillingItem(id, data), BILLING_ITEMS_KEY);
 export const useDeleteBillingItem = () => useInvalidatingMutation((id) => billingService.deleteBillingItem(id), BILLING_ITEMS_KEY);
+
+// Dossiers DEB : ['billing-files', filtres] (pages) et ['billing-files', 'detail', id] (fiche, id en texte).
+// Toute écriture rafraîchit la racine ; une ligne verrouille son libellé (catalogue rafraîchi aussi). Ouvrir,
+// modifier ou annuler un dossier change ce qui est supprimable (client, booking, conteneurs) : rafraîchis aussi.
+export const BILLING_FILES_KEY = ['billing-files'];
+export const billingFileKey = (id) => [...BILLING_FILES_KEY, 'detail', String(id)];
+
+export function useBillingFiles(filters) {
+  return useQuery({
+    queryKey: [...BILLING_FILES_KEY, filters],
+    queryFn: () => billingService.getBillingFiles(filters),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useBillingFile(id) {
+  return useQuery({
+    queryKey: billingFileKey(id),
+    queryFn: () => billingService.getBillingFile(id),
+    enabled: Boolean(id),
+    retry: retryUnlessNotFound,
+  });
+}
+
+function useFileMutation(mutationFn, extraKeys = []) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (data) => {
+      if (data?.id && data?.number) queryClient.setQueryData(billingFileKey(data.id), data);
+      [BILLING_FILES_KEY, ...extraKeys].forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+    },
+  });
+}
+
+const LINKED_KEYS = [['bookings'], ['clients'], ['containers']];
+export const useCreateBillingFile = () => useFileMutation((data) => billingService.createBillingFile(data), LINKED_KEYS);
+export const useUpdateBillingFile = () => useFileMutation(({ id, data }) => billingService.updateBillingFile(id, data), LINKED_KEYS);
+export const useCancelBillingFile = () => useFileMutation(({ id, reason }) => billingService.cancelBillingFile(id, reason), LINKED_KEYS);
+export const useAddFileLine = () => useFileMutation(({ fileId, data }) => billingService.addFileLine(fileId, data), [BILLING_ITEMS_KEY]);
+export const useUpdateFileLine = () =>
+  useFileMutation(({ fileId, lineId, data }) => billingService.updateFileLine(fileId, lineId, data), [BILLING_ITEMS_KEY]);
+export const useRemoveFileLine = () => useFileMutation(({ fileId, lineId }) => billingService.removeFileLine(fileId, lineId));
 
 /** Plan comptable : il change rarement, gardé 10 minutes. */
 export function useAccounts(enabled = true) {

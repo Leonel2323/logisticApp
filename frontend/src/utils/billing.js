@@ -63,3 +63,61 @@ export function parseWholeNumber(text, { min = 0, max = Number.MAX_SAFE_INTEGER 
   const value = Number(compact);
   return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
+
+// ─── Dossiers DEB ───────────────────────────────────────────────────────────────
+
+// Pages des dossiers : liste, fiche (/:id), création (/nouveau) et modification (/:id/modifier).
+export const FILES_PATH = '/facturation/dossiers';
+
+// Statuts d'un dossier : ouvert → facture (lot 3) · annule. La situation de paiement est calculée, jamais saisie.
+export const FILE_STATUSES = ['ouvert', 'facture', 'annule'];
+
+export const FILE_STATUS_COLORS = {
+  ouvert: 'bg-sky-50 text-sky-800 ring-sky-600/20',
+  facture: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+  annule: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+};
+
+// Mode de paiement d'un débours : information seule, rien n'est écrit dans la caisse.
+export const PAID_FROM = ['caisse', 'banque'];
+
+// Plafond d'un montant (serveur : constants/billing.js), produit quantité × prix compris.
+export const AMOUNT_MAX = 1_000_000_000_000;
+
+const WHOLE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+
+/** Francs CFA entiers (« 12 817 093 FCFA »), l'unité liée au nombre par une espace insécable ; null si inconnu. */
+export function formatAmount(value) {
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return null;
+  return `${WHOLE.format(Number(value))}\u00a0FCFA`;
+}
+
+/** Montant saisi (espaces de milliers acceptés) : francs entiers de 0 au plafond, sinon null. */
+export const parseAmount = (text) => parseWholeNumber(text, { min: 0, max: AMOUNT_MAX });
+
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
+
+/** Même règle que le serveur (billingMath.isJustified) : prestation, ou montant réel + type et référence de pièce. */
+export function isJustified(line) {
+  if (line.nature === 'prestation') return line.actual_amount != null;
+  return line.actual_amount != null && hasText(line.receipt_type) && hasText(line.receipt_ref);
+}
+
+/** Écart réel − prévu d'une ligne justifiée qui a un prévu ; null sinon. */
+export function lineVariance(line) {
+  if (line.estimated_amount == null || !isJustified(line)) return null;
+  return Number(line.actual_amount) - Number(line.estimated_amount);
+}
+
+/** Identifiants gardés en texte (« 5,12 ») : un brouillon n'accepte que des valeurs simples. */
+export const idsToText = (ids) => (Array.isArray(ids) ? ids.join(',') : '');
+
+export function idsFromText(text) {
+  const ids = String(text ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => /^\d+$/.test(part))
+    .map(Number)
+    .filter((id) => id > 0);
+  return [...new Set(ids)];
+}

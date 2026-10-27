@@ -73,6 +73,9 @@ describe('translation resources', () => {
       'links.billingItems', 'kinds.port', 'kinds.terminal', 'filters.nature', 'common.noValue', 'items.columns.nature',
       'items.columns.actions', 'items.dialog.code', 'items.dialog.nature', 'thirdParties.columns.code',
       'thirdParties.columns.actions', 'thirdParties.dialog.code',
+      // Dossiers DEB : Client, Booking, Actions.
+      'files.filters.client', 'files.columns.client', 'files.columns.booking', 'fileDetail.fields.client', 'fileDetail.fields.booking',
+      'fileDetail.columns.actions', 'fileForm.client', 'fileForm.booking',
     ]);
     const identical = Object.keys(fr).filter((key) => fr[key] === en[key] && !sameAllowed.has(key));
     expect(identical).toEqual([]);

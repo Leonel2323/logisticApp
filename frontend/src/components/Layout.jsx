@@ -10,6 +10,7 @@ import {
   CalendarIcon,
   ContainerIcon,
   DashboardIcon,
+  DocumentIcon,
   FuelIcon,
   IdCardIcon,
   LogOutIcon,
@@ -42,6 +43,7 @@ const GROUPS = [
   {
     key: 'billing',
     links: [
+      { to: '/facturation/dossiers', labelKey: 'links.billingFiles', permission: 'billing:read', icon: DocumentIcon },
       { to: '/facturation/catalogue', labelKey: 'links.billingItems', permission: 'billing_items:read', icon: TagIcon },
       { to: '/facturation/tiers', labelKey: 'links.thirdParties', permission: 'third_parties:read', icon: BuildingIcon },
       { to: '/facturation/parametres', labelKey: 'links.billingSettings', permission: 'settings:read', icon: SettingsIcon },

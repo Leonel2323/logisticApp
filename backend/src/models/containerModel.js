@@ -247,6 +247,12 @@ async function remove(id, trx = db) {
     throw conflictError('Impossible de supprimer un conteneur lié à une vente.');
   }
 
+  // Un dossier de facturation, même annulé, garde la liste de ses conteneurs (FK billing_file_containers).
+  const { count: files } = await trx('billing_file_containers').where({ container_id: id }).count({ count: '*' }).first();
+  if (Number(files) > 0) {
+    throw conflictError('Impossible de supprimer un conteneur rattaché à un dossier de facturation.');
+  }
+
   await trx.raw("SELECT set_config('sobro.allow_history_reset', 'on', true)");
   await trx('container_movements').where({ container_id: id }).del();
   await trx(TABLE).where({ id }).del();

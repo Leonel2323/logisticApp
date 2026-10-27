@@ -182,6 +182,44 @@ const EXACT = {
   'Montant invalide : un nombre entier de francs CFA est attendu.': 'Invalid amount: a whole number of CFA francs is expected.',
   'Quantité invalide : un nombre entier positif est attendu.': 'Invalid quantity: a positive whole number is expected.',
   'Nature de ligne inconnue.': 'Unknown line nature.',
+
+  // ─── Facturation : dossiers DEB ───
+  'Aucune modification fournie.': 'No change provided.',
+  'Dossier introuvable.': 'File not found.',
+  'Ligne introuvable.': 'Line not found.',
+  'Libellé du catalogue introuvable.': 'Catalogue item not found.',
+  'Dossier annulé : il ne change plus.': 'Cancelled file: it can no longer change.',
+  'Dossier facturé : il ne change plus.': 'Invoiced file: it can no longer change.',
+  'Dossier annulé : ses lignes ne changent plus.': 'Cancelled file: its lines can no longer change.',
+  'Dossier facturé : ses lignes ne changent plus.': 'Invoiced file: its lines can no longer change.',
+  'Choisissez le booking des conteneurs du dossier.': 'Choose the booking of the containers of the file.',
+  'Conteneur introuvable : il a peut-être été supprimé.': 'Container not found: it may have been deleted.',
+  'Impossible de supprimer un conteneur rattaché à un dossier de facturation.': 'Cannot delete a container listed in a billing file.',
+  'Le client du dossier est requis.': 'The client of the file is required.',
+  'Les conteneurs doivent être une liste.': 'The containers must be a list.',
+  'Un conteneur ne peut figurer qu’une fois dans le dossier.': 'A container can only appear once in the file.',
+  'Un dossier compte au plus 200 conteneurs.': 'A file has at most 200 containers.',
+  'Le motif d’annulation doit être un texte.': 'The cancellation reason must be a text.',
+  'Le motif d’annulation est requis.': 'The cancellation reason is required.',
+  'Le motif d’annulation doit contenir au moins 5 caractères.': 'The cancellation reason must contain at least 5 characters.',
+  'Le motif d’annulation ne doit pas dépasser 500 caractères.': 'The cancellation reason must not exceed 500 characters.',
+  'Le libellé du catalogue est requis.': 'The catalogue item is required.',
+  "L'identifiant du dossier est requis.": 'The file identifier is required.',
+  "L'identifiant de la ligne est requis.": 'The line identifier is required.',
+  'Type de pièce inconnu.': 'Unknown document type.',
+  'Le libellé d’une ligne ne change pas : supprimez-la et saisissez-en une autre.': 'The item of a line does not change: delete it and enter another one.',
+  'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est SOBRO qui la facture.':
+    'A service has no third party, no document and no payment mode: SOBRO is the one invoicing it.',
+  'Le montant d’une prestation est calculé : quantité × prix unitaire.': 'The amount of a service is computed: quantity × unit price.',
+  'Le prix unitaire de la prestation est requis.': 'The unit price of the service is required.',
+  'Le montant de la ligne dépasse 1 000 milliards de FCFA.': 'The amount of the line exceeds 1,000 billion FCFA.',
+  'Un débours ou une caution correspond à une seule pièce : ni quantité ni prix unitaire.':
+    'A disbursement or a deposit matches a single document: no quantity and no unit price.',
+  'Un débours ou une caution exige le tiers payé.': 'A disbursement or a deposit requires the third party that was paid.',
+  'Le type et la référence de la pièce vont ensemble.': 'The type and the reference of the document go together.',
+  'Saisissez le montant réel de la pièce.': 'Enter the actual amount of the document.',
+  'La date de la pièce va avec sa référence.': 'The date of the document goes with its reference.',
+  'Seule une caution payée se récupère.': 'Only a paid deposit can be recovered.',
 };
 
 // Modèles : [expression sur le message français, fonction qui rend le message anglais].
@@ -223,6 +261,50 @@ const LEGAL_LABELS = {
   'Le numéro de compte bancaire': 'The bank account number',
   'La mention de pied de facture': 'The invoice footer note',
 };
+
+// Facturation : libellés des champs d'un dossier et d'une ligne (validations/billingFileValidation.js).
+const FILE_LABELS = {
+  'Le client du dossier': 'The client of the file',
+  'Le booking': 'The booking',
+  'Le conteneur': 'The container',
+  'Le client': 'The client',
+  'Le tiers': 'The third party',
+  'Le libellé du catalogue': 'The catalogue item',
+  "L'identifiant du dossier": 'The file identifier',
+  "L'identifiant de la ligne": 'The line identifier',
+  'La valeur imposable': 'The taxable value',
+  'Le prix unitaire': 'The unit price',
+  'Le montant prévu': 'The estimated amount',
+  'Le montant réel': 'The actual amount',
+  'L’ancien numéro du dossier': 'The former file number',
+  'Le régime douanier': 'The customs regime',
+  'Le numéro de BL': 'The bill of lading number',
+  'Le navire': 'The vessel',
+  'Le consignataire': 'The shipping agent',
+  'La marchandise': 'The goods',
+  'Le lieu de dédouanement': 'The clearance place',
+  'Le numéro de répertoire': 'The register number',
+  'Le numéro de CT': 'The CT number',
+  'La référence de la pièce': 'The document reference',
+  'La date de la pièce': 'The document date',
+  'La date de récupération': 'The recovery date',
+};
+const FILE_LABEL = `(${Object.keys(FILE_LABELS).join('|')})`;
+const fileLabel = (tail, make) => [new RegExp(`^${FILE_LABEL} ${tail}$`), make];
+// Types de pièce (services/billingLineRules.js), dans une liste « a, b ou c ».
+const RECEIPT_TYPES_EN = {
+  'quittance du Trésor': 'Treasury receipt',
+  'reçu de la douane': 'customs receipt',
+  'reçu du port': 'port receipt',
+  'reçu du terminal': 'terminal receipt',
+  'reçu de l’armateur': 'shipping line receipt',
+  'facture du tiers': 'third-party invoice',
+  'relevé bancaire': 'bank statement',
+};
+function receiptListEn(list) {
+  const labels = list.split(/, | ou /).map((label) => RECEIPT_TYPES_EN[label] ?? label);
+  return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}` : labels[0];
+}
 
 const PATTERNS = [
   [/^Route introuvable : (.+)$/, (m) => `Route not found: ${m[1]}`],
@@ -318,6 +400,27 @@ const PATTERNS = [
 
   // ─── Facturation ───
   [/^La catégorie du tiers doit être : (.+)\.$/, (m) => `The third-party category must be one of: ${m[1]}.`],
+  fileLabel(String.raw`doit être un identifiant valide\.`, (m) => `${FILE_LABELS[m[1]]} must be a valid identifier.`),
+  fileLabel(String.raw`doit être un montant entier positif en FCFA\.`, (m) => `${FILE_LABELS[m[1]]} must be a positive whole amount in FCFA.`),
+  fileLabel(String.raw`ne doit pas dépasser 1 000 milliards de FCFA\.`, (m) => `${FILE_LABELS[m[1]]} must not exceed 1,000 billion FCFA.`),
+  fileLabel(String.raw`doit être un texte\.`, (m) => `${FILE_LABELS[m[1]]} must be a text.`),
+  fileLabel(String.raw`ne doit pas dépasser (\d+) caractères\.`, (m) => `${FILE_LABELS[m[1]]} must not exceed ${m[2]} characters.`),
+  fileLabel(String.raw`est requise?\.`, (m) => `${FILE_LABELS[m[1]]} is required.`),
+  fileLabel(String.raw`doit être une date au format AAAA-MM-JJ\.`, (m) => `${FILE_LABELS[m[1]]} must be a date in YYYY-MM-DD format.`),
+  fileLabel(String.raw`ne peut pas être dans le futur\.`, (m) => `${FILE_LABELS[m[1]]} cannot be in the future.`),
+  [/^Le statut doit être : (.+)\.$/, (m) => `The status must be one of: ${m[1]}.`],
+  [/^Le mode de paiement doit être : (.+)\.$/, (m) => `The payment mode must be one of: ${m[1]}.`],
+  [/^La quantité doit être un nombre entier entre 1 et (\d+)\.$/, (m) => `The quantity must be a whole number between 1 and ${m[1]}.`],
+  [/^Le booking #(\d+) n’existe pas ou a été supprimé\.$/, (m) => `Booking #${m[1]} does not exist or has been deleted.`],
+  [/^Le conteneur (\S+) n’appartient pas au booking (.+)\.$/, (m) => `Container ${m[1]} does not belong to booking ${m[2]}.`],
+  [/^Le conteneur (\S+) figure déjà dans le dossier (\S+)\.$/, (m) => `Container ${m[1]} is already in file ${m[2]}.`],
+  [/^Le tiers « (.+) » est désactivé : choisissez-en un autre\.$/, (m) => `The third party « ${m[1]} » is deactivated: choose another one.`],
+  [/^Le libellé « (.+) » est désactivé : choisissez-en un autre\.$/, (m) => `The item « ${m[1]} » is deactivated: choose another one.`],
+  [/^Pièce non acceptée pour « (.+) » : (.+) attendue\.$/, (m) => `Document not accepted for « ${m[1]} »: ${receiptListEn(m[2])} expected.`],
+  [
+    /^Impossible de supprimer cette réservation : (\d+) dossier\(s\) de facturation non annulé\(s\)\.$/,
+    (m) => `Cannot delete this booking: ${m[1]} billing file(s) not cancelled.`,
+  ],
   [/^Le tiers « (.+) » existe déjà\.$/, (m) => `The third party « ${m[1]} » already exists.`],
   [/^Le code de tiers « (.+) » est déjà utilisé\.$/, (m) => `Third-party code « ${m[1]} » is already in use.`],
   [/^Le NIU (\S+) est déjà attribué au (tiers|client) « (.+) »\.$/, (m) => `Tax number ${m[1]} is already assigned to ${m[2] === 'tiers' ? 'third party' : 'client'} « ${m[3]} ».`],

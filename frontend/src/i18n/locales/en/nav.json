@@ -25,7 +25,8 @@
     "accounts": "Accounts",
     "billingItems": "Catalogue",
     "thirdParties": "Paid third parties",
-    "billingSettings": "Settings"
+    "billingSettings": "Settings",
+    "billingFiles": "Files"
   },
   "breadcrumb": "Breadcrumb",
   "brandHome": "FORTRANS Logistics, dashboard",

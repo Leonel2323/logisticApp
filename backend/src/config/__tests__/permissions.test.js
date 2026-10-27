@@ -83,6 +83,11 @@ const EXPECTED = {
   'billing_items:create': [A],
   'billing_items:update': [A],
   'billing_items:delete': [A],
+  // Dossiers DEB : l'operator ouvre et complète ; l'annulation motivée revient aux responsables.
+  'billing:read': EVERYONE,
+  'billing:create': [A, S, O],
+  'billing:update': [A, S, O],
+  'billing:cancel': [A, S],
 };
 
 const user = (role, extra = {}) => ({ id: 1, role, is_active: true, can_import: false, ...extra });

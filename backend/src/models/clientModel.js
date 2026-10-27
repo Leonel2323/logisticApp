@@ -219,6 +219,7 @@ const LINKED_TABLES = [
   ['bookings', 'booking(s)', ['client_id']],
   ['containers', 'conteneur(s)', ['client_id', 'consignee_client_id']],
   ['sales', 'vente(s)', ['client_id']],
+  ['billing_files', 'dossier(s) de facturation', ['client_id']],
 ];
 
 // Renvoie le client supprimé, ou null s'il n'existe pas. Les bookings

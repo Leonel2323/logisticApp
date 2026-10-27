@@ -35,5 +35,16 @@ export const createBillingItem = (data) => unwrapResponse(api.post('/billing-ite
 export const updateBillingItem = (id, data) => unwrapResponse(api.put(`/billing-items/${id}`, data));
 export const deleteBillingItem = (id) => unwrapResponse(api.delete(`/billing-items/${id}`));
 
+// Dossiers DEB et leurs lignes. Création, modification et annulation renvoient la fiche relue ; une ligne
+// écrite est renvoyée seule (la fiche est ensuite rechargée).
+export const getBillingFiles = (filters) => unwrapResponse(api.get('/billing-files', { params: compactFilters(filters) }));
+export const getBillingFile = (id) => unwrapResponse(api.get(`/billing-files/${id}`));
+export const createBillingFile = (data) => unwrapResponse(api.post('/billing-files', data));
+export const updateBillingFile = (id, data) => unwrapResponse(api.put(`/billing-files/${id}`, data));
+export const cancelBillingFile = (id, reason) => unwrapResponse(api.post(`/billing-files/${id}/cancel`, { reason }));
+export const addFileLine = (fileId, data) => unwrapResponse(api.post(`/billing-files/${fileId}/lines`, data));
+export const updateFileLine = (fileId, lineId, data) => unwrapResponse(api.put(`/billing-files/${fileId}/lines/${lineId}`, data));
+export const removeFileLine = (fileId, lineId) => unwrapResponse(api.delete(`/billing-files/${fileId}/lines/${lineId}`));
+
 /** Plan comptable (lecture pour tous) : choix du compte d'un libellé. */
 export const getAccounts = () => unwrapResponse(api.get('/chart-of-accounts'));

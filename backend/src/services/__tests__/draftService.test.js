@@ -19,8 +19,8 @@ beforeEach(() => jest.clearAllMocks());
 
 describe('formulaires autorisés', () => {
   it('follows the create permissions of the matrix', () => {
-    expect(draftService.allowedResources(ADMIN)).toEqual(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'fuel']);
-    expect(draftService.allowedResources(OPERATOR)).toEqual(['containers', 'fuel']);
+    expect(draftService.allowedResources(ADMIN)).toEqual(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'fuel', 'billing_files']);
+    expect(draftService.allowedResources(OPERATOR)).toEqual(['containers', 'fuel', 'billing_files']);
     expect(draftService.allowedResources(VIEWER)).toEqual([]);
   });
 });
@@ -29,7 +29,7 @@ describe('list', () => {
   it('lists the account drafts of the forms it may use', async () => {
     draftModel.listForUser.mockResolvedValue([]);
     await draftService.list(OPERATOR);
-    expect(draftModel.listForUser).toHaveBeenCalledWith(4, ['containers', 'fuel']);
+    expect(draftModel.listForUser).toHaveBeenCalledWith(4, ['containers', 'fuel', 'billing_files']);
   });
 
   it('refuses (403) a form the account cannot use', async () => {

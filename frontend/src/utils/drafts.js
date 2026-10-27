@@ -11,6 +11,7 @@ export const DRAFT_RESOURCES = {
   vehicles: { singular: 'véhicule', plural: 'véhicules', newPath: '/vehicles/new', newTitle: 'Nouveau véhicule' },
   drivers: { singular: 'chauffeur', plural: 'chauffeurs', newPath: '/drivers/new', newTitle: 'Nouveau chauffeur' },
   fuel: { singular: 'ravitaillement', plural: 'ravitaillements', newPath: '/fuel/new', newTitle: 'Nouveau ravitaillement' },
+  billing_files: { singular: 'dossier', plural: 'dossiers', newPath: '/facturation/dossiers/nouveau', newTitle: 'Nouveau dossier' },
 };
 
 // Paramètre d'URL du brouillon repris (ex. /bookings/new?brouillon=12).
@@ -32,6 +33,7 @@ const LABELS = {
   vehicles: (values) => text(values.plate_number).toUpperCase(),
   drivers: (values) => [text(values.first_name), text(values.last_name)].filter(Boolean).join(' '),
   fuel: (values) => (values.transaction_date ? `Plein du ${formatDate(values.transaction_date)}` : ''),
+  billing_files: (values) => joined(text(values.legacy_ref).toUpperCase(), text(values.bl_number).toUpperCase()),
 };
 
 /** Titre d'un brouillon (120 caractères au plus). */

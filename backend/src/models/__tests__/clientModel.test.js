@@ -336,12 +336,13 @@ describe('update', () => {
 });
 
 describe('remove', () => {
-  function mockLinks({ client, bookings = 0, containers = 0, sales = 0 }) {
+  function mockLinks({ client, bookings = 0, containers = 0, sales = 0, files = 0 }) {
     const tables = {
       clients: chain({ firsts: [client] }),
       bookings: chain({ firsts: [{ count: String(bookings) }] }),
       containers: chain({ firsts: [{ count: String(containers) }] }),
       sales: chain({ firsts: [{ count: String(sales) }] }),
+      billing_files: chain({ firsts: [{ count: String(files) }] }),
     };
     mockTables(tables);
     return tables;
@@ -353,7 +354,7 @@ describe('remove', () => {
 
     const result = await clientModel.remove(7);
 
-    ['bookings', 'containers', 'sales'].forEach((table) => {
+    ['bookings', 'containers', 'sales', 'billing_files'].forEach((table) => {
       expect(tables[table].where).toHaveBeenCalledWith({ client_id: 7 });
     });
     // Un conteneur désigne aussi le client comme destinataire.
@@ -378,6 +379,15 @@ describe('remove', () => {
     await expect(clientModel.remove(7)).rejects.toMatchObject({
       status: 409,
       message: 'Impossible de supprimer le client "SOCAMAR" : 2 conteneur(s), 1 vente(s) associé(s).',
+    });
+  });
+
+  it('refuses with 409 when billing files (DEB) belong to the client, cancelled ones included', async () => {
+    mockLinks({ client: { id: 7, name: 'SOCAMAR' }, files: 2 });
+
+    await expect(clientModel.remove(7)).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible de supprimer le client "SOCAMAR" : 2 dossier(s) de facturation associé(s).',
     });
   });
 

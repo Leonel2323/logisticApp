@@ -31,6 +31,10 @@ import ImportFiles from '../pages/ImportFiles';
 import BillingItems from '../pages/BillingItems';
 import ThirdParties from '../pages/ThirdParties';
 import BillingSettings from '../pages/BillingSettings';
+import BillingFiles from '../pages/BillingFiles';
+import BillingFileNew from '../pages/BillingFileNew';
+import BillingFileDetail from '../pages/BillingFileDetail';
+import BillingFileEdit from '../pages/BillingFileEdit';
 import Profile from '../pages/Profile';
 import MyAccess from '../pages/profile/MyAccess';
 import PersonalInfo from '../pages/profile/PersonalInfo';
@@ -165,6 +169,17 @@ export function AppRoutes() {
           </Route>
           <Route element={<RequirePermission permission="settings:read" />}>
             <Route path="/facturation/parametres" element={<BillingSettings />} />
+          </Route>
+          {/* Dossiers DEB : lecture pour tous ; ouverture et modification par le personnel. */}
+          <Route element={<RequirePermission permission="billing:read" />}>
+            <Route path="/facturation/dossiers" element={<BillingFiles />} />
+            <Route path="/facturation/dossiers/:id" element={<BillingFileDetail />} />
+          </Route>
+          <Route element={<RequirePermission permission="billing:create" />}>
+            <Route path="/facturation/dossiers/nouveau" element={<BillingFileNew />} />
+          </Route>
+          <Route element={<RequirePermission permission="billing:update" />}>
+            <Route path="/facturation/dossiers/:id/modifier" element={<BillingFileEdit />} />
           </Route>
           <Route element={<RequirePermission permission="imports:create" />}>
             <Route path="/import" element={<ImportFiles />} />

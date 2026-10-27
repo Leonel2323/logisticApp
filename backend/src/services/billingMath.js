@@ -71,4 +71,62 @@ function computeTotals({ lines, provisions, vat }) {
   };
 }
 
-module.exports = { toAmount, lineAmount, effectiveVatRate, computeVat, computeTotals };
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
+
+/**
+ * Ligne justifiée, donc comptée dans le réel : une prestation toujours (SOBRO la facture elle-même) ; un
+ * débours ou une caution seulement avec son montant réel, le type et la référence de sa pièce.
+ */
+function isJustified(line) {
+  if (line.nature === 'prestation') return line.actual_amount != null;
+  return line.actual_amount != null && hasText(line.receipt_type) && hasText(line.receipt_ref);
+}
+
+const emptyByNature = () => ({ prestation: 0, debours: 0, caution: 0, total: 0 });
+
+function addTo(sums, nature, amount) {
+  sums[nature] = toAmount(sums[nature] + amount);
+  sums.total = toAmount(sums.total + amount);
+}
+
+/**
+ * Situation d'un dossier, calculée à partir de ses lignes : prévu, réel justifié, écart (réel − prévu sur les
+ * lignes qui ont les deux), lignes en attente de justificatif, et estimation de la facture (TVA en vigueur,
+ * sans provision avant le lot 4).
+ * @param {{ lines: object[], vat: object }} input
+ */
+function summarizeFile({ lines, vat }) {
+  const estimated = emptyByNature();
+  const actual = emptyByNature();
+  const pending = { count: 0, estimated: 0 };
+  let variance = 0;
+  const justified = [];
+
+  lines.forEach((line) => {
+    if (!NATURES.includes(line.nature)) {
+      throw Object.assign(new Error('Nature de ligne inconnue.'), { status: 400 });
+    }
+    const estimate = line.estimated_amount == null ? null : toAmount(line.estimated_amount);
+    if (estimate !== null) addTo(estimated, line.nature, estimate);
+    if (!isJustified(line)) {
+      pending.count += 1;
+      pending.estimated = toAmount(pending.estimated + (estimate ?? 0));
+      return;
+    }
+    const amount = toAmount(line.actual_amount);
+    addTo(actual, line.nature, amount);
+    justified.push({ nature: line.nature, amount });
+    if (estimate !== null) variance += amount - estimate;
+  });
+
+  return {
+    lines_count: lines.length,
+    estimated,
+    actual,
+    variance,
+    pending,
+    totals: computeTotals({ lines: justified, provisions: 0, vat }),
+  };
+}
+
+module.exports = { toAmount, lineAmount, effectiveVatRate, computeVat, computeTotals, isJustified, summarizeFile };

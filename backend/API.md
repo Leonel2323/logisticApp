@@ -2771,6 +2771,41 @@ supprime plus : on le désactive.
 `POST` et `PUT /clients` acceptent `niu` (14 caractères, espaces retirés, majuscules ; unique, **409** sinon), `rccm` (40)
 et `cni_number` (20). Facultatifs à la saisie, ils seront exigés à l'émission d'une facture selon la catégorie du client.
 
+## Facturation : dossiers DEB
+
+Permissions : `billing:read` tous ; `billing:create` et `billing:update` admin, supervisor, operator ; `billing:cancel`
+admin, supervisor. Un dossier **ne se supprime jamais** (son numéro est attribué) : il s'annule avec un motif, puis ne
+change plus. Toute écriture est journalisée (`billing_file.*`) dans la même transaction.
+
+- **Numéro** `DEB` + année (2 chiffres) + 5 chiffres, attribué à l'ouverture (année de Douala, compteur sans trou),
+  jamais saisi. `legacy_ref` garde l'ancien numéro Excel d'un dossier repris (unique, sans casse).
+- **Rattachements** : client obligatoire ; booking facultatif (actif) ; conteneurs du booking choisi seulement, et
+  absents de tout autre dossier non annulé (**409** sinon).
+- **Statut** : `ouvert` → `facture` (lot 3) · `annule`. Lignes et conteneurs ne changent que sur un dossier ouvert (**409**).
+
+| Route | Description |
+|---|---|
+| `GET /billing-files?search=&status=&client_id=&booking_id=&page=&limit=` | `{ billing_files, pagination }` ; chaque dossier porte `client_name`, `booking_number`, `lines_count`, `actual_total` (réel justifié), `pending_count` (lignes sans justificatif) |
+| `GET /billing-files/:id` | fiche : dossier, `client`, `booking`, `containers`, `lines` (avec `justified`), `summary` (prévu, réel, écart, en attente, estimation TTC), `vat` en vigueur ; **404** `"Dossier introuvable."` |
+| `POST /billing-files` | `{ client_id, booking_id?, container_ids?, legacy_ref?, customs_regime?, bl_number?, vessel?, shipping_agent?, goods_description?, clearance_place?, taxable_value?, repertoire_number?, ct_number? }` → **201** + fiche |
+| `PUT /billing-files/:id` | modification partielle ; `container_ids` remplace l'ensemble → fiche |
+| `POST /billing-files/:id/cancel` | `{ reason }` (5 à 500 caractères) → fiche annulée |
+| `POST /billing-files/:id/lines` | `{ item_id, quantity?, unit_price?, estimated_amount?, actual_amount?, third_party_id?, receipt_type?, receipt_ref?, receipt_date?, paid_from?, recovered_at? }` → **201** + ligne |
+| `PUT /billing-files/:id/lines/:lineId` | modification partielle (le libellé ne change pas) → ligne |
+| `DELETE /billing-files/:id/lines/:lineId` | **204** (dossier ouvert seulement) |
+
+**Lignes** : une ligne = un libellé du catalogue = une pièce. Le libellé et la **nature** sont copiés du catalogue (jamais
+saisis) ; la première ligne verrouille le libellé. Montants en francs CFA entiers (≤ 1 000 milliards).
+- `prestation` : `quantity` × `unit_price` (prix du catalogue par défaut) = montant réel ; ni tiers, ni pièce, ni paiement.
+- `debours` / `caution` : un tiers de la liste (actif pour un nouveau choix), quantité 1 ; la pièce (`receipt_type` accepté
+  par le libellé + `receipt_ref`, date facultative) va avec le montant réel. `paid_from` (`caisse` | `banque`) est une
+  **information** : rien n'est écrit dans la caisse (la sortie y est saisie par un responsable).
+- `recovered_at` : récupération d'une caution payée seulement.
+- **Justifiée** = prestation, ou montant réel + pièce. Le réel du dossier est la somme des lignes justifiées.
+
+Contrôles de suppression étendus : un client cité par un dossier (même annulé), un booking cité par un dossier non annulé
+et un conteneur cité par un dossier (même annulé) ne se suppriment plus (**409**).
+
 ## Récapitulatif des routes
 
 | Méthode | Route | Rôles | Succès |

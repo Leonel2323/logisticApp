@@ -100,6 +100,7 @@ describe('protection des routes', () => {
     '/settings': 'settings',
     '/third-parties': 'third_parties',
     '/billing-items': 'billing_items',
+    '/billing-files': 'billing',
   };
   const ACTIONS = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
   const SPECIAL = {
@@ -113,6 +114,11 @@ describe('protection des routes', () => {
     'DELETE /exit-documents/:id/links/:linkId': 'containers:process',
     'POST /containers/:id/cancel-processing': 'containers:unprocess',
     'POST /cash-transactions/:id/reverse': 'cash:reverse',
+    // Dossiers DEB : annulation motivée (responsables) ; les lignes s'écrivent comme une modification du dossier.
+    'POST /billing-files/:id/cancel': 'billing:cancel',
+    'POST /billing-files/:id/lines': 'billing:update',
+    'PUT /billing-files/:id/lines/:lineId': 'billing:update',
+    'DELETE /billing-files/:id/lines/:lineId': 'billing:update',
     // Paramètres en ajout seul : publier une version est une modification, jamais une création.
     'POST /settings/:key': 'settings:update',
     'POST /users/:id/reset-password': 'users:update',

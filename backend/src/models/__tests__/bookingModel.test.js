@@ -211,7 +211,7 @@ describe('update — cohérence des dates avec le booking enregistré', () => {
 });
 
 describe('remove — conteneurs non traités', () => {
-  function mockRemove({ booking, pending }) {
+  function mockRemove({ booking, pending, files = 0 }) {
     const bookings = {
       where: jest.fn().mockReturnThis(),
       whereNull: jest.fn().mockReturnThis(),
@@ -223,9 +223,16 @@ describe('remove — conteneurs non traités', () => {
       count: jest.fn().mockReturnThis(),
       first: jest.fn().mockResolvedValue({ count: String(pending) }),
     };
-    db.mockImplementation((table) => (table === 'containers' ? containers : bookings));
+    const billingFiles = {
+      where: jest.fn().mockReturnThis(),
+      whereNot: jest.fn().mockReturnThis(),
+      count: jest.fn().mockReturnThis(),
+      first: jest.fn().mockResolvedValue({ count: String(files) }),
+    };
+    const tables = { containers, billing_files: billingFiles };
+    db.mockImplementation((table) => tables[table] ?? bookings);
     db.fn = { now: jest.fn(() => 'NOW()') };
-    return { bookings, containers };
+    return { bookings, containers, billingFiles };
   }
 
   it('refuses (409) while containers are still waiting to be processed', async () => {
@@ -236,6 +243,18 @@ describe('remove — conteneurs non traités', () => {
       message: 'Impossible de supprimer cette réservation : 2 conteneur(s) non traité(s).',
     });
     expect(containers.where).toHaveBeenCalledWith({ booking_id: 7, is_processed: false });
+    expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses (409) while a billing file that is not cancelled relies on the booking', async () => {
+    const { bookings, billingFiles } = mockRemove({ booking: { id: 7 }, pending: 0, files: 1 });
+
+    await expect(bookingModel.remove(7)).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible de supprimer cette réservation : 1 dossier(s) de facturation non annulé(s).',
+    });
+    expect(billingFiles.where).toHaveBeenCalledWith({ booking_id: 7 });
+    expect(billingFiles.whereNot).toHaveBeenCalledWith({ status: 'annule' });
     expect(bookings.update).not.toHaveBeenCalled();
   });
 

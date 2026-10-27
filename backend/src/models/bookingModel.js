@@ -246,6 +246,12 @@ async function remove(id, trx = db) {
     throw conflictError(`Impossible de supprimer cette réservation : ${count} conteneur(s) non traité(s).`);
   }
 
+  // Un dossier de facturation non annulé s'appuie sur ce booking (rattachement, conteneurs).
+  const { count: files } = await trx('billing_files').where({ booking_id: id }).whereNot({ status: 'annule' }).count({ count: '*' }).first();
+  if (Number(files) > 0) {
+    throw conflictError(`Impossible de supprimer cette réservation : ${files} dossier(s) de facturation non annulé(s).`);
+  }
+
   await trx(TABLE).where({ id }).update({ deleted_at: db.fn.now() });
   return booking;
 }

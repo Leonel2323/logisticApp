@@ -77,12 +77,15 @@ const PAGE_LABELS = {
   '/profil/telechargements': 'Retour à mes téléchargements',
   '/admin/users': 'Retour aux comptes',
   '/profil': 'Retour au profil',
+  '/facturation/dossiers': 'Retour aux dossiers',
 };
 
 /** Libellé du bouton de retour : il dit où il ramène. */
 export function originLabel(to) {
   const path = to.split(/[?#]/)[0];
   if (/^\/[a-z]+\/(new|\d+\/edit)$/.test(path)) return 'Retour au formulaire';
+  if (/^\/facturation\/dossiers\/(nouveau|\d+\/modifier)$/.test(path)) return 'Retour au formulaire';
+  if (/^\/facturation\/dossiers\/\d+$/.test(path)) return 'Retour au dossier';
   const detail = path.match(/^\/([a-z]+)\/\d+$/);
   if (detail && DETAIL_LABELS[detail[1]]) return DETAIL_LABELS[detail[1]];
   return PAGE_LABELS[path] ?? 'Retour';

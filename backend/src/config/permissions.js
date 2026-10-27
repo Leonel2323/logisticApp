@@ -99,6 +99,12 @@ const PERMISSIONS = Object.freeze({
   ...managed('third_parties'),
   // Catalogue : la nature et le compte d'un libellé engagent la comptabilité, l'admin seul les gère.
   ...adminWrite('billing_items'),
+  // Dossiers DEB : l'opérateur ouvre le dossier et saisit les débours qu'il a payés ; l'annulation (motivée,
+  // définitive, numéro conservé) revient aux responsables. Un dossier ne se supprime jamais.
+  'billing:read': EVERYONE,
+  'billing:create': STAFF,
+  'billing:update': STAFF,
+  'billing:cancel': MANAGERS,
 });
 
 // Permissions déléguées par l'admin à un utilisateur précis, en plus de son rôle.

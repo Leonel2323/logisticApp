@@ -1,6 +1,6 @@
 // Brouillons de création (« Continuer plus tard ») : formulaires concernés et permission de
 // création exigée pour chacun. DRAFT_RESOURCES doit rester aligné sur la contrainte
-// form_drafts_resource_check (migration 20261021000002) : un test le vérifie.
+// form_drafts_resource_check (dernière version : migration 20261101000001) : un test le vérifie.
 const DRAFT_PERMISSIONS = Object.freeze({
   bookings: 'bookings:create',
   containers: 'containers:create',
@@ -8,6 +8,7 @@ const DRAFT_PERMISSIONS = Object.freeze({
   vehicles: 'vehicles:create',
   drivers: 'drivers:create',
   fuel: 'fuel:create',
+  billing_files: 'billing:create',
 });
 const DRAFT_RESOURCES = Object.freeze(Object.keys(DRAFT_PERMISSIONS));
 

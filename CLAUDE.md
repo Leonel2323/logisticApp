@@ -212,8 +212,11 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
   motivée (admin), PDF + QR + code de vérification.
 - Débours ou caution facturable seulement avec montant réel, tiers, type et référence
   de pièce. Une ligne = une pièce.
-- Une transaction par événement : ligne métier, mouvement de caisse
-  (`cash_transactions`), compteur et audit réussissent ou échouent ensemble.
+- Une transaction par événement : ligne métier, compteur et audit réussissent ou échouent ensemble.
+- **Mode de paiement d'un débours** (`paid_from` caisse | banque) : information seule, **rien n'est écrit
+  dans la caisse** (décision du 2026-10-27 : l'opérateur n'a aucun droit sur la caisse, et un solde ou une
+  correction ne doivent pas bloquer la saisie d'un dossier). La sortie reste saisie dans la Caisse par un
+  responsable ; lien automatique éventuel en v2.
 - **Base unique** (dev, test et prod) : sauvegarde `npm run backup:db` avant chaque
   migration. Vérifier par tests automatiques et transactions annulées, **jamais** en
   émettant un document d'essai. **Mode test** avant la date de démarrage : facture
@@ -225,7 +228,7 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 - **Identité légale de SOBRO** : toujours modifiable par l'admin (Paramètres, version
   datée). Une identité encore « d'exemple » **n'empêche pas** d'émettre une facture :
   l'émission affiche un avertissement à confirmer, jamais un refus (lot 3).
-- Nouvelles migrations datées **après `20261031000001`** (dernière appliquée, lot 31).
+- Nouvelles migrations datées **après `20261101000001`** (dernière appliquée, lot 32 : dossiers DEB).
 - Exports en **PDF et Excel** par « Mes téléchargements » (`user_exports`).
 
 ### Périmètre et lots
@@ -233,7 +236,7 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 |---|---|---|
 | 0 | fait (27 oct.) | Branche, relevé de départ, sauvegarde |
 | 1 | fait (27 oct.) | `app_settings`, `document_counters`, champs légaux clients, comptes 47x/275, `billing_items`, `third_parties` ; Paramètres, catalogue, tiers |
-| 2 | 9–15 nov. | `billing_files`, `billing_file_containers`, `billing_file_lines` ; dossiers (puis saisie des dossiers en cours) |
+| 2 | fait (27 oct.) | `billing_files`, `billing_file_containers`, `billing_file_lines` ; dossiers (liste, fiche Prévu / Réel / Écart, formulaire, lignes) ; reste la saisie des dossiers en cours par SOBRO |
 | 3 | 16–24 nov. | `invoices`, `invoice_lines` ; émission, PDF, vérification publique ; série SPC des spécimens ; **puis démarrage** (date du jour) |
 | 4 | 25 nov.–1er déc. | `client_receipts` ; situation de paiement, tableau de bord, 3 alertes, exports |
 
@@ -242,7 +245,8 @@ des décaissements, forfait, rapprochement par facture / balance âgée, appel d
 provision. Ne pas les réintroduire sans décision.
 
 ### Permissions
-- `billing:read`, `invoices:read` : tous ; `billing:create|update` : STAFF
+- `billing:read`, `invoices:read` : tous ; `billing:create|update` : STAFF (lignes comprises ; retirer une ligne
+  d'un dossier ouvert est une correction de saisie) ; `billing:cancel` (annulation motivée d'un dossier) : MANAGERS
 - `invoices:issue`, `receipts:create`, `exports:accounting`, `third_parties:create|update`,
   `settings:read` : MANAGERS
 - `invoices:cancel`, `receipts:reverse`, `billing_items:manage`, `settings:update` : ADMIN

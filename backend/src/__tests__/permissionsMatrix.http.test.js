@@ -82,6 +82,14 @@ const MATRIX = {
   '/third-parties': MANAGED,
   // Catalogue : nature et compte engagent la comptabilité, admin seul.
   '/billing-items': ADMIN_WRITE,
+  // Dossiers DEB : l'operator ouvre le dossier et saisit ses lignes ; l'annulation (motivée) revient aux
+  // responsables ; aucune suppression (numéro DEB attribué). Les lignes s'écrivent comme une modification.
+  '/billing-files': {
+    read: EVERYONE,
+    create: [A, ...SUPERVISORS, O],
+    update: [A, ...SUPERVISORS, O],
+    cancel: [A, ...SUPERVISORS],
+  },
 };
 
 const ACTION_BY_METHOD = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
@@ -101,6 +109,8 @@ function expectedProfiles({ method, path }) {
   if (path.endsWith('/end-mission')) action = 'end_mission';
   if (/\/(end-maintenance|maintenance|attach-to-tractor)$/.test(path)) action = 'update';
   if (method === 'POST' && /^\/settings\/[^/]+$/.test(path)) action = 'update';
+  if (/^\/billing-files\/[^/]+\/cancel$/.test(path)) action = 'cancel';
+  if (/^\/billing-files\/[^/]+\/lines(\/[^/]+)?$/.test(path)) action = 'update';
   const profiles = MATRIX[prefix][action];
   if (!profiles) throw new Error(`Action « ${action} » absente de la matrice pour ${prefix}`);
   return profiles;
@@ -197,9 +207,13 @@ describe('propriétés de la matrice', () => {
     // Autre exception voulue : révoquer un lien de partage d'un bon de sortie ne supprime rien (le lien reste
     // dans la base, marqué révoqué) ; celui qui peut partager un bon peut aussi retirer l'accès qu'il a donné.
     const isRevocation = (route) => /^\/exit-documents\/[^/]+\/links\/[^/]+$/.test(route.path);
+    // Dernière exception voulue : retirer une ligne d'un dossier encore ouvert (jamais facturée) est une
+    // correction de saisie, journalisée ; le dossier lui-même ne se supprime jamais.
+    const isOpenFileLine = (route) => /^\/billing-files\/[^/]+\/lines\/[^/]+$/.test(route.path);
     const deleters = new Set(
       CASES.filter(
-        ([, , allowed, route]) => allowed && route.method === 'DELETE' && !route.path.startsWith('/imports/') && !isRevocation(route)
+        ([, , allowed, route]) =>
+          allowed && route.method === 'DELETE' && !route.path.startsWith('/imports/') && !isRevocation(route) && !isOpenFileLine(route)
       ).map(([, profile]) => profile)
     );
     expect([...deleters]).toEqual([A]);
