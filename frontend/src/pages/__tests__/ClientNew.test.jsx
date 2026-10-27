@@ -128,3 +128,42 @@ describe('ClientNew — catégories', () => {
     expect(category).toHaveAccessibleDescription('Client présentant des spécificités douanières ou opérationnelles particulières.');
   });
 });
+
+describe('ClientNew — identité légale', () => {
+  it('sends the NIU without spaces and in uppercase, with the RCCM', async () => {
+    renderPage();
+
+    await userEvent.type(screen.getByLabelText(/^Nom/), 'KREW');
+    await userEvent.selectOptions(screen.getByLabelText(/^Catégorie/), 'imp_exp');
+    await userEvent.type(screen.getByLabelText('NIU'), 'm0123 4567 8901a');
+    await userEvent.type(screen.getByLabelText('RCCM'), 'RC/DLA/2015/B/1234');
+    await submit();
+
+    expect(createMutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ niu: 'M012345678901A', rccm: 'RC/DLA/2015/B/1234' })
+    );
+  });
+
+  it('refuses a NIU that is not 14 letters and digits, as soon as the field is left', async () => {
+    renderPage();
+
+    await userEvent.type(screen.getByLabelText('NIU'), 'M0123');
+    await userEvent.tab();
+
+    expect(await screen.findByText('Le NIU doit contenir 14 caractères (lettres et chiffres).')).toBeInTheDocument();
+  });
+
+  it('places a NIU refused by the server under the NIU field', async () => {
+    createMutateAsync.mockRejectedValue(new Error('Le NIU M012345678901A est déjà attribué au client « SOCAMAR ».'));
+    renderPage();
+
+    await userEvent.type(screen.getByLabelText(/^Nom/), 'KREW');
+    await userEvent.selectOptions(screen.getByLabelText(/^Catégorie/), 'imp_exp');
+    await userEvent.type(screen.getByLabelText('NIU'), 'M012345678901A');
+    await submit();
+
+    const niu = screen.getByLabelText('NIU');
+    await waitFor(() => expect(niu).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByText('Le NIU M012345678901A est déjà attribué au client « SOCAMAR ».')).toBeInTheDocument();
+  });
+});

@@ -31,7 +31,21 @@ function normalizeContacts(data) {
     result[field] = phone;
   });
   if (typeof result.email === 'string') result.email = result.email.trim() || null;
+  LEGAL_ID_FIELDS.forEach((field) => {
+    if (field in result) result[field] = result[field] || null;
+  });
   return result;
+}
+
+// Identité légale (déjà normalisée par la validation) : une saisie vide est enregistrée null.
+const LEGAL_ID_FIELDS = ['niu', 'rccm', 'cni_number'];
+
+async function assertNiuAvailable(niu, excludeId, trx) {
+  if (!niu) return;
+  const query = trx(TABLE).where({ niu });
+  if (excludeId) query.whereNot({ id: excludeId });
+  const other = await query.first('name');
+  if (other) throw httpError(409, `Le NIU ${niu} est déjà attribué au client « ${other.name} ».`);
 }
 
 // Même règle que clients_phone_2_check, avec un message lisible. Vérifiée après
@@ -165,6 +179,7 @@ async function create(data, trx = db) {
   let code = typeof data.code === 'string' ? data.code.trim() : '';
   if (code) await assertCodeAvailable(code, null, trx);
   else code = await generateClientCode(trx);
+  await assertNiuAvailable(contacts.niu, null, trx);
 
   const payload = { ...contacts, name, code, type: data.type ?? DEFAULT_CLIENT_TYPE };
   const [client] = await trx(TABLE).insert(payload).returning('*');
@@ -190,6 +205,7 @@ async function update(id, data, trx = db) {
   }
   if ('name' in payload) await assertNameAvailable(payload.name, id, trx);
   if (data.code) await assertCodeAvailable(data.code, id, trx);
+  if ('niu' in payload) await assertNiuAvailable(payload.niu, id, trx);
 
   const [client] = await trx(TABLE).where({ id }).update(payload).returning('*');
   return client;

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { PlusIcon, SearchIcon, UsersIcon } from './icons';
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
@@ -18,6 +19,7 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
  * @param {import('react').ReactNode} [props.icon] - Icône de la ressource quand rien n'existe encore.
  */
 export default function EmptyState({ title, hasFilters, filteredMessage, emptyMessage, readOnlyMessage, createLabel, onReset, onCreate, icon }) {
+  const { t } = useTranslation('common');
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500" aria-hidden="true">
@@ -31,7 +33,7 @@ export default function EmptyState({ title, hasFilters, filteredMessage, emptyMe
           onClick={onReset}
           className={`mt-5 min-h-11 cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 ${FOCUS_RING}`}
         >
-          Effacer les filtres
+          {t('list.clearFilters')}
         </button>
       ) : (
         onCreate && (

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FEEDBACK_VARIANTS, FeedbackIcon } from './FeedbackDialog';
 import Modal from './Modal';
 
@@ -12,9 +13,9 @@ import Modal from './Modal';
  * @param {boolean} props.open
  * @param {string} props.title
  * @param {string} props.message
- * @param {string} [props.confirmLabel='Confirmer']
- * @param {string} [props.cancelLabel='Annuler']
- * @param {string} [props.loadingLabel='Suppression...'] - Libellé du bouton pendant l'action.
+ * @param {string} [props.confirmLabel] - par défaut « Confirmer », dans la langue de l'interface
+ * @param {string} [props.cancelLabel] - par défaut « Annuler »
+ * @param {string} [props.loadingLabel] - Libellé du bouton pendant l'action ; par défaut « Suppression... ».
  * @param {'danger'|'warning'|'info'|'success'} [props.tone='danger'] - icône et couleur du bouton de confirmation :
  *   rouge pour une suppression, ambre pour un abandon ou une perte, vert pour une validation, neutre pour une information
  * @param {boolean} [props.loading=false]
@@ -26,15 +27,16 @@ export default function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = 'Confirmer',
-  cancelLabel = 'Annuler',
-  loadingLabel = 'Suppression...',
+  confirmLabel,
+  cancelLabel,
+  loadingLabel,
   tone = 'danger',
   loading = false,
   error,
   onConfirm,
   onCancel,
 }) {
+  const { t } = useTranslation('common');
   const cancelButtonRef = useRef(null);
   const kind = FEEDBACK_VARIANTS[tone] ? tone : 'danger';
 
@@ -61,7 +63,7 @@ export default function ConfirmDialog({
           disabled={loading}
           className="min-h-11 cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {cancelLabel}
+          {cancelLabel ?? t('list.cancel')}
         </button>
         <button
           type="button"
@@ -69,7 +71,7 @@ export default function ConfirmDialog({
           disabled={loading}
           className={`min-h-11 cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 ${FEEDBACK_VARIANTS[kind].button}`}
         >
-          {loading ? loadingLabel : confirmLabel}
+          {loading ? (loadingLabel ?? t('list.deleting')) : (confirmLabel ?? t('list.confirm'))}
         </button>
       </div>
     </Modal>

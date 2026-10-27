@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { CLIENT_TYPES, DEFAULT_CLIENT_TYPE } = require('../constants/clientTypes');
 const { emailAddress } = require('./emailValidation');
+const { niu, rccm, cniNumber } = require('./legalIds');
 
 // Catégorie inconnue : les libellés vus à l'écran, jamais les codes techniques.
 const CATEGORY_MESSAGE = 'La catégorie doit être Intermédiaire, IMP/EXP, Hinterland ou Particulier.';
@@ -52,6 +53,11 @@ const fields = {
   street: Joi.string().trim().max(255).allow('', null).messages({
     'string.max': "L'adresse ne doit pas dépasser 255 caractères.",
   }),
+  // Identité légale, facultative à la saisie ; exigée à l'émission d'une facture selon la catégorie.
+  // L'unicité du NIU est vérifiée par clientModel (409).
+  niu: niu().allow('', null),
+  rccm: rccm().allow('', null),
+  cni_number: cniNumber().allow('', null),
 };
 
 const create = Joi.object({

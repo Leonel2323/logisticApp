@@ -120,6 +120,27 @@ describe('Layout — structure', () => {
     expect(within(nav).getByRole('link', { name: 'Comptes' })).toHaveAttribute('href', '/admin/users');
   });
 
+  it('groups the billing pages under « Facturation », each shown with its own permission', () => {
+    asUser(['billing_items:read', 'third_parties:read', 'settings:read']);
+    renderLayout();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    const billing = within(nav).getByRole('list', { name: 'Facturation' });
+    expect(within(billing).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Catalogue', '/facturation/catalogue'],
+      ['Tiers payés', '/facturation/tiers'],
+      ['Paramètres', '/facturation/parametres'],
+    ]);
+  });
+
+  it('hides the billing settings from whoever may not read them (operator, viewer)', () => {
+    asUser(['billing_items:read', 'third_parties:read']);
+    renderLayout();
+
+    const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
+    expect(within(nav).queryByRole('link', { name: 'Paramètres' })).not.toBeInTheDocument();
+  });
+
   it('shows who is logged in, with a link to « Mon profil »', () => {
     renderLayout();
 

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckIcon, ChevronDownIcon, XIcon } from './icons';
 
 /**
@@ -57,8 +58,8 @@ const VARIANTS = {
  * @param {boolean} [props.loading=false] - Avec onSearch : vrai tant que les résultats de
  *   la saisie en cours ne sont pas arrivés (attente de frappe comprise). Entrée est
  *   alors ignorée : on ne choisit jamais un résultat de la recherche précédente.
- * @param {string} [props.placeholder='Rechercher…']
- * @param {string} [props.emptyMessage='Aucun résultat.']
+ * @param {string} [props.placeholder] - par défaut « Rechercher… », dans la langue de l'interface
+ * @param {string} [props.emptyMessage] - par défaut « Aucun résultat. »
  * @param {boolean} [props.creatable=false] - Proposer « Utiliser « saisie » » pour une valeur absente de la liste.
  * @param {boolean} [props.required=false]
  * @param {string} [props.hint]
@@ -77,8 +78,8 @@ export default function Combobox({
   onChange,
   onSearch,
   loading = false,
-  placeholder = 'Rechercher…',
-  emptyMessage = 'Aucun résultat.',
+  placeholder,
+  emptyMessage,
   creatable = false,
   required = false,
   hint,
@@ -88,6 +89,7 @@ export default function Combobox({
   autoFocus = false,
   inputRef: externalInputRef,
 }) {
+  const { t } = useTranslation('common');
   const listboxId = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -103,8 +105,8 @@ export default function Combobox({
     const matches = onSearch || !needle ? options : options.filter((option) => fold(option.label).join('').includes(needle));
     const typed = query.trim();
     const exists = options.some((option) => fold(option.label).join('') === fold(typed).join(''));
-    return creatable && typed && !exists ? [...matches, { value: typed, label: `Utiliser « ${typed} »`, created: true }] : matches;
-  }, [options, query, onSearch, creatable]);
+    return creatable && typed && !exists ? [...matches, { value: typed, label: t('list.useTyped', { value: typed }), created: true }] : matches;
+  }, [options, query, onSearch, creatable, t]);
 
   const optionId = (index) => `${listboxId}-option-${index}`;
   const resultCount = items.filter((item) => !item.created).length;
@@ -253,7 +255,7 @@ export default function Combobox({
           autoFocus={autoFocus}
           disabled={disabled}
           value={open ? query : (selectedLabel ?? '')}
-          placeholder={open && selectedLabel ? selectedLabel : placeholder}
+          placeholder={open && selectedLabel ? selectedLabel : (placeholder ?? t('list.search'))}
           onChange={handleInput}
           onClick={openList}
           onKeyDown={handleKeyDown}
@@ -275,7 +277,7 @@ export default function Combobox({
             <button
               type="button"
               onClick={clear}
-              aria-label={`Effacer : ${label}`}
+              aria-label={t('list.clearField', { label })}
               className="flex h-11 w-11 cursor-pointer items-center justify-center rounded text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 sm:h-8 sm:w-8"
             >
               <XIcon className="h-4 w-4" />
@@ -309,7 +311,7 @@ export default function Combobox({
           >
             {items.length === 0 ? (
               <li role="option" aria-disabled="true" aria-selected="false" className="px-3 py-2.5 text-sm text-slate-500">
-                {loading ? 'Recherche…' : emptyMessage}
+                {loading ? t('list.searching') : (emptyMessage ?? t('list.noResults'))}
               </li>
             ) : (
               items.map((item, index) => {

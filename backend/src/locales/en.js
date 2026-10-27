@@ -127,6 +127,61 @@ const EXACT = {
   'Les filtres doivent être un objet.': 'The filters must be an object.',
   'Le nom ne peut pas être vide.': 'The name cannot be empty.',
   'Le nom est obligatoire.': 'The name is required.',
+
+  // ─── Facturation : identité légale ───
+  'Le NIU doit contenir 14 caractères (lettres et chiffres).': 'The tax number (NIU) must contain 14 characters (letters and digits).',
+  'Le NIU est requis.': 'The tax number (NIU) is required.',
+  'Le RCCM est requis.': 'The trade register number (RCCM) is required.',
+  'Le RCCM ne doit pas dépasser 40 caractères.': 'The trade register number (RCCM) must not exceed 40 characters.',
+  'Le numéro de CNI ne doit pas dépasser 20 caractères.': 'The ID card number must not exceed 20 characters.',
+
+  // ─── Facturation : tiers ───
+  'Tiers introuvable.': 'Third party not found.',
+  'Le code du tiers doit contenir 2 à 20 lettres, chiffres ou tirets.': 'The third-party code must contain 2 to 20 letters, digits or hyphens.',
+  'Le code du tiers ne peut pas être vide.': 'The third-party code cannot be empty.',
+  'Le nom du tiers est requis.': 'The third-party name is required.',
+  'Le nom du tiers doit contenir au moins 2 caractères.': 'The third-party name must contain at least 2 characters.',
+  'Le nom du tiers ne doit pas dépasser 150 caractères.': 'The third-party name must not exceed 150 characters.',
+  'Le nom du tiers doit contenir des lettres ou des chiffres.': 'The third-party name must contain letters or digits.',
+  'La catégorie du tiers est requise.': 'The third-party category is required.',
+  'Le statut actif doit être vrai ou faux.': 'The active status must be true or false.',
+
+  // ─── Facturation : catalogue ───
+  'Libellé introuvable.': 'Catalogue item not found.',
+  'Le code du libellé est requis.': 'The item code is required.',
+  'Le code du libellé doit contenir 2 à 30 lettres, chiffres ou « _ ».': 'The item code must contain 2 to 30 letters, digits or « _ ».',
+  'Le libellé est requis.': 'The label is required.',
+  'Le libellé doit contenir au moins 2 caractères.': 'The label must contain at least 2 characters.',
+  'Le libellé ne doit pas dépasser 120 caractères.': 'The label must not exceed 120 characters.',
+  'Le libellé doit contenir des lettres ou des chiffres.': 'The label must contain letters or digits.',
+  'La nature doit être prestation, débours ou caution.': 'The nature must be service, disbursement or deposit.',
+  'La nature est requise.': 'The nature is required.',
+  'Le compte est requis.': 'The account is required.',
+  'Le compte doit être un numéro du plan comptable.': 'The account must be a number from the chart of accounts.',
+  'Ce type de pièce est inconnu.': 'This type of supporting document is unknown.',
+  'Les types de pièce doivent être une liste.': 'The supporting document types must be a list.',
+  'Chaque type de pièce ne doit apparaître qu’une seule fois.': 'Each supporting document type must appear only once.',
+  'Le prix par défaut doit être un nombre entier de francs, positif ou nul.': 'The default price must be a whole number of francs, zero or more.',
+  "Ce compte n'existe pas dans le plan comptable.": 'This account does not exist in the chart of accounts.',
+  'Une prestation se rattache à un compte 70 (chiffre d’affaires).': 'A service is posted to a 70 account (revenue).',
+  'Un débours se rattache à un compte 47 (débours pour le compte des clients).': 'A disbursement is posted to a 47 account (disbursements on behalf of clients).',
+  'Une caution se rattache au compte 275 (dépôts et cautionnements versés).': 'A deposit is posted to account 275 (deposits and guarantees paid).',
+  'Une prestation n’a pas de pièce de tiers : c’est SOBRO qui la facture.': 'A service has no third-party document: SOBRO is the one invoicing it.',
+  'Un débours ou une caution doit accepter au moins un type de pièce justificative.': 'A disbursement or a deposit must accept at least one type of supporting document.',
+  'Libellé déjà utilisé : son code, sa nature, son compte et ses pièces ne changent plus.': 'Item already used: its code, nature, account and document types can no longer change.',
+  'Libellé déjà utilisé : il ne peut plus être supprimé, désactivez-le.': 'Item already used: it can no longer be deleted, deactivate it instead.',
+
+  // ─── Facturation : paramètres et calculs ───
+  'Paramètre inconnu.': 'Unknown setting.',
+  'La valeur du paramètre est invalide.': 'The setting value is invalid.',
+  'La valeur du paramètre est requise.': 'The setting value is required.',
+  'Le taux de TVA doit être compris entre 0 % et 100 %.': 'The VAT rate must be between 0 % and 100 %.',
+  'Les centimes additionnels doivent être compris entre 0 % et 100 %.': 'The additional cents must be between 0 % and 100 %.',
+  'Chaque seuil d’alerte doit être un nombre entier de jours entre 1 et 365.': 'Each alert threshold must be a whole number of days between 1 and 365.',
+  'La date de démarrage ne peut pas être antérieure à aujourd’hui.': 'The start date cannot be before today.',
+  'Montant invalide : un nombre entier de francs CFA est attendu.': 'Invalid amount: a whole number of CFA francs is expected.',
+  'Quantité invalide : un nombre entier positif est attendu.': 'Invalid quantity: a positive whole number is expected.',
+  'Nature de ligne inconnue.': 'Unknown line nature.',
 };
 
 // Modèles : [expression sur le message français, fonction qui rend le message anglais].
@@ -156,6 +211,18 @@ const DRIVER_REASONS = {
   'Autre motif': 'Other reason',
 };
 const VEHICLE_PHRASES = { 'un tracteur + semi-remorque': 'a tractor + semi-trailer', 'un camion porteur': 'a rigid truck' };
+
+// Mentions de l'identité légale de SOBRO (paramètres de facturation).
+const LEGAL_LABELS = {
+  'La raison sociale': 'The company name',
+  "L'adresse": 'The address',
+  'La ville': 'The city',
+  'La forme juridique': 'The legal form',
+  'Le téléphone': 'The phone number',
+  'La banque': 'The bank',
+  'Le numéro de compte bancaire': 'The bank account number',
+  'La mention de pied de facture': 'The invoice footer note',
+};
 
 const PATTERNS = [
   [/^Route introuvable : (.+)$/, (m) => `Route not found: ${m[1]}`],
@@ -247,6 +314,24 @@ const PATTERNS = [
       };
       return `The ${m[1] === 'conteneur' ? 'container' : 'movement'} identifier ${rules[m[2]]}.`;
     },
+  ],
+
+  // ─── Facturation ───
+  [/^La catégorie du tiers doit être : (.+)\.$/, (m) => `The third-party category must be one of: ${m[1]}.`],
+  [/^Le tiers « (.+) » existe déjà\.$/, (m) => `The third party « ${m[1]} » already exists.`],
+  [/^Le code de tiers « (.+) » est déjà utilisé\.$/, (m) => `Third-party code « ${m[1]} » is already in use.`],
+  [/^Le NIU (\S+) est déjà attribué au (tiers|client) « (.+) »\.$/, (m) => `Tax number ${m[1]} is already assigned to ${m[2] === 'tiers' ? 'third party' : 'client'} « ${m[3]} ».`],
+  [/^Le code de libellé « (.+) » est déjà utilisé\.$/, (m) => `Item code « ${m[1]} » is already in use.`],
+  [/^Le libellé « (.+) » existe déjà\.$/, (m) => `The item « ${m[1]} » already exists.`],
+  [/^La date d'effet ne peut pas être antérieure à aujourd'hui \((.+)\)\.$/, (m) => `The effective date cannot be before today (${m[1]}).`],
+  [/^La facturation a démarré le (.+) : sa date de démarrage ne change plus\.$/, (m) => `Billing started on ${m[1]}: its start date can no longer change.`],
+  [/^La date (d'effet|de démarrage) doit être une date au format AAAA-MM-JJ\.$/, (m) => `The ${m[1] === "d'effet" ? 'effective' : 'start'} date must be a date in YYYY-MM-DD format.`],
+  [/^La date (d'effet|de démarrage) est requise\.$/, (m) => `The ${m[1] === "d'effet" ? 'effective' : 'start'} date is required.`],
+  [/^(La raison sociale|L'adresse|La ville) est requise\.$/, (m) => `${LEGAL_LABELS[m[1]]} is required.`],
+  [/^(La raison sociale|L'adresse|La ville) doit contenir au moins (\d+) caractères\.$/, (m) => `${LEGAL_LABELS[m[1]]} must contain at least ${m[2]} characters.`],
+  [
+    /^(La raison sociale|L'adresse|La ville|La forme juridique|Le téléphone|La banque|Le numéro de compte bancaire|La mention de pied de facture) ne doit pas dépasser (\d+) caractères\.$/,
+    (m) => `${LEGAL_LABELS[m[1]]} must not exceed ${m[2]} characters.`,
   ],
 ];
 

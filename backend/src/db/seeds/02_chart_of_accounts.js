@@ -25,6 +25,9 @@ const ACCOUNTS = [
   ['4434', 'État, TVA facturée', 'TVA collectée', 'BILAN', 'CREDIT'],
   ['4456', 'État, TVA déductible', 'TVA déductible', 'BILAN', 'DEBIT'],
   ['444', 'État, impôts sur les bénéfices', 'Impôts sur bénéfices', 'BILAN', 'CREDIT'],
+  // Facturation (migration 20261031000001) : débours refacturés et cautions versées pour les clients.
+  ['4711', 'Débours pour le compte des clients', 'Débours clients', 'BILAN', 'BOTH'],
+  ['275', 'Dépôts et cautionnements versés', 'Cautions versées', 'BILAN', 'DEBIT'],
 
   // Classe 5 — Comptes de trésorerie (BILAN, débiteurs en usage courant)
   ['521', 'Banques', 'Banque', 'BILAN', 'DEBIT'],
@@ -57,16 +60,17 @@ const ACCOUNTS = [
   ['781', "Reprises d'amortissements", 'Reprises amortissements', 'PRODUIT', 'CREDIT'],
 ];
 
+// Mise à jour sans suppression : les dépenses et le catalogue de facturation référencent les comptes
+// (clés étrangères), un effacement préalable échouerait ou les orphelinerait.
 exports.seed = async function (knex) {
-  await knex.transaction(async (trx) => {
-    await trx('chart_of_accounts').del();
-    const rows = ACCOUNTS.map(([account_number, name, short_name, nature, sens]) => ({
-      account_number,
-      name,
-      short_name,
-      nature,
-      sens,
-    }));
-    await trx.batchInsert('chart_of_accounts', rows, 50);
-  });
+  const rows = ACCOUNTS.map(([account_number, name, short_name, nature, sens]) => ({
+    account_number,
+    name,
+    short_name,
+    nature,
+    sens,
+  }));
+  await knex('chart_of_accounts').insert(rows).onConflict('account_number').merge(['name', 'short_name', 'nature', 'sens']);
 };
+
+exports.ACCOUNTS = ACCOUNTS;

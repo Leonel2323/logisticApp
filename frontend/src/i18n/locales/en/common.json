@@ -94,5 +94,29 @@
       "title": "Information",
       "confirm": "OK"
     }
+  },
+  "list": {
+    "previous": "Previous",
+    "previousPage": "Previous page",
+    "next": "Next",
+    "nextPage": "Next page",
+    "pageOf": "Page {{page}} of {{total}}",
+    "rowsPerPage": "Rows per page",
+    "reset": "Reset",
+    "all": "All",
+    "filters": "Filters",
+    "filtersActive_one": "Filters ({{count}} active)",
+    "filtersActive_other": "Filters ({{count}} active)",
+    "periodTo": "to",
+    "clearFilters": "Clear filters",
+    "noData": "No data.",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "deleting": "Deleting...",
+    "search": "Search…",
+    "searching": "Searching…",
+    "noResults": "No results.",
+    "useTyped": "Use « {{value}} »",
+    "clearField": "Clear: {{label}}"
   }
 }

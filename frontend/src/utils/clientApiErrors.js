@@ -11,6 +11,9 @@ const FIELD_PATTERNS = [
   ['region', /\brégion\b/i],
   ['city', /\bville\b/i],
   ['street', /\badresse\b(?! e-?mail)/i],
+  ['niu', /\bNIU\b/],
+  ['rccm', /\bRCCM\b/],
+  ['cni_number', /\bCNI\b/],
 ];
 
 /**

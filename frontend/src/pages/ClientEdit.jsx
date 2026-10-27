@@ -12,7 +12,7 @@ import { formatPhone } from '../utils/phone';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${FOCUS_RING}`;
 
-const TEXT_FIELDS = ['name', 'phone', 'phone_2', 'email', 'country', 'region', 'city', 'street'];
+const TEXT_FIELDS = ['name', 'phone', 'phone_2', 'email', 'country', 'region', 'city', 'street', 'niu', 'rccm', 'cni_number'];
 
 /**
  * Client de l'API → valeurs du formulaire : pas de null dans un champ texte, et

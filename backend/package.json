@@ -14,6 +14,7 @@
     "seed": "knex seed:run",
     "seed:make": "knex seed:make",
     "import:excel": "node scripts/importExcel.js",
+    "backup:db": "node scripts/backupDb.js",
     "test": "jest",
     "test:coverage": "jest --coverage"
   },

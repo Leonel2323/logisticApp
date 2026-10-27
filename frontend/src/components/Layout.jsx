@@ -6,6 +6,7 @@ import { initials, roleLabel } from '../utils/access';
 import ErrorBoundary from './ErrorBoundary';
 import {
   BellIcon,
+  BuildingIcon,
   CalendarIcon,
   ContainerIcon,
   DashboardIcon,
@@ -13,6 +14,8 @@ import {
   IdCardIcon,
   LogOutIcon,
   PanelLeftIcon,
+  SettingsIcon,
+  TagIcon,
   TruckIcon,
   UploadIcon,
   UserCogIcon,
@@ -34,6 +37,14 @@ const GROUPS = [
       { to: '/bookings', labelKey: 'links.bookings', permission: 'bookings:read', icon: CalendarIcon },
       { to: '/containers', labelKey: 'links.containers', permission: 'containers:read', icon: ContainerIcon },
       { to: '/clients', labelKey: 'links.clients', permission: 'clients:read', icon: UsersIcon },
+    ],
+  },
+  {
+    key: 'billing',
+    links: [
+      { to: '/facturation/catalogue', labelKey: 'links.billingItems', permission: 'billing_items:read', icon: TagIcon },
+      { to: '/facturation/tiers', labelKey: 'links.thirdParties', permission: 'third_parties:read', icon: BuildingIcon },
+      { to: '/facturation/parametres', labelKey: 'links.billingSettings', permission: 'settings:read', icon: SettingsIcon },
     ],
   },
   {

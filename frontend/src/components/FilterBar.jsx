@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Combobox from './Combobox';
 import { ChevronDownIcon, FilterIcon } from './icons';
 
@@ -53,6 +54,7 @@ const DEBOUNCE_MS = 300;
  *   restent visibles ; les autres se déplient par un bouton « Filtres » qui compte ceux actifs.
  */
 export default function FilterBar({ fields, filters, onFilterChange, onReset, collapsible = false }) {
+  const { t } = useTranslation('common');
   const [open, setOpen] = useState(false);
   const regionId = useId();
 
@@ -73,7 +75,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
           options={field.options || []}
           onSearch={field.onSearch}
           loading={field.loading}
-          placeholder={field.placeholder || 'Tous'}
+          placeholder={field.placeholder || t('list.all')}
           onChange={(next) => onFilterChange(field.key, next)}
         />
       );
@@ -87,7 +89,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
       onClick={onReset}
       className="min-h-11 w-full cursor-pointer rounded border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
     >
-      Réinitialiser
+      {t('list.reset')}
     </button>
   );
 
@@ -108,7 +110,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
   const active = secondary.filter(isActive).length;
   const anyActive = fields.some(isActive);
   // Le nom accessible commence par le texte visible (« Filtres ») et dit combien sont actifs.
-  const toggleLabel = active > 0 ? `Filtres (${active} actif${active > 1 ? 's' : ''})` : 'Filtres';
+  const toggleLabel = active > 0 ? t('list.filtersActive', { count: active }) : t('list.filters');
 
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
@@ -122,7 +124,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
         className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 lg:hidden"
       >
         <FilterIcon className="h-4 w-4" />
-        Filtres
+        {t('list.filters')}
         {active > 0 && (
           <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-900 px-1.5 text-xs font-semibold tabular-nums text-white">
             {active}
@@ -142,6 +144,7 @@ export default function FilterBar({ fields, filters, onFilterChange, onReset, co
 }
 
 function SelectFilter({ field, value, onChange }) {
+  const { t } = useTranslation('common');
   return (
     <div className="flex w-full flex-col gap-1 sm:w-auto">
       <label htmlFor={`filter-${field.key}`} className="text-xs font-medium text-slate-600">
@@ -154,7 +157,7 @@ function SelectFilter({ field, value, onChange }) {
           onChange={(e) => onChange(field.key, e.target.value)}
           className="min-h-11 w-full cursor-pointer appearance-none rounded border border-slate-300 bg-white py-2 pl-3 pr-9 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
         >
-          <option value="">{field.placeholder || 'Tous'}</option>
+          <option value="">{field.placeholder || t('list.all')}</option>
           {(field.options || []).map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -175,6 +178,7 @@ function SelectFilter({ field, value, onChange }) {
  * champ vidé retire la borne.
  */
 function PeriodFilter({ field, filters, onChange }) {
+  const { t } = useTranslation('common');
   const input =
     'min-h-11 w-full min-w-0 cursor-pointer rounded border border-slate-300 bg-white px-3 py-2 text-base tabular-nums text-slate-900 sm:w-40 sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400';
   const bound = (part) => (
@@ -199,7 +203,7 @@ function PeriodFilter({ field, filters, onChange }) {
       <div className="flex items-center gap-2">
         {bound(field.from)}
         <span className="shrink-0 text-sm text-slate-500" aria-hidden="true">
-          au
+          {t('list.periodTo')}
         </span>
         {bound(field.to)}
       </div>

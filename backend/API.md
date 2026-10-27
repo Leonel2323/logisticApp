@@ -2709,6 +2709,68 @@ Métadonnées d'un export (jamais le contenu dans une liste) : `id`, `module`, `
 `size_bytes`, `row_count`, `generated_at`, `expires_at`, `created_at`, `available`.
 **404** `"Téléchargement introuvable ou expiré."` pour un export inconnu, expiré ou d'un autre compte.
 
+## Facturation : paramètres, tiers et catalogue
+
+Fondations du module de facturation (lot 1). Montants en **francs CFA entiers** ; aucun total n'est jamais saisi
+(calculs serveur, `services/billingMath.js`). Messages d'erreur en français, traduits en anglais selon le compte.
+
+### Paramètres (`settings:read` admin, supervisor ; `settings:update` admin)
+
+Paramètres **versionnés en ajout seul** : une modification ajoute une version datée, l'ancienne reste dans l'historique ;
+un document émis garde la valeur en vigueur à sa date. Clés : `vat`, `alert_thresholds`, `legal_identity`, `billing_start_date`.
+
+#### `GET /settings`
+Valeur en vigueur de chaque clé, sa date d'effet et le changement programmé éventuel :
+`{ "today": "2026-11-02", "vat": { "value": { "base_rate_bp": 1750, "additional_pct": 10 }, "effective_from": "2026-01-01",
+"effective_rate": 19.25, "upcoming": null }, …, "billing_start_date": { "value": { "date": "2027-01-01" }, "started": false, … } }`.
+`legal_identity.value.is_example` vaut `true` tant que l'admin n'a pas saisi la vraie identité de SOBRO.
+
+#### `GET /settings/:key/history`
+`{ "versions": [ { "id", "key", "value", "effective_from", "created_by", "created_by_name", "created_at" } ] }`, la plus récente d'abord.
+**400** `"Paramètre inconnu."`.
+
+#### `POST /settings/:key`
+`{ "value": { … }, "effective_from": "AAAA-MM-JJ" }` → **201** la version créée. Règles :
+- date d'effet jamais dans le passé (**400**) ;
+- `vat` : `base_rate_bp` 0 à 10 000 (17,5 % = 1750), `additional_pct` 0 à 100 (centimes additionnels, en % du taux) ;
+- `alert_thresholds` : `unpaid_days`, `missing_receipt_days`, `caution_days`, de 1 à 365 jours ;
+- `legal_identity` : raison sociale, NIU (14 caractères), RCCM, adresse et ville obligatoires ; forme juridique, téléphone,
+  e-mail, banque, compte et pied de facture facultatifs ; `is_example` est posé à `false` par le serveur ;
+- `billing_start_date` : `{ "date" }` aujourd'hui (démarrage immédiat) ou plus tard ; **409** une fois la facturation démarrée.
+
+### Tiers payés (`third_parties` : lecture pour tous ; création et modification admin, supervisor ; suppression admin)
+
+Liste unique des tiers payés pour le compte des clients (port, douane, Trésor, armateur, terminal, banque, transporteur, autre).
+Le nom est comparé **sans casse ni accents** ; le code (`TIE0001` généré s'il est absent) et le NIU sont uniques.
+
+| Route | Description |
+|---|---|
+| `GET /third-parties?search=&kind=&active=&page=&limit=` | `{ third_parties, pagination }`, actifs d'abord puis par nom |
+| `GET /third-parties/:id` | le tiers ; **404** `"Tiers introuvable."` |
+| `POST /third-parties` | `{ name, kind, code?, niu?, active? }` → **201** ; **409** nom, code ou NIU déjà pris |
+| `PUT /third-parties/:id` | modification partielle ; mêmes contrôles |
+| `DELETE /third-parties/:id` | **204** ; **409** s'il est utilisé |
+
+### Catalogue des libellés (`billing_items` : lecture pour tous ; écriture admin)
+
+La **nature appartient au libellé**, jamais à la ligne : `prestation` (compte 70x, aucune pièce de tiers), `debours` (compte 47x)
+ou `caution` (compte 275) ; débours et caution listent les types de pièce acceptés (`quittance_tresor`, `recu_douane`,
+`recu_port`, `recu_terminal`, `recu_armateur`, `facture_tiers`, `releve_bancaire`). Ces règles sont aussi imposées en base.
+Dès qu'un libellé a servi (`locked_at`), son code, sa nature, son compte et ses pièces ne changent plus (**409**) et il ne se
+supprime plus : on le désactive.
+
+| Route | Description |
+|---|---|
+| `GET /billing-items?search=&nature=&active=&page=&limit=` | `{ billing_items, pagination }` (prestations, débours, cautions) |
+| `GET /billing-items/:id` | le libellé ; **404** `"Libellé introuvable."` |
+| `POST /billing-items` | `{ code, label, nature, account_number, allowed_receipt_types?, default_price?, active? }` → **201** |
+| `PUT /billing-items/:id` | modification partielle ; cohérence nature / compte / pièces vérifiée sur les valeurs finales |
+| `DELETE /billing-items/:id` | **204** ; **409** si le libellé a servi |
+
+### Clients : identité légale
+`POST` et `PUT /clients` acceptent `niu` (14 caractères, espaces retirés, majuscules ; unique, **409** sinon), `rccm` (40)
+et `cni_number` (20). Facultatifs à la saisie, ils seront exigés à l'émission d'une facture selon la catégorie du client.
+
 ## Récapitulatif des routes
 
 | Méthode | Route | Rôles | Succès |
@@ -2761,6 +2823,19 @@ Métadonnées d'un export (jamais le contenu dans une liste) : `id`, `module`, `
 | POST | `/clients` | admin, supervisor | 201 |
 | PUT | `/clients/:id` | admin, supervisor | 200 |
 | DELETE | `/clients/:id` | admin | 204 |
+| GET | `/settings` | admin, supervisor | 200 |
+| GET | `/settings/:key/history` | admin, supervisor | 200 |
+| POST | `/settings/:key` | admin | 201 |
+| GET | `/third-parties` | connecté | 200 |
+| GET | `/third-parties/:id` | connecté | 200 |
+| POST | `/third-parties` | admin, supervisor | 201 |
+| PUT | `/third-parties/:id` | admin, supervisor | 200 |
+| DELETE | `/third-parties/:id` | admin | 204 |
+| GET | `/billing-items` | connecté | 200 |
+| GET | `/billing-items/:id` | connecté | 200 |
+| POST | `/billing-items` | admin | 201 |
+| PUT | `/billing-items/:id` | admin | 200 |
+| DELETE | `/billing-items/:id` | admin | 204 |
 | GET | `/containers` | connecté | 200 |
 | GET | `/containers/stats` | connecté | 200 |
 | GET | `/containers/:id` | connecté | 200 |

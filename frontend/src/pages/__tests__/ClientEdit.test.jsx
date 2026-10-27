@@ -204,3 +204,18 @@ describe('ClientEdit — annuler', () => {
     expect((await screen.findByTestId('location')).textContent).toBe('/clients/7');
   });
 });
+
+describe('ClientEdit — identité légale', () => {
+  it('pre-fills the NIU and sends only its normalised change', async () => {
+    mockClient({ data: { ...CLIENT, niu: 'M012345678901A', rccm: null, cni_number: null } });
+    renderPage();
+
+    const niu = screen.getByLabelText('NIU');
+    expect(niu).toHaveValue('M012345678901A');
+    await userEvent.clear(niu);
+    await userEvent.type(niu, 'p987 6543 2109 8z');
+    await submit();
+
+    expect(updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { niu: 'P987654321098Z' } });
+  });
+});

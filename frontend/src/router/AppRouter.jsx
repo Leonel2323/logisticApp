@@ -28,6 +28,9 @@ import FuelNew from '../pages/FuelNew';
 import FuelDetail from '../pages/FuelDetail';
 import FuelEdit from '../pages/FuelEdit';
 import ImportFiles from '../pages/ImportFiles';
+import BillingItems from '../pages/BillingItems';
+import ThirdParties from '../pages/ThirdParties';
+import BillingSettings from '../pages/BillingSettings';
 import Profile from '../pages/Profile';
 import MyAccess from '../pages/profile/MyAccess';
 import PersonalInfo from '../pages/profile/PersonalInfo';
@@ -152,6 +155,16 @@ export function AppRoutes() {
           </Route>
           <Route element={<RequirePermission permission="fuel:update" />}>
             <Route path="/fuel/:id/edit" element={<FuelEdit />} />
+          </Route>
+          {/* Facturation : catalogue et tiers lus par tous (choix d'une ligne), paramètres par les responsables. */}
+          <Route element={<RequirePermission permission="billing_items:read" />}>
+            <Route path="/facturation/catalogue" element={<BillingItems />} />
+          </Route>
+          <Route element={<RequirePermission permission="third_parties:read" />}>
+            <Route path="/facturation/tiers" element={<ThirdParties />} />
+          </Route>
+          <Route element={<RequirePermission permission="settings:read" />}>
+            <Route path="/facturation/parametres" element={<BillingSettings />} />
           </Route>
           <Route element={<RequirePermission permission="imports:create" />}>
             <Route path="/import" element={<ImportFiles />} />

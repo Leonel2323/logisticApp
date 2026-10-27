@@ -24,6 +24,9 @@ vi.mock('../../pages/DriverNew', () => ({ default: () => <h1>Nouveau chauffeur</
 vi.mock('../../pages/DriverDetail', () => ({ default: () => <h1>Détail chauffeur</h1> }));
 vi.mock('../../pages/DriverEdit', () => ({ default: () => <h1>Modifier chauffeur</h1> }));
 vi.mock('../../pages/Fuel', () => ({ default: () => <h1>Carburant</h1> }));
+vi.mock('../../pages/BillingItems', () => ({ default: () => <h1>Catalogue des libellés</h1> }));
+vi.mock('../../pages/ThirdParties', () => ({ default: () => <h1>Tiers payés</h1> }));
+vi.mock('../../pages/BillingSettings', () => ({ default: () => <h1>Paramètres de facturation</h1> }));
 vi.mock('../../pages/Notifications', () => ({ default: () => <h1>Notifications</h1> }));
 // Compteur du menu (React Query) : simulé, l'aiguillage seul est testé ici.
 vi.mock('../../hooks/useNotifications', () => ({ useNotifications: () => ({ unreadCount: 0 }) }));
@@ -168,6 +171,26 @@ describe('aiguillage et gardes', () => {
     renderAt('/import');
 
     expect(pageTitle()).toBe('Import de fichiers');
+  });
+
+  it('la facturation : catalogue et tiers pour qui les lit, paramètres pour les responsables seulement', () => {
+    asUser([...VIEWER, 'billing_items:read', 'third_parties:read']);
+    const { unmount } = renderAt('/facturation/catalogue');
+    expect(pageTitle()).toBe('Catalogue des libellés');
+    unmount();
+
+    renderAt('/facturation/parametres');
+    expect(pageTitle()).not.toBe('Paramètres de facturation');
+  });
+
+  it('un responsable ouvre les paramètres de facturation et les tiers', () => {
+    asUser([...VIEWER, 'settings:read', 'third_parties:read']);
+    const { unmount } = renderAt('/facturation/parametres');
+    expect(pageTitle()).toBe('Paramètres de facturation');
+    unmount();
+
+    renderAt('/facturation/tiers');
+    expect(pageTitle()).toBe('Tiers payés');
   });
 
   it('un visiteur non connecté est envoyé vers la connexion', () => {

@@ -4,7 +4,7 @@ import FormSelect from './FormSelect';
 import FormTextarea from './FormTextarea';
 import FormLayout from './form/FormLayout';
 import FormSection from './form/FormSection';
-import { MapPinIcon, PhoneIcon, PlusIcon, UserIcon } from './icons';
+import { IdCardIcon, MapPinIcon, PhoneIcon, PlusIcon, UserIcon } from './icons';
 import { useEntityForm } from '../hooks/useEntityForm';
 import { CLIENT_TYPE_DESCRIPTIONS, CLIENT_TYPE_SELECT_OPTIONS } from '../utils/clientTypes';
 import { cameroonE164, formatPhone, isPlausiblePhone, phoneDigits } from '../utils/phone';
@@ -23,6 +23,9 @@ export const EMPTY_CLIENT = {
   region: '',
   city: '',
   street: '',
+  niu: '',
+  rccm: '',
+  cni_number: '',
 };
 
 // Libellés repris dans le récapitulatif des erreurs (ordre du formulaire).
@@ -36,7 +39,26 @@ const FIELD_LABELS = {
   city: 'Ville',
   region: 'Région',
   country: 'Pays',
+  niu: 'NIU',
+  rccm: 'RCCM',
+  cni_number: 'Numéro de CNI',
 };
+
+// Identité légale : envoyée comme le serveur l'enregistre (NIU sans espaces, majuscules).
+const NIU_MESSAGE = 'Le NIU doit contenir 14 caractères (lettres et chiffres).';
+const normalizeNiu = (value) => String(value ?? '').replace(/\s+/g, '').toUpperCase();
+const LEGAL_NORMALIZERS = {
+  niu: normalizeNiu,
+  rccm: (value) => String(value ?? '').trim().toUpperCase(),
+  cni_number: (value) => String(value ?? '').trim().toUpperCase(),
+};
+const normalizeField = (key, value) =>
+  LEGAL_NORMALIZERS[key] ? LEGAL_NORMALIZERS[key](value) : typeof value === 'string' ? value.trim() : value;
+
+function validateNiu(value) {
+  const niu = normalizeNiu(value);
+  return !niu || /^[A-Z0-9]{14}$/.test(niu) || NIU_MESSAGE;
+}
 
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1';
 
@@ -47,7 +69,7 @@ function buildPayload(values, withSecondPhone) {
   const payload = {};
   Object.entries(values).forEach(([key, value]) => {
     if (key === 'phone_2' && !withSecondPhone) return;
-    const text = typeof value === 'string' ? value.trim() : value;
+    const text = normalizeField(key, value);
     if (text) payload[key] = text;
   });
   return payload;
@@ -61,7 +83,7 @@ function buildChanges(values, dirtyFields, withSecondPhone) {
   const changes = {};
   Object.keys(dirtyFields).forEach((key) => {
     if (!dirtyFields[key]) return;
-    changes[key] = key === 'phone_2' && !withSecondPhone ? '' : String(values[key] ?? '').trim();
+    changes[key] = key === 'phone_2' && !withSecondPhone ? '' : normalizeField(key, String(values[key] ?? ''));
   });
   return changes;
 }
@@ -283,7 +305,6 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
             icon={<MapPinIcon className="h-5 w-5" />}
             title="Adresse"
             description="Facultatif. Sert à situer le client pour les enlèvements et livraisons."
-            last
           >
             <div className="sm:col-span-2">
               <FormTextarea
@@ -329,6 +350,52 @@ export default function ClientForm({ mode, title, description, breadcrumb, defau
                 rules={{ maxLength: maxLength(100, 'Le pays') }}
               />
             </div>
+          </FormSection>
+
+          <FormSection
+            id="identite-legale"
+            icon={<IdCardIcon className="h-5 w-5" />}
+            title="Identité légale"
+            description="Facultatif à la saisie. Exigée à l’émission d’une facture : NIU et RCCM pour une entreprise, numéro de CNI pour un particulier."
+            last
+          >
+            <FormInput
+              label="NIU"
+              name="niu"
+              placeholder="Ex : M012345678901A"
+              maxLength={20}
+              autoCapitalize="characters"
+              spellCheck={false}
+              inputClassName="font-mono uppercase tracking-wide"
+              register={register}
+              error={errors.niu}
+              hint="Numéro d’identifiant unique : 14 lettres et chiffres."
+              rules={{ validate: validateNiu }}
+            />
+            <FormInput
+              label="RCCM"
+              name="rccm"
+              placeholder="Ex : RC/DLA/2015/B/1234"
+              maxLength={40}
+              autoCapitalize="characters"
+              spellCheck={false}
+              inputClassName="font-mono uppercase"
+              register={register}
+              error={errors.rccm}
+              rules={{ maxLength: maxLength(40, 'Le RCCM') }}
+            />
+            <FormInput
+              label="Numéro de CNI"
+              name="cni_number"
+              placeholder="Pour un particulier"
+              maxLength={20}
+              autoCapitalize="characters"
+              spellCheck={false}
+              inputClassName="font-mono uppercase"
+              register={register}
+              error={errors.cni_number}
+              rules={{ maxLength: maxLength(20, 'Le numéro de CNI') }}
+            />
           </FormSection>
 
     </FormLayout>

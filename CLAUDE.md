@@ -6,8 +6,13 @@ Guide pour Claude Code sur le dépôt **SOBRO Logistics Platform**.
 
 Plateforme logistique portuaire pour SOBRO SARL (Douala, Cameroun) : gestion des
 réservations portuaires (bookings), conteneurs, clients/transitaires, flotte de
-véhicules, chauffeurs et transactions de carburant, avec un service IA léger
-pour la prédiction de bookings et la détection d'anomalies de consommation.
+véhicules, chauffeurs, bons de sortie et **facturation des dossiers (DEB/FAC) en
+cours de construction** (voir « Focus » plus bas), avec un service IA léger pour
+la prédiction de bookings.
+
+Le module carburant (`fuel_transactions`, `/fuel`, détection d'anomalies de
+consommation) **est condamné** : retrait prévu en janvier 2027, avec la table
+`sales` remplacée par les factures. Ne plus l'étendre ; ne pas le retirer avant.
 
 ## Stack
 
@@ -21,8 +26,9 @@ pour la prédiction de bookings et la détection d'anomalies de consommation.
 
 ```
 frontend/      SPA React (routes: login, dashboard, bookings, containers,
-                clients, vehicles, drivers, fuel)
+                clients, vehicles, drivers, fuel [retrait janv. 2027])
 backend/       API Express
+  scripts/           import Excel, sauvegarde de la base (backupDb.js)
   src/config/        configuration (db, env)
   src/controllers/   logique des routes (fine, déléguée aux models)
   src/routes/        définition des endpoints Express
@@ -133,6 +139,13 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 - `npm run migrate` / `npm run seed`
 - `npm run import:excel [-- [--dry-run] fichier.xlsx]` (backend) : import Excel ; sans
   chemin, prend l'unique .xlsx de `backend/data/` ; `--dry-run` = aperçu sans écriture
+- `npm run backup:db [-- libellé]` (backend) : sauvegarde complète du schéma public
+  (lecture seule, pg_dump ≥ 17 installé sous Windows : chemin dans `PG_DUMP` de
+  `backend/.env`, sinon PATH ; pas de Docker, WSL absent) vers `../logisticApp-backups`, **obligatoire
+  avant chaque lot qui ajoute une migration**. Refusée à l'intérieur du dépôt (données
+  réelles). Restauration : `pg_restore` complète, jamais « données seules ».
+- Lancer les suites Jest et Vitest **l'une après l'autre** : en parallèle, Vitest peut
+  échouer en masse (« no tests ») faute de ressources, sans rapport avec le code.
 
 ## Statuts métier
 
@@ -156,63 +169,83 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 - actif : en service
 - inactif : hors service
 
-## Focus : Frontend Dashboard avec Graphiques
+### Facturation (en construction)
+- Nature de ligne : `prestation` (TVA) | `debours` (sans TVA, justifié) | `caution`
+- Dossier DEB (`billing_files.status`) : ouvert → facture · annule ; situation de
+  paiement **calculée** : à régler / partiellement réglé / soldé / à rembourser
+- Facture FAC (`invoices.status`) : brouillon → emise · annulee ; `kind` :
+  principale | complement_debours ; `is_specimen` si émise avant la date de démarrage
+- Encaissement (`client_receipts.kind`) : provision | reglement | remboursement
 
-### Objectif
-Créer la page /dashboard complète avec KPIs, graphiques (Chart.js), alertes 
-et activité récente. Niveau premium : skeleton screens, animations subtiles,
-responsive, accessibilité.
+## Focus : Module de facturation (branche `feature/facturation`)
 
-### Endpoints backend disponibles (J18)
-- GET /api/dashboard/stats (KPIs globaux)
-- GET /api/dashboard/charts (données graphiques)
-- GET /api/dashboard/alerts (alertes actives)
-- GET /api/dashboard/recent (activité récente)
+Référence complète : page de conception « Facturation SOBRO » (version simplifiée).
+**Démarrage après le développement** (décision du 2026-10-27) : l'admin met la date de
+démarrage des Paramètres au jour où le lot 3 est vérifié (la date du jour est acceptée,
+jamais une date passée). Avant : mode test ; après : numéros réels (FAC2600001… ; remise à
+1 chaque année). Pas de gel de décembre. Aucun système externe (ni DGI, ni logiciel comptable,
+ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 
-### Structure de la page /dashboard
-1. **Header** : titre « Tableau de bord » + sélecteur de période (7j, 30j, 90j) + bouton rafraîchir
-2. **Section KPIs** (8 StatCards) :
-   - Bookings total (+ en cours)
-   - Containers total (+ traités)
-   - Clients total
-   - Vehicles total (+ disponibles)
-   - Drivers total (+ actifs)
-   - CA du jour (+ CA mois)
-   - Solde trésorerie
-   - Carburant total (L + FCFA)
-3. **Section Graphiques** (4 graphiques) :
-   - Évolution CA 30j (line chart)
-   - Containers par type (pie chart)
-   - Mouvements IN/OUT 30j (bar chart)
-   - Top 5 clients CA (horizontal bar chart)
-4. **Section Alertes** :
-   - Bookings en retard
-   - Permis expirés
-   - Anomalies carburant
-   - Liste avec badges de sévérité
-5. **Section Activité récente** :
-   - 10 derniers containers traités
-   - 10 derniers ravitaillements
+### Formule et calculs (serveur seul juge, module `billingMath`)
+- **Prestations TTC + Débours (cautions comprises) − Provisions reçues = Net à payer** ;
+  négatif → « À rembourser au client ».
+- Le total est toujours la somme des lignes justifiées ; aucun total n'est saisi.
+- Montants en entiers FCFA (`bigint`, convertis une seule fois avec `Number.isSafeInteger`).
+- TVA lue dans les Paramètres (`app_settings`, versionnés et datés ; départ 19,25 % =
+  17,5 % + 10 % de CAC) et arrondie **une fois sur le total HT** ; chaque facture
+  garde le taux utilisé.
 
-### Composants à créer
-- `KpiCard` (variante de StatCard avec icône + trend)
-- `ChartLine`, `ChartPie`, `ChartBar` (wrappers Chart.js)
-- `AlertList` (liste d'alertes avec badges)
-- `RecentActivity` (liste d'activité)
-- `PeriodSelector` (7j, 30j, 90j)
+### Contrôles de cohérence (garantis par construction, testés)
+1. **Nature = objet réel de la pièce** : la nature appartient au libellé du catalogue
+   (`billing_items`), jamais à la ligne, et se verrouille à la première utilisation ;
+   chaque libellé liste les types de pièce acceptés, le serveur refuse les autres.
+2. **Homogénéité** : tiers choisis dans `third_parties` (pas de texte libre, doublons
+   refusés, création réservée aux MANAGERS) ; débours et caution exigent un tiers,
+   une prestation n'en a pas → même tiers + même libellé = même nature.
+3. **Compte rattaché à la bonne entité** : CHECK en base prestation → 70x,
+   débours → 47x, caution → 275 ; auxiliaire 411 = code du client du dossier,
+   auxiliaire 401 = code du tiers, jamais saisis.
 
-### Pièges à éviter 
-- Ne pas oublier d'installer chart.js et react-chartjs-2
-- Ne pas oublier de gérer le responsive des graphiques (mobile)
-- Ne pas oublier les skeleton screens pendant le chargement
-- Ne pas oublier les filtres de période (7j, 30j, 90j)
-- Ne pas oublier d'invalider le cache après rafraîchissement manuel
-- Ne pas oublier de gérer les périodes vides (graphiques avec zéros)
-- Ne pas oublier l'accessibilité (aria-labels sur les graphiques)
-- Ne pas oublier de tester avec Spector MCP
-- Ne pas oublier le bouton rafraîchir avec feedback visuel
-- Ne pas oublier de formater les nombres (FCFA, litres, %)
-- Ne pas casser la page /dashboard existante (placeholder depuis J4)
+### Règles de sûreté
+- Modèle technique copié de `exit_documents` : compteur annuel sans trou verrouillé
+  dans la transaction d'émission, `snapshot` jsonb figé, ajout seul, annulation
+  motivée (admin), PDF + QR + code de vérification.
+- Débours ou caution facturable seulement avec montant réel, tiers, type et référence
+  de pièce. Une ligne = une pièce.
+- Une transaction par événement : ligne métier, mouvement de caisse
+  (`cash_transactions`), compteur et audit réussissent ou échouent ensemble.
+- **Base unique** (dev, test et prod) : sauvegarde `npm run backup:db` avant chaque
+  migration. Vérifier par tests automatiques et transactions annulées, **jamais** en
+  émettant un document d'essai. **Mode test** avant la date de démarrage : facture
+  `is_specimen`, PDF « SPÉCIMEN — sans valeur », **série de numéros propre**
+  (`SPC2600001…`, compteur `SPC` à ajouter au lot 3, distinct de `FAC` : la série FAC ne
+  contient que de vraies factures, sans trou), rien n'est écrit dans la caisse (affiché
+  « simulé »). Après le démarrage, tout document est réel ; une facture erronée s'annule
+  avec un motif (numéro visible, aucun trou).
+- **Identité légale de SOBRO** : toujours modifiable par l'admin (Paramètres, version
+  datée). Une identité encore « d'exemple » **n'empêche pas** d'émettre une facture :
+  l'émission affiche un avertissement à confirmer, jamais un refus (lot 3).
+- Nouvelles migrations datées **après `20261031000001`** (dernière appliquée, lot 31).
+- Exports en **PDF et Excel** par « Mes téléchargements » (`user_exports`).
+
+### Périmètre et lots
+| Lot | Dates | Contenu |
+|---|---|---|
+| 0 | fait (27 oct.) | Branche, relevé de départ, sauvegarde |
+| 1 | fait (27 oct.) | `app_settings`, `document_counters`, champs légaux clients, comptes 47x/275, `billing_items`, `third_parties` ; Paramètres, catalogue, tiers |
+| 2 | 9–15 nov. | `billing_files`, `billing_file_containers`, `billing_file_lines` ; dossiers (puis saisie des dossiers en cours) |
+| 3 | 16–24 nov. | `invoices`, `invoice_lines` ; émission, PDF, vérification publique ; série SPC des spécimens ; **puis démarrage** (date du jour) |
+| 4 | 25 nov.–1er déc. | `client_receipts` ; situation de paiement, tableau de bord, 3 alertes, exports |
+
+**Reporté (v2)** : journal en partie double, avances au personnel, double validation
+des décaissements, forfait, rapprochement par facture / balance âgée, appel de
+provision. Ne pas les réintroduire sans décision.
+
+### Permissions
+- `billing:read`, `invoices:read` : tous ; `billing:create|update` : STAFF
+- `invoices:issue`, `receipts:create`, `exports:accounting`, `third_parties:create|update`,
+  `settings:read` : MANAGERS
+- `invoices:cancel`, `receipts:reverse`, `billing_items:manage`, `settings:update` : ADMIN
 
 ### Économie de tokens
 - MCP Supabase pour vérifier les données

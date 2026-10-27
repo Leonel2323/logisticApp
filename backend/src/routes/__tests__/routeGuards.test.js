@@ -97,6 +97,9 @@ describe('protection des routes', () => {
     '/container-movements': 'movements',
     '/chart-of-accounts': 'accounts',
     '/chat-embeddings': 'embeddings',
+    '/settings': 'settings',
+    '/third-parties': 'third_parties',
+    '/billing-items': 'billing_items',
   };
   const ACTIONS = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
   const SPECIAL = {
@@ -110,6 +113,8 @@ describe('protection des routes', () => {
     'DELETE /exit-documents/:id/links/:linkId': 'containers:process',
     'POST /containers/:id/cancel-processing': 'containers:unprocess',
     'POST /cash-transactions/:id/reverse': 'cash:reverse',
+    // Paramètres en ajout seul : publier une version est une modification, jamais une création.
+    'POST /settings/:key': 'settings:update',
     'POST /users/:id/reset-password': 'users:update',
     'POST /vehicles/:id/assign-driver': 'vehicles:assign',
     'POST /vehicles/:id/unassign-driver': 'vehicles:assign',

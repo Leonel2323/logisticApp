@@ -91,6 +91,14 @@ const PERMISSIONS = Object.freeze({
   'movements:read': EVERYONE,
   ...adminWrite('accounts'),
   ...adminWrite('embeddings'),
+
+  // Facturation. Paramètres (TVA, identité légale, démarrage) : lus par les responsables, versionnés par l'admin.
+  'settings:read': MANAGERS,
+  'settings:update': ADMIN,
+  // Tiers payés : l'opérateur choisit un tiers existant, il n'en crée pas (homogénéité, pas de doublons).
+  ...managed('third_parties'),
+  // Catalogue : la nature et le compte d'un libellé engagent la comptabilité, l'admin seul les gère.
+  ...adminWrite('billing_items'),
 });
 
 // Permissions déléguées par l'admin à un utilisateur précis, en plus de son rôle.

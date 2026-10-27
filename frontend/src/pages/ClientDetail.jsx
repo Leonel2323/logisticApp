@@ -10,7 +10,7 @@ import Loader from '../components/Loader';
 import Pagination from '../components/Pagination';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ClientNotFound from '../components/ClientNotFound';
-import { ArrowLeftIcon, ExternalLinkIcon, LockIcon, MailIcon, PlusIcon, MapPinIcon, PencilIcon, PhoneIcon, SearchIcon, TrashIcon } from '../components/icons';
+import { ArrowLeftIcon, ExternalLinkIcon, IdCardIcon, LockIcon, MailIcon, PlusIcon, MapPinIcon, PencilIcon, PhoneIcon, SearchIcon, TrashIcon } from '../components/icons';
 import Breadcrumbs from '../components/Breadcrumbs';
 import { CLIENT_TYPE_COLORS, CLIENT_TYPE_LABELS } from '../utils/clientTypes';
 import { formatPhone, phoneHref } from '../utils/phone';
@@ -215,6 +215,11 @@ function ClientCard({ client }) {
   const addressParts = [client.street, cityLine, client.country].filter(Boolean);
   // Le pays seul (valeur par défaut) ne localise rien.
   const hasAddress = Boolean(client.street || cityLine);
+  const legalIds = [
+    ['NIU', client.niu],
+    ['RCCM', client.rccm],
+    ['CNI', client.cni_number],
+  ].filter(([, value]) => value);
 
   return (
     <aside aria-labelledby="client-card-title" className="rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-6">
@@ -271,6 +276,21 @@ function ClientCard({ client }) {
             </div>
           ) : (
             <Missing>Aucune adresse</Missing>
+          )}
+        </InfoRow>
+
+        <InfoRow icon={<IdCardIcon className="h-4 w-4" />} label="Identité légale">
+          {legalIds.length > 0 ? (
+            <dl data-testid="client-legal" className="space-y-1">
+              {legalIds.map(([label, value]) => (
+                <div key={label} className="flex flex-wrap items-baseline gap-x-2">
+                  <dt className="text-xs text-slate-500">{label}</dt>
+                  <dd className="font-mono text-sm break-all text-slate-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <Missing>Non renseignée : exigée à l’émission d’une facture.</Missing>
           )}
         </InfoRow>
       </dl>

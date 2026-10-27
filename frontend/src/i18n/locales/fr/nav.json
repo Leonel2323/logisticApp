@@ -22,7 +22,10 @@
     "drivers": "Chauffeurs",
     "fuel": "Carburant",
     "import": "Import de fichiers",
-    "accounts": "Comptes"
+    "accounts": "Comptes",
+    "billingItems": "Catalogue",
+    "thirdParties": "Tiers payés",
+    "billingSettings": "Paramètres"
   },
   "breadcrumb": "Fil d'Ariane",
   "brandHome": "FORTRANS Logistics, tableau de bord",
@@ -30,6 +33,7 @@
   "expand": "Déployer le menu",
   "groups": {
     "operations": "Exploitation",
+    "billing": "Facturation",
     "fleet": "Flotte",
     "administration": "Administration"
   }

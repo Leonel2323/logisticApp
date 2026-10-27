@@ -69,6 +69,10 @@ describe('translation resources', () => {
       'formats.xlsx', 'modules.bookings', 'modules.clients', 'list.actions', 'views.xlsx', 'views.pdf', 'views.readingHint',
       // Fenêtres de retour : « Information » et « OK » s'écrivent pareil.
       'feedback.info.title', 'feedback.info.confirm', 'menu.notifications.title', 'groups.administration',
+      // Facturation : Catalogue, Port, Terminal, Nature, Code, Actions, tiret d'une valeur absente.
+      'links.billingItems', 'kinds.port', 'kinds.terminal', 'filters.nature', 'common.noValue', 'items.columns.nature',
+      'items.columns.actions', 'items.dialog.code', 'items.dialog.nature', 'thirdParties.columns.code',
+      'thirdParties.columns.actions', 'thirdParties.dialog.code',
     ]);
     const identical = Object.keys(fr).filter((key) => fr[key] === en[key] && !sameAllowed.has(key));
     expect(identical).toEqual([]);

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 /**
  * @typedef {Object} TableColumn
  * @property {string} key - Clé de la colonne (propriété de chaque ligne), sauf si `render` est fourni.
@@ -47,10 +49,11 @@ const COMPACT = {
  * @param {TableColumn[]} props.columns
  * @param {Object[]} props.data
  * @param {boolean} [props.loading=false]
- * @param {string} [props.emptyMessage='Aucune donnée.']
+ * @param {string} [props.emptyMessage] - par défaut « Aucune donnée. », dans la langue de l'interface
  * @param {boolean} [props.stack=true] - false : reste un tableau compact sur mobile.
  */
-export default function Table({ columns, data, loading = false, emptyMessage = 'Aucune donnée.', stack = true }) {
+export default function Table({ columns, data, loading = false, emptyMessage, stack = true }) {
+  const { t } = useTranslation('common');
   const css = stack ? STACKED : COMPACT;
 
   const fullWidthCell = (content) => (
@@ -90,11 +93,11 @@ export default function Table({ columns, data, loading = false, emptyMessage = '
                     className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600"
                     aria-hidden="true"
                   />
-                  Chargement...
+                  {t('loading')}
                 </span>
               )
             : data.length === 0
-              ? fullWidthCell(emptyMessage)
+              ? fullWidthCell(emptyMessage ?? t('list.noData'))
               : data.map((row, index) => (
                   <tr key={row.id ?? index} role="row" className={css.row}>
                     {columns.map((column) => (

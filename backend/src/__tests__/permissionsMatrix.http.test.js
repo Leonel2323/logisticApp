@@ -76,6 +76,12 @@ const MATRIX = {
   '/container-movements': { read: EVERYONE },
   '/chart-of-accounts': ADMIN_WRITE,
   '/chat-embeddings': ADMIN_WRITE,
+  // Facturation. Paramètres : lus par les responsables ; une nouvelle version (POST) par l'admin seul.
+  '/settings': { read: [A, ...SUPERVISORS], update: [A] },
+  // Tiers : l'operator les choisit (lecture) mais n'en crée pas.
+  '/third-parties': MANAGED,
+  // Catalogue : nature et compte engagent la comptabilité, admin seul.
+  '/billing-items': ADMIN_WRITE,
 };
 
 const ACTION_BY_METHOD = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
@@ -94,6 +100,7 @@ function expectedProfiles({ method, path }) {
   if (path === '/fuel/anomalies') action = 'anomalies';
   if (path.endsWith('/end-mission')) action = 'end_mission';
   if (/\/(end-maintenance|maintenance|attach-to-tractor)$/.test(path)) action = 'update';
+  if (method === 'POST' && /^\/settings\/[^/]+$/.test(path)) action = 'update';
   const profiles = MATRIX[prefix][action];
   if (!profiles) throw new Error(`Action « ${action} » absente de la matrice pour ${prefix}`);
   return profiles;

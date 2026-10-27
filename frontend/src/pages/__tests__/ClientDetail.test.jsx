@@ -473,3 +473,21 @@ describe('ClientDetail — retour vers la page d’origine', () => {
     expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/clients?type=imp_exp' });
   });
 });
+
+describe('ClientDetail — identité légale', () => {
+  it('shows the NIU, RCCM and CNI in the contact card', () => {
+    mockClient({ data: { ...CLIENT, niu: 'M012345678901A', rccm: 'RC/DLA/2015/B/1234', cni_number: null } });
+    renderPage();
+
+    const legal = screen.getByTestId('client-legal');
+    expect(legal).toHaveTextContent('M012345678901A');
+    expect(legal).toHaveTextContent('RC/DLA/2015/B/1234');
+  });
+
+  it('says the legal identity is missing, and when it will be required', () => {
+    mockClient({ data: { ...CLIENT, niu: null, rccm: null, cni_number: null } });
+    renderPage();
+
+    expect(screen.getByText('Non renseignée : exigée à l’émission d’une facture.')).toBeInTheDocument();
+  });
+});

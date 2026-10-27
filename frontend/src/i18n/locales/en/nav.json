@@ -22,7 +22,10 @@
     "drivers": "Drivers",
     "fuel": "Fuel",
     "import": "File import",
-    "accounts": "Accounts"
+    "accounts": "Accounts",
+    "billingItems": "Catalogue",
+    "thirdParties": "Paid third parties",
+    "billingSettings": "Settings"
   },
   "breadcrumb": "Breadcrumb",
   "brandHome": "FORTRANS Logistics, dashboard",
@@ -30,6 +33,7 @@
   "expand": "Expand the menu",
   "groups": {
     "operations": "Operations",
+    "billing": "Billing",
     "fleet": "Fleet",
     "administration": "Administration"
   }

@@ -27,3 +27,25 @@ describe('clientValidation — téléphones (2 maximum)', () => {
     expect(error).toBeUndefined();
   });
 });
+
+describe('clientValidation — identité légale (NIU, RCCM, CNI)', () => {
+  it('normalises the NIU: spaces removed, uppercase, 14 characters', () => {
+    const { error, value } = create.validate({ ...BASE, niu: ' m0123 4567 8901a ' });
+
+    expect(error).toBeUndefined();
+    expect(value.niu).toBe('M012345678901A');
+  });
+
+  it('rejects a NIU that is not 14 letters and digits', () => {
+    const { error } = create.validate({ ...BASE, niu: 'M0123' });
+
+    expect(error.details[0].message).toBe('Le NIU doit contenir 14 caractères (lettres et chiffres).');
+  });
+
+  it('accepts the RCCM and the CNI number in uppercase, and lets them be cleared', () => {
+    const { value } = create.validate({ ...BASE, rccm: ' rc/dla/2015/b/1234 ', cni_number: ' 1234abc ' });
+
+    expect(value).toMatchObject({ rccm: 'RC/DLA/2015/B/1234', cni_number: '1234ABC' });
+    expect(update.validate({ niu: '', rccm: null, cni_number: '' }).error).toBeUndefined();
+  });
+});

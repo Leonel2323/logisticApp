@@ -70,6 +70,19 @@ const EXPECTED = {
   'embeddings:create': [A],
   'embeddings:update': [A],
   'embeddings:delete': [A],
+  // Facturation : paramètres lus par les responsables, modifiés par l'admin seul (TVA, identité légale).
+  'settings:read': [A, S],
+  'settings:update': [A],
+  // Tiers payés : l'opérateur choisit un tiers existant, il n'en crée pas (pas de doublons).
+  'third_parties:read': EVERYONE,
+  'third_parties:create': [A, S],
+  'third_parties:update': [A, S],
+  'third_parties:delete': [A],
+  // Catalogue : nature et compte d'un libellé engagent la comptabilité, l'admin seul les gère.
+  'billing_items:read': EVERYONE,
+  'billing_items:create': [A],
+  'billing_items:update': [A],
+  'billing_items:delete': [A],
 };
 
 const user = (role, extra = {}) => ({ id: 1, role, is_active: true, can_import: false, ...extra });

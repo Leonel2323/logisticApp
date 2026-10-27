@@ -502,3 +502,36 @@ describe('findDetail', () => {
     expect(bookings.first).not.toHaveBeenCalled();
   });
 });
+
+describe('identité légale', () => {
+  it('stores an empty NIU, RCCM or CNI as null', async () => {
+    // 1) nom libre, 2) code libre
+    const clients = chain({ firsts: [undefined, undefined], returning: [{ id: 1 }] });
+    mockTables({ clients });
+
+    await clientModel.create({ name: 'KREW', code: 'CLI0100', niu: '', rccm: '', cni_number: '' });
+
+    expect(clients.insert).toHaveBeenCalledWith(expect.objectContaining({ niu: null, rccm: null, cni_number: null }));
+  });
+
+  it('refuses a NIU already given to another client, naming it', async () => {
+    // 1) nom libre, 2) code libre, 3) NIU déjà pris
+    const clients = chain({ firsts: [undefined, undefined, { name: 'SOCAMAR' }] });
+    mockTables({ clients });
+
+    await expect(
+      clientModel.create({ name: 'KREW', code: 'CLI0100', niu: 'M012345678901A' })
+    ).rejects.toMatchObject({ status: 409, message: 'Le NIU M012345678901A est déjà attribué au client « SOCAMAR ».' });
+    expect(clients.insert).not.toHaveBeenCalled();
+  });
+
+  it('checks the NIU against the other clients only when it changes', async () => {
+    // 1) client existant, 2) NIU libre (autres clients)
+    const clients = chain({ firsts: [{ id: 7 }, undefined], returning: [{ id: 7, niu: 'M012345678901A' }] });
+    mockTables({ clients });
+
+    await clientModel.update(7, { niu: 'M012345678901A' });
+
+    expect(clients.whereNot).toHaveBeenCalledWith({ id: 7 });
+  });
+});

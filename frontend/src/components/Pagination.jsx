@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ChevronDownIcon } from './icons';
 
 /**
@@ -14,6 +15,7 @@ import { ChevronDownIcon } from './icons';
  * @param {number[]} [props.limitOptions=[10, 20, 50]]
  */
 export default function Pagination({ page, limit, total, onPageChange, onLimitChange, limitOptions = [10, 20, 50] }) {
+  const { t } = useTranslation('common');
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const isFirstPage = page <= 1;
   const isLastPage = page >= totalPages;
@@ -25,29 +27,27 @@ export default function Pagination({ page, limit, total, onPageChange, onLimitCh
           type="button"
           onClick={() => onPageChange(page - 1)}
           disabled={isFirstPage}
-          aria-label="Page précédente"
+          aria-label={t('list.previousPage')}
           className="min-h-11 min-w-11 rounded border border-slate-300 px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Précédent
+          {t('list.previous')}
         </button>
-        <span aria-live="polite">
-          Page {page} sur {totalPages}
-        </span>
+        <span aria-live="polite">{t('list.pageOf', { page, total: totalPages })}</span>
         <button
           type="button"
           onClick={() => onPageChange(page + 1)}
           disabled={isLastPage}
-          aria-label="Page suivante"
+          aria-label={t('list.nextPage')}
           className="min-h-11 min-w-11 rounded border border-slate-300 px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Suivant
+          {t('list.next')}
         </button>
       </div>
 
       {onLimitChange && (
         <div className="flex items-center gap-2">
           <label htmlFor="pagination-limit" className="whitespace-nowrap">
-            Lignes par page
+            {t('list.rowsPerPage')}
           </label>
           <div className="relative">
           <select
