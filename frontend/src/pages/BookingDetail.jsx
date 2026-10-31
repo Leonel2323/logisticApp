@@ -24,6 +24,7 @@ import { formatDate, formatDateTime } from '../utils/date';
 import { readId } from '../utils/listParams';
 import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
 import OriginLink from '../components/OriginLink';
+import RelatedFiles from '../components/billing/RelatedFiles';
 import { useListParams } from '../hooks/useListParams';
 import {
   CONTAINER_STATE_OPTIONS,
@@ -324,6 +325,10 @@ export default function BookingDetail() {
           </div>
         </section>
         <BookingContainers bookingId={id} />
+        {/* Ouvrir un dossier se fait depuis l'en-tête : la section n'en répète pas le bouton. */}
+        {can('billing:read') && (
+          <RelatedFiles filter={{ booking_id: validId }} showBooking={false} emptyText={tBilling('related.emptyBooking')} />
+        )}
       </div>
 
       <ConfirmDialog

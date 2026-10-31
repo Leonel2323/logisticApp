@@ -14,7 +14,9 @@
     "dueSoon_one": "{{count}} échéance dans les 7 jours",
     "dueSoon_other": "{{count}} échéances dans les 7 jours",
     "pendingExits_one": "{{count}} sortie à finaliser",
-    "pendingExits_other": "{{count}} sorties à finaliser"
+    "pendingExits_other": "{{count}} sorties à finaliser",
+    "unpaid_one": "{{count}} dossier impayé",
+    "unpaid_other": "{{count}} dossiers impayés"
   },
   "period": {
     "label": "Période analysée",
@@ -49,6 +51,27 @@
     "unavailableShort": "Indisponible pour le moment",
     "retry": "Réessayer"
   },
+  "zones": {
+    "priorities": {
+      "title": "Priorités",
+      "description": "Ce qui demande une action aujourd’hui."
+    },
+    "operations": {
+      "title": "Opérations et parc",
+      "description": "Mouvements, conteneurs sur le parc, clients et activité récente."
+    },
+    "billing": {
+      "title": "Facturation et finances",
+      "description": "Montants facturés, encaissements et soldes dus par les clients."
+    },
+    "periodLabel": "Période des chiffres de cette section",
+    "presets": {
+      "7": "7 derniers jours",
+      "30": "30 derniers jours",
+      "90": "90 derniers jours",
+      "365": "12 derniers mois"
+    }
+  },
   "kpis": {
     "label": "Indicateurs clés",
     "open": "Voir la liste",
@@ -56,7 +79,7 @@
     "lateHint_one": "{{count}} conteneur encore à enlever",
     "lateHint_other": "{{count}} conteneurs encore à enlever",
     "active": "Bookings actifs",
-    "activeHint": "{{en_cours}} en cours · {{en_attente}} en attente",
+    "activeHint": "{{en_cours}} en cours · {{en_attente}} en attente · {{retard}} en retard",
     "onYard": "Conteneurs sur le parc",
     "onYardHint": "Séjour moyen : {{days}} j",
     "arrivals": "Entrées",
@@ -108,7 +131,16 @@
       "exitedAgo_other": "Sorti il y a {{count}} jours",
       "overAttached": "{{attached}} conteneurs rattachés pour {{planned}} prévus",
       "booking": "Booking {{number}}",
-      "noBooking": "Sans booking"
+      "noBooking": "Sans booking",
+      "unpaidSince_one": "Facturé il y a {{count}} jour",
+      "unpaidSince_other": "Facturé il y a {{count}} jours",
+      "balance": "Reste {{amount}}",
+      "missing_one": "{{count}} pièce manquante",
+      "missing_other": "{{count}} pièces manquantes",
+      "waiting_one": "En attente depuis {{count}} jour",
+      "waiting_other": "En attente depuis {{count}} jours",
+      "heldFor_one": "Payée il y a {{count}} jour",
+      "heldFor_other": "Payée il y a {{count}} jours"
     },
     "types": {
       "bookings_en_retard": {
@@ -136,6 +168,18 @@
         "title": "Conteneurs sans client",
         "rule": "Ils échappent au suivi par client.",
         "fix": "Compléter"
+      },
+      "factures_impayees": {
+        "title": "Factures impayées",
+        "rule": "Dossiers facturés dont le solde reste dû plus de {{days}} jours après la première facture."
+      },
+      "pieces_manquantes": {
+        "title": "Pièces justificatives manquantes",
+        "rule": "Débours ou cautions sans pièce depuis plus de {{days}} jours : leur facture ne peut pas être émise."
+      },
+      "cautions_a_recuperer": {
+        "title": "Cautions à récupérer",
+        "rule": "Cautions payées et toujours pas récupérées plus de {{days}} jours après leur pièce."
       }
     }
   },
@@ -207,7 +251,8 @@
     "exitStayValues_one": "Moyenne {{average}} j · médiane {{median}} j ({{count}} sortie).",
     "exitStayValues_other": "Moyenne {{average}} j · médiane {{median}} j ({{count}} sorties).",
     "reconstructed_one": "Indicatif : {{count}} séjour sur {{total}} part d’une date d’arrivée reprise de l’historique.",
-    "reconstructed_other": "Indicatif : {{count}} séjours sur {{total}} partent d’une date d’arrivée reprise de l’historique."
+    "reconstructed_other": "Indicatif : {{count}} séjours sur {{total}} partent d’une date d’arrivée reprise de l’historique.",
+    "fullShare": "{{percent}} du parc est plein"
   },
   "clients": {
     "title": "Clients les plus actifs",
@@ -281,5 +326,43 @@
     "title": "Comment lire ces chiffres",
     "observed": "Tous les indicateurs sont calculés par le serveur à partir des bookings, conteneurs et mouvements enregistrés, à l’heure de Douala. Les flux portent sur la période choisie et sont comparés à la période précédente de même durée ; les effectifs (parc, statuts) sont ceux du moment.",
     "forecasts": "Aucune valeur n’est estimée : les prévisions (IA) viendront s’ajouter séparément, avec leurs limites."
+  },
+  "billing": {
+    "title": "Facturation",
+    "description": "Ce que les clients doivent aujourd’hui ; facturé et reçu du {{from}} au {{to}}.",
+    "openFiles": "Ouvrir les dossiers",
+    "figuresLabel": "Chiffres de la facturation",
+    "toCollect": "Reste à encaisser (FCFA)",
+    "toCollectHint_one": "Sur {{count}} dossier facturé",
+    "toCollectHint_other": "Sur {{count}} dossiers facturés",
+    "toRefund": "À rembourser (FCFA)",
+    "toRefundHint": "Trop-perçu à rendre aux clients",
+    "invoiced": "Facturé sur la période (FCFA)",
+    "invoicedHint": "Factures émises",
+    "received": "Reçu sur la période (FCFA)",
+    "receivedHint": "Provisions et règlements, hors remboursements",
+    "figureName": "{{label}} : {{value}}",
+    "specimens_one": "Mode test : {{count}} facture spécimen est comptée dans le facturé.",
+    "specimens_other": "Mode test : {{count}} factures spécimens sont comptées dans le facturé.",
+    "chart": {
+      "title": "Facturé et reçu",
+      "label": "Facturé et reçu : flèches gauche et droite pour parcourir",
+      "series": {
+        "facture": "Facturé",
+        "recu": "Reçu"
+      },
+      "summary": "{{facture}} facturés et {{recu}} reçus sur la période, détail par {{unit}}.",
+      "tableCaption": "Facturé et reçu par période",
+      "empty": "Rien de facturé ni de reçu sur cette période."
+    },
+    "debtors": {
+      "title": "Qui doit le plus",
+      "label": "Clients qui doivent le plus",
+      "meta_one": "{{count}} dossier · {{share}} % du reste à encaisser",
+      "meta_other": "{{count}} dossiers · {{share}} % du reste à encaisser",
+      "more_one": "Et {{count}} autre client.",
+      "more_other": "Et {{count}} autres clients.",
+      "empty": "Aucun client ne doit d’argent."
+    }
   }
 }

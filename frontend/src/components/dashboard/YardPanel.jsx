@@ -7,6 +7,8 @@ import Panel, { LINK, PanelUnavailable, SkeletonRows } from './Panel';
 
 const TYPES = ['40HC', '40FT', '20FT', '10FT'];
 const STATES = ['PLEIN', 'VIDE'];
+// Plein : bleu des graphiques ; vide : même teinte éclaircie (les nombres restent dans le tableau).
+const STATE_COLORS = { PLEIN: 'bg-[#2a78d6]', VIDE: 'bg-[#a9c9f0]' };
 const days = (value) => formatNumber(value, { maximumFractionDigits: 1 });
 
 /**
@@ -28,6 +30,8 @@ export default function YardPanel({ containers, dwell, loading, error, onRetry, 
       (row) => row.total > 0
     );
     const biggest = Math.max(1, ...rows.map((row) => row.total));
+    const totals = Object.fromEntries(STATES.map((state) => [state, rows.reduce((sum, row) => sum + (row[state] ?? 0), 0)]));
+    const counted = totals.PLEIN + totals.VIDE;
 
     content = (
       <>
@@ -51,52 +55,86 @@ export default function YardPanel({ containers, dwell, loading, error, onRetry, 
         </dl>
 
         {rows.length > 0 ? (
-          <table className="mt-4 w-full text-sm">
-            <caption className="sr-only">{t('yard.tableCaption')}</caption>
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th scope="col" className="pb-1 text-left font-medium">
-                  {t('yard.type')}
-                </th>
-                <th scope="col" className="w-2/5 pb-1 font-medium">
-                  <span className="sr-only">{t('yard.share')}</span>
-                </th>
+          <>
+            {/* Légende de la barre empilée, avec la part de pleins : le déséquilibre se lit sans calcul. */}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+              <ul className="flex items-center gap-3 text-slate-600">
                 {STATES.map((state) => (
-                  <th key={state} scope="col" className="pb-1 text-right font-medium">
+                  <li key={state} className="inline-flex items-center gap-1.5">
+                    <span className={`h-2.5 w-2.5 rounded-sm ${STATE_COLORS[state]}`} aria-hidden="true" />
                     {t(`yard.states.${state}`)}
-                  </th>
+                  </li>
                 ))}
-                <th scope="col" className="pb-1 text-right font-medium">
-                  {t('yard.total')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.type}>
-                  <th scope="row" className="py-1.5 pr-2 text-left font-mono font-medium text-slate-900">
-                    {row.type}
+              </ul>
+              <p className="font-medium text-slate-700">{t('yard.fullShare', { percent: formatNumber(totals.PLEIN / counted, { style: 'percent' }) })}</p>
+            </div>
+            <table className="mt-2 w-full text-sm">
+              <caption className="sr-only">{t('yard.tableCaption')}</caption>
+              <thead className="border-b border-slate-200 text-xs text-slate-600">
+                <tr>
+                  <th scope="col" className="py-2 pr-2 text-left font-medium">
+                    {t('yard.type')}
                   </th>
-                  <td className="py-1.5 pr-3">
-                    <span className="block h-2 rounded-r-full bg-[#2a78d6]" style={{ width: `${(row.total / biggest) * 100}%` }} aria-hidden="true" />
-                  </td>
+                  <th scope="col" className="w-2/5 py-2 font-medium">
+                    <span className="sr-only">{t('yard.share')}</span>
+                  </th>
                   {STATES.map((state) => (
-                    <td key={state} className="py-1.5 pl-2 text-right text-slate-700 tabular-nums">
-                      {formatNumber(row[state] ?? 0)}
-                    </td>
+                    <th key={state} scope="col" className="py-2 pl-2 text-right font-medium">
+                      {t(`yard.states.${state}`)}
+                    </th>
                   ))}
-                  <td className="py-1.5 pl-2 text-right font-semibold text-slate-900 tabular-nums">{formatNumber(row.total)}</td>
+                  <th scope="col" className="py-2 pl-2 text-right font-medium">
+                    {t('yard.total')}
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr key={row.type}>
+                    <th scope="row" className="py-2.5 pr-2 text-left font-mono font-medium text-slate-900">
+                      {row.type}
+                    </th>
+                    <td className="py-2.5 pr-3">
+                      {/* Barre empilée plein / vide, longueur relative au type le plus fourni. */}
+                      <span className="flex h-2.5 gap-px overflow-hidden rounded-full" style={{ width: `${(row.total / biggest) * 100}%` }} aria-hidden="true">
+                        {STATES.map((state) =>
+                          row[state] > 0 ? <span key={state} className={`h-full ${STATE_COLORS[state]}`} style={{ width: `${(row[state] / row.total) * 100}%` }} /> : null
+                        )}
+                      </span>
+                    </td>
+                    {STATES.map((state) => (
+                      <td key={state} className={`py-2.5 pl-2 text-right tabular-nums ${row[state] ? 'text-slate-800' : 'text-slate-500'}`}>
+                        {formatNumber(row[state] ?? 0)}
+                      </td>
+                    ))}
+                    <td className="py-2.5 pl-2 text-right font-semibold text-slate-900 tabular-nums">{formatNumber(row.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              {rows.length > 1 && (
+                <tfoot className="border-t border-slate-300">
+                  <tr>
+                    <th scope="row" colSpan={2} className="py-2.5 pr-2 text-left font-semibold text-slate-900">
+                      {t('yard.total')}
+                    </th>
+                    {STATES.map((state) => (
+                      <td key={state} className="py-2.5 pl-2 text-right font-semibold text-slate-900 tabular-nums">
+                        {formatNumber(totals[state])}
+                      </td>
+                    ))}
+                    <td className="py-2.5 pl-2 text-right font-semibold text-slate-900 tabular-nums">{formatNumber(counted)}</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </>
         ) : (
           <p className="mt-4 text-sm text-slate-500">{t('yard.empty')}</p>
         )}
 
         {containers.plus_anciens.length > 0 && (
           <div className="mt-5">
-            <h3 className="text-sm font-semibold text-slate-900">{t('yard.oldest')}</h3>
+            <h4 className="text-sm font-semibold text-slate-900">{t('yard.oldest')}</h4>
             <ol className="mt-2 divide-y divide-slate-100">
               {containers.plus_anciens.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-3 py-2">

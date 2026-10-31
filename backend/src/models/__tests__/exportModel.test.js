@@ -71,7 +71,7 @@ describe('writes', () => {
 describe('lookupNames', () => {
   it('reads only the requested names, never more', async () => {
     db.fake.when(/from "clients"/, [{ name: 'ALPHA' }]);
-    expect(await model.lookupNames({ client_id: 4 })).toEqual({ client_id: 'ALPHA', booking_id: null, vehicle_id: null, driver_id: null });
+    expect(await model.lookupNames({ client_id: 4 })).toEqual({ client_id: 'ALPHA', booking_id: null, driver_id: null });
     expect(db.fake.queries).toHaveLength(1);
   });
 });
@@ -122,7 +122,7 @@ describe('findOwn — filters, sort and facets', () => {
     db.fake.when(/views_all/, [{ views_all: '9', views_xlsx: '5', views_pdf: '4', views_expiring: '2' }]);
     db.fake.when(/group by "module"/, [
       { module: 'bookings', count: '3' },
-      { module: 'fuel', count: '1' },
+      { module: 'invoices', count: '1' },
     ]);
     db.fake.when(/group by "format"/, [
       { format: 'pdf', count: '2' },
@@ -134,7 +134,7 @@ describe('findOwn — filters, sort and facets', () => {
     const { facets } = await model.findOwn(7, { module: 'bookings', format: 'pdf', search: 'mois' });
 
     expect(facets).toEqual({
-      by_module: { bookings: 3, fuel: 1 },
+      by_module: { bookings: 3, invoices: 1 },
       by_format: { pdf: 2, xlsx: 2 },
       expiring: 1,
       views: { all: 9, xlsx: 5, pdf: 4, expiring: 2 },

@@ -9,11 +9,12 @@ import Pagination from '../components/Pagination';
 import FilterBar from '../components/FilterBar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
+import FilterCards, { CARD_ICON } from '../components/billing/FilterCards';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import BillingItemDialog from '../components/billing/BillingItemDialog';
 import { ActiveBadge, CodeChip, FetchingBar, ListError, ListSkeleton, NatureBadge, PRIMARY_BUTTON } from '../components/billing/billingUi';
-import { LockIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons';
+import { BanknoteIcon, BriefcaseIcon, LockIcon, PencilIcon, PlusIcon, ShieldIcon, TagIcon, TrashIcon } from '../components/icons';
 import { formatAmount } from '../i18n/format';
 import { PAGE_SIZES, readPagination, readText } from '../utils/listParams';
 import { NATURES } from '../utils/billing';
@@ -100,6 +101,13 @@ export default function BillingItems() {
         { value: 'false', label: t('filters.inactiveOnly') },
       ],
     },
+  ];
+
+  const natureCards = [
+    { value: '', label: t('items.cards.all'), tone: 'slate', icon: <TagIcon className={CARD_ICON} /> },
+    { value: 'prestation', label: t('items.cards.prestation'), tone: 'sky', icon: <BriefcaseIcon className={CARD_ICON} /> },
+    { value: 'debours', label: t('items.cards.debours'), tone: 'amber', icon: <BanknoteIcon className={CARD_ICON} /> },
+    { value: 'caution', label: t('items.cards.caution'), tone: 'violet', icon: <ShieldIcon className={CARD_ICON} /> },
   ];
 
   const receipts = (item) =>
@@ -199,6 +207,17 @@ export default function BillingItems() {
       </header>
 
       <div className="mt-6">
+        <FilterCards
+          label={t('items.cards.label')}
+          cards={natureCards}
+          counts={data?.counts}
+          selected={filters.nature ?? ''}
+          onSelect={(nature) => handleFilterChange('nature', nature)}
+          loading={isLoading}
+        />
+      </div>
+
+      <div className="mt-4">
         <FilterBar fields={filterFields} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
       </div>
 

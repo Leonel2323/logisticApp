@@ -67,8 +67,6 @@ const MATRIX = {
   // Affectation / retrait du véhicule d'un chauffeur : admin et supervisor (journal d'audit).
   '/drivers': { ...MANAGED, assign: [A, ...SUPERVISORS] },
   '/sales': MANAGED,
-  // Liste des anomalies (détection de fraude) : admin et supervisor.
-  '/fuel': { read: EVERYONE, create: [A, ...SUPERVISORS, O], update: [A, ...SUPERVISORS], delete: [A], anomalies: [A, ...SUPERVISORS] },
   // Ajout seul : aucune route de modification ni de suppression ; correction par contre-écriture.
   '/cash-transactions': { read: [A, ...SUPERVISORS, V], create: [A, ...SUPERVISORS], reverse: [A, ...SUPERVISORS] },
   '/expenses': { read: [A, ...SUPERVISORS, V], create: [A, ...SUPERVISORS], update: [A, ...SUPERVISORS], delete: [A] },
@@ -89,7 +87,16 @@ const MATRIX = {
     create: [A, ...SUPERVISORS, O],
     update: [A, ...SUPERVISORS, O],
     cancel: [A, ...SUPERVISORS],
+    issue: [A, ...SUPERVISORS],
+    receive: [A, ...SUPERVISORS],
   },
+  // Factures : lues par tous ; émises (depuis le dossier) par les responsables ; annulées par l'admin seul.
+  '/invoices': { read: EVERYONE, cancel: [A] },
+  // Encaissements : saisis depuis le dossier par les responsables ; annulés (motif) par l'admin seul.
+  '/receipts': { reverse: [A] },
+  // Assistant de consultation : lecture seule pour tous (poser une question, lire ou effacer son historique) ;
+  // chaque fonction de l'assistant exige ensuite la permission de sa route.
+  '/assistant': { read: EVERYONE },
 };
 
 const ACTION_BY_METHOD = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
@@ -105,12 +112,15 @@ function expectedProfiles({ method, path }) {
   if (path.endsWith('/reverse')) action = 'reverse';
   if (path.endsWith('/reset-password')) action = 'update';
   if (/\/(un)?assign-(driver|vehicle)$/.test(path)) action = 'assign';
-  if (path === '/fuel/anomalies') action = 'anomalies';
   if (path.endsWith('/end-mission')) action = 'end_mission';
   if (/\/(end-maintenance|maintenance|attach-to-tractor)$/.test(path)) action = 'update';
   if (method === 'POST' && /^\/settings\/[^/]+$/.test(path)) action = 'update';
   if (/^\/billing-files\/[^/]+\/cancel$/.test(path)) action = 'cancel';
   if (/^\/billing-files\/[^/]+\/lines(\/[^/]+)?$/.test(path)) action = 'update';
+  if (/^\/billing-files\/[^/]+\/(invoice-preview|invoices)$/.test(path)) action = 'issue';
+  if (/^\/invoices\/[^/]+\/cancel$/.test(path)) action = 'cancel';
+  if (/^\/billing-files\/[^/]+\/receipts$/.test(path)) action = 'receive';
+  if (path.startsWith('/assistant/')) action = 'read';
   const profiles = MATRIX[prefix][action];
   if (!profiles) throw new Error(`Action « ${action} » absente de la matrice pour ${prefix}`);
   return profiles;
@@ -190,9 +200,13 @@ describe('matrice des permissions, route par route', () => {
   });
 });
 
+// Assistant : poser une question (POST) et effacer son propre historique (DELETE) ne touchent aucune donnée
+// métier, comme les brouillons et « Mes téléchargements » ; l'assistant ne lit qu'en appelant des routes GET.
+const isAssistant = (route) => route.path.startsWith('/assistant/');
+
 describe('propriétés de la matrice', () => {
   it('le viewer n\'écrit sur aucune route', () => {
-    const writable = CASES.filter(([, profile, allowed, route]) => profile === V && allowed && route.method !== 'GET');
+    const writable = CASES.filter(([, profile, allowed, route]) => profile === V && allowed && route.method !== 'GET' && !isAssistant(route));
     expect(writable.map(([key]) => key)).toEqual([]);
   });
 
@@ -213,7 +227,12 @@ describe('propriétés de la matrice', () => {
     const deleters = new Set(
       CASES.filter(
         ([, , allowed, route]) =>
-          allowed && route.method === 'DELETE' && !route.path.startsWith('/imports/') && !isRevocation(route) && !isOpenFileLine(route)
+          allowed &&
+          route.method === 'DELETE' &&
+          !route.path.startsWith('/imports/') &&
+          !isRevocation(route) &&
+          !isOpenFileLine(route) &&
+          !isAssistant(route)
       ).map(([, profile]) => profile)
     );
     expect([...deleters]).toEqual([A]);

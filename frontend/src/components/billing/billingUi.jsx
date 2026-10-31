@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'rea
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import StatusBadge from '../StatusBadge';
-import { FILE_STATUS_COLORS, NATURE_COLORS } from '../../utils/billing';
+import { FILE_STATUS_COLORS, INVOICE_STATUS_COLORS, NATURE_COLORS, PAYMENT_STATUS_COLORS } from '../../utils/billing';
 
 // Éléments communs aux écrans de facturation (catalogue, tiers, paramètres) : mêmes classes que le
 // reste de l'application (palette slate, cibles de 44 px, anneaux de focus visibles).
@@ -29,6 +29,26 @@ export function NatureBadge({ nature }) {
 export function FileStatusBadge({ status }) {
   const { t } = useTranslation('billing');
   return <StatusBadge status={status} colorMap={FILE_STATUS_COLORS} labelMap={{ [status]: t(`fileStatuses.${status}`) }} />;
+}
+
+export function InvoiceStatusBadge({ status }) {
+  const { t } = useTranslation('billing');
+  return <StatusBadge status={status} colorMap={INVOICE_STATUS_COLORS} labelMap={{ [status]: t(`invoiceStatuses.${status}`) }} />;
+}
+
+export function PaymentBadge({ status }) {
+  const { t } = useTranslation('billing');
+  return <StatusBadge status={status} colorMap={PAYMENT_STATUS_COLORS} labelMap={{ [status]: t(`paymentStatuses.${status}`) }} />;
+}
+
+/** Spécimen (série SPC, sans valeur) : toujours dit en toutes lettres, jamais par la couleur seule. */
+export function SpecimenBadge() {
+  const { t } = useTranslation('billing');
+  return (
+    <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-900 ring-1 ring-inset ring-amber-600/30">
+      {t('specimen')}
+    </span>
+  );
 }
 
 const ACTIVE_COLORS = {

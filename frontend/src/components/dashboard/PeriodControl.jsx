@@ -4,7 +4,11 @@ import { CUSTOM_PRESET, MAX_PERIOD_DAYS, PERIOD_PRESETS, isCalendarDay, periodLe
 import { CalendarIcon } from '../icons';
 import { FOCUS_RING } from './Panel';
 
-const SEGMENT = `min-h-11 rounded-md px-3 text-sm font-medium whitespace-nowrap transition ${FOCUS_RING}`;
+// Contrôle segmenté : une piste unique, un seul segment actif (ardoise moyenne, plus douce que le
+// bouton principal ; texte blanc à 7,6:1), les autres sur la piste.
+// Sur téléphone, cinq colonnes égales tiennent sur une ligne (libellé sur deux lignes au besoin).
+const SEGMENT = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-1 text-center text-[13px] leading-tight font-medium motion-safe:transition-colors sm:px-3 sm:text-sm sm:whitespace-nowrap ${FOCUS_RING}`;
+const segmentState = (active) => (active ? 'bg-slate-600 text-white shadow-sm' : 'text-slate-700 hover:bg-white hover:text-slate-900');
 
 /** Erreur d'une période saisie, dans l'ordre où l'utilisateur la corrigera ; null si elle est valable. */
 function customError(from, to) {
@@ -17,11 +21,12 @@ function customError(from, to) {
 /**
  * Période du tableau de bord : 7 jours, 30 jours, 90 jours, 12 mois ou dates choisies. Le choix
  * va dans l'URL (la page se partage et survit au rechargement) ; les dates saisies sont vérifiées
- * avant l'envoi, le serveur restant juge.
+ * avant l'envoi, le serveur restant juge. `onPreview` : une période survolée ou atteinte au clavier,
+ * à préparer avant le clic.
  * @param {{ period: { preset: string, date_from: string, date_to: string }, today: string,
- *   onChange: (preset: string, dates?: { du: string, au: string }) => void }} props
+ *   onChange: (preset: string, dates?: { du: string, au: string }) => void, onPreview?: (preset: string) => void }} props
  */
-export default function PeriodControl({ period, today, onChange }) {
+export default function PeriodControl({ period, today, onChange, onPreview }) {
   const { t } = useTranslation('dashboard');
   const [editing, setEditing] = useState(false);
   const [from, setFrom] = useState(period.date_from);
@@ -30,6 +35,7 @@ export default function PeriodControl({ period, today, onChange }) {
   const fromId = useId();
   const toId = useId();
   const errorId = useId();
+  const labelId = useId();
 
   const openCustom = () => {
     setFrom(period.date_from);
@@ -51,31 +57,38 @@ export default function PeriodControl({ period, today, onChange }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div role="group" aria-label={t('period.label')} className="flex max-w-full flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-        {PERIOD_PRESETS.map((preset) => (
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <span id={labelId} className="text-sm font-medium text-slate-700">
+          {t('period.label')}
+        </span>
+        <div role="group" aria-labelledby={labelId} className="grid grid-cols-5 gap-1 rounded-lg bg-slate-100 p-1 ring-1 ring-slate-200 ring-inset sm:inline-flex">
+          {PERIOD_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={active === preset}
+              onPointerEnter={() => onPreview?.(preset)}
+              onFocus={() => onPreview?.(preset)}
+              onClick={() => {
+                setEditing(false);
+                onChange(preset);
+              }}
+              className={`${SEGMENT} ${segmentState(active === preset)}`}
+            >
+              {t(`period.presets.${preset}`)}
+            </button>
+          ))}
           <button
-            key={preset}
             type="button"
-            aria-pressed={active === preset}
-            onClick={() => {
-              setEditing(false);
-              onChange(preset);
-            }}
-            className={`${SEGMENT} ${active === preset ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+            aria-pressed={active === CUSTOM_PRESET}
+            aria-expanded={editing}
+            onClick={() => (editing ? setEditing(false) : openCustom())}
+            className={`${SEGMENT} ${segmentState(active === CUSTOM_PRESET)}`}
           >
-            {t(`period.presets.${preset}`)}
+            <CalendarIcon className="hidden h-4 w-4 sm:block" />
+            {t(`period.presets.${CUSTOM_PRESET}`)}
           </button>
-        ))}
-        <button
-          type="button"
-          aria-pressed={active === CUSTOM_PRESET}
-          aria-expanded={editing}
-          onClick={() => (editing ? setEditing(false) : openCustom())}
-          className={`${SEGMENT} inline-flex items-center gap-1.5 ${active === CUSTOM_PRESET ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
-        >
-          <CalendarIcon className="h-4 w-4" />
-          {t(`period.presets.${CUSTOM_PRESET}`)}
-        </button>
+        </div>
       </div>
 
       {editing && (

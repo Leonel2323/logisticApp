@@ -69,13 +69,38 @@ export function parseWholeNumber(text, { min = 0, max = Number.MAX_SAFE_INTEGER 
 // Pages des dossiers : liste, fiche (/:id), création (/nouveau) et modification (/:id/modifier).
 export const FILES_PATH = '/facturation/dossiers';
 
-// Statuts d'un dossier : ouvert → facture (lot 3) · annule. La situation de paiement est calculée, jamais saisie.
+// Statuts d'un dossier : ouvert → facture (avec sa facture principale) · annule. La situation de paiement est calculée, jamais saisie.
 export const FILE_STATUSES = ['ouvert', 'facture', 'annule'];
 
 export const FILE_STATUS_COLORS = {
   ouvert: 'bg-sky-50 text-sky-800 ring-sky-600/20',
   facture: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
   annule: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+};
+
+export const INVOICES_PATH = '/facturation/factures';
+
+// Facture : principale ou complément de débours ; émise, puis éventuellement annulée (numéro conservé).
+export const INVOICE_KINDS = ['principale', 'complement_debours'];
+export const INVOICE_STATUSES = ['emise', 'annulee'];
+
+export const INVOICE_STATUS_COLORS = {
+  emise: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+  annulee: 'bg-red-50 text-red-800 ring-red-600/20',
+};
+
+// Encaissements d'un dossier : provision (acompte), règlement (paie une facture), remboursement (argent rendu).
+export const RECEIPT_KINDS = ['provision', 'reglement', 'remboursement'];
+export const PAYMENT_METHODS = ['especes', 'virement', 'cheque', 'mobile_money'];
+
+// Situation de paiement d'un dossier facturé : calculée par le serveur, jamais saisie. Une couleur ne dit jamais
+// seule la situation : le libellé est toujours écrit.
+export const PAYMENT_STATUSES = ['a_regler', 'partiel', 'solde', 'a_rembourser'];
+export const PAYMENT_STATUS_COLORS = {
+  a_regler: 'bg-amber-50 text-amber-900 ring-amber-600/30',
+  partiel: 'bg-sky-50 text-sky-800 ring-sky-600/20',
+  solde: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+  a_rembourser: 'bg-red-50 text-red-800 ring-red-600/20',
 };
 
 // Mode de paiement d'un débours : information seule, rien n'est écrit dans la caisse.

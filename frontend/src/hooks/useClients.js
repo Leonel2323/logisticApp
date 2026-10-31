@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as clientService from '../services/clientService';
 import { retryUnlessNotFound } from './queryRetry';
+import { BILLING_FILES_KEY, INVOICES_KEY } from './useBilling';
 
 // Toutes les listes de clients (pages filtrées et listes déroulantes) vivent
 // sous la clé ['clients'] : une seule invalidation les rafraîchit toutes.
@@ -63,6 +64,9 @@ export function useUpdateClient() {
       queryClient.invalidateQueries({ queryKey: ['clients'] });
       queryClient.invalidateQueries({ queryKey: CLIENT_LIST_STATS_KEY });
       queryClient.invalidateQueries({ queryKey: clientKey(id) });
+      // Dossiers, aperçu d'émission et factures affichent le client (nom, identité légale).
+      queryClient.invalidateQueries({ queryKey: BILLING_FILES_KEY });
+      queryClient.invalidateQueries({ queryKey: INVOICES_KEY });
     },
   });
 }

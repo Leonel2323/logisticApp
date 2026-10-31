@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, detectLanguage, isSupportedLanguage, storeLanguage } from './languages';
+import frAssistant from './locales/fr/assistant.json';
 import frAuth from './locales/fr/auth.json';
 import frBilling from './locales/fr/billing.json';
 import frCommon from './locales/fr/common.json';
@@ -10,6 +11,7 @@ import frExits from './locales/fr/exits.json';
 import frHistory from './locales/fr/history.json';
 import frNav from './locales/fr/nav.json';
 import frProfile from './locales/fr/profile.json';
+import enAssistant from './locales/en/assistant.json';
 import enAuth from './locales/en/auth.json';
 import enBilling from './locales/en/billing.json';
 import enCommon from './locales/en/common.json';
@@ -21,11 +23,11 @@ import enNav from './locales/en/nav.json';
 import enProfile from './locales/en/profile.json';
 
 // Un fichier par module : chaque module ajoute le sien (bookings, conteneurs…) avec son écran.
-export const NAMESPACES = ['common', 'nav', 'auth', 'profile', 'exits', 'history', 'dashboard', 'downloads', 'billing'];
+export const NAMESPACES = ['common', 'nav', 'auth', 'profile', 'exits', 'history', 'dashboard', 'downloads', 'billing', 'assistant'];
 
 export const resources = {
-  fr: { common: frCommon, nav: frNav, auth: frAuth, profile: frProfile, exits: frExits, history: frHistory, dashboard: frDashboard, downloads: frDownloads, billing: frBilling },
-  en: { common: enCommon, nav: enNav, auth: enAuth, profile: enProfile, exits: enExits, history: enHistory, dashboard: enDashboard, downloads: enDownloads, billing: enBilling },
+  fr: { common: frCommon, nav: frNav, auth: frAuth, profile: frProfile, exits: frExits, history: frHistory, dashboard: frDashboard, downloads: frDownloads, billing: frBilling, assistant: frAssistant },
+  en: { common: enCommon, nav: enNav, auth: enAuth, profile: enProfile, exits: enExits, history: enHistory, dashboard: enDashboard, downloads: enDownloads, billing: enBilling, assistant: enAssistant },
 };
 
 i18n.use(initReactI18next).init({

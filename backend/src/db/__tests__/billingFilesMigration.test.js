@@ -2,7 +2,6 @@
 // contrôlé à part, dans une transaction annulée.
 const migration = require('../migrations/20261101000001_billing_files');
 const billing = require('../../constants/billing');
-const { DRAFT_RESOURCES } = require('../../constants/drafts');
 
 const squash = (sql) => sql.replace(/\s+/g, ' ').trim();
 
@@ -147,9 +146,9 @@ describe('20261101000001_billing_files — up', () => {
     );
   });
 
-  it('accepts file drafts, with the same list of forms as the code', async () => {
+  it('accepts file drafts, added to the list of forms of its time', async () => {
     const sql = await run('up');
-    expect(listIn(sql, 'form_drafts_resource_check')).toEqual([...DRAFT_RESOURCES]);
+    expect(listIn(sql, 'form_drafts_resource_check')).toEqual(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'fuel', 'billing_files']);
   });
 });
 

@@ -9,6 +9,8 @@ import LocationProbe from '../../test/LocationProbe';
 const { useAuth, useBillingFiles, refetch } = vi.hoisted(() => ({ useAuth: vi.fn(), useBillingFiles: vi.fn(), refetch: vi.fn() }));
 
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
+// Le bouton d'export a ses propres tests (ExportMenu).
+vi.mock('../../components/ExportMenu', () => ({ default: ({ module }) => <button type="button">{`Exporter ${module}`}</button> }));
 vi.mock('../../hooks/useBilling', () => ({ useBillingFiles }));
 vi.mock('../../hooks/useClientSearch', () => ({
   useClientSearch: () => ({ options: [], onSearch: vi.fn(), loading: false, selectedLabel: null }),
@@ -48,7 +50,7 @@ const ROWS = [
 
 function mockList({ rows = ROWS, total = rows.length, ...state } = {}) {
   useBillingFiles.mockReturnValue({
-    data: { billing_files: rows, pagination: { page: 1, limit: 10, total, totalPages: 1 } },
+    data: { billing_files: rows, pagination: { page: 1, limit: 10, total, totalPages: 1 }, counts: { total: 8, ouvert: 5, facture: 2, annule: 1 } },
     isLoading: false,
     isFetching: false,
     isError: false,
@@ -98,18 +100,45 @@ describe('BillingFiles — liste des dossiers', () => {
     expect(within(list).getAllByText((_, node) => node?.textContent && plain(node.textContent) === '12 817 093 FCFA').length).toBeGreaterThan(0);
   });
 
+  it('shows the payment situation of an invoiced file next to its status', () => {
+    mockList({ rows: [{ ...ROWS[0], status: 'facture', payment: { status: 'a_regler', invoiced: 1000000, paid: 0, balance: 1000000, to_refund: 0 } }, ROWS[1]] });
+    renderPage();
+
+    const list = screen.getByTestId('billing-files-results');
+    expect(within(list).getAllByText('À régler').length).toBeGreaterThan(0);
+  });
+
   it('reads clean filters from the URL (an unknown status is ignored, never sent)', () => {
     renderPage('/facturation/dossiers?status=paye&search=krew&client_id=abc&page=2');
 
     expect(useBillingFiles).toHaveBeenCalledWith({ search: 'krew', page: 2, limit: 10 });
   });
 
-  it('filters by status through the URL', async () => {
+  it('has no status dropdown any more: the cards carry the status filter', () => {
     renderPage();
 
-    await userEvent.selectOptions(screen.getByLabelText('Statut'), 'annule');
+    expect(screen.queryByLabelText('Statut')).not.toBeInTheDocument();
+  });
 
-    expect(screen.getByTestId('location')).toHaveTextContent('status=annule');
+  it('offers the export of the list, for the module of the screen', () => {
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'Exporter billing_files' })).toBeInTheDocument();
+  });
+
+  it('shows the filter cards by status with their counts, and applies one through the URL', async () => {
+    renderPage();
+    const cards = screen.getByRole('region', { name: 'Filtrer les dossiers par statut' });
+    expect(within(cards).getByRole('button', { name: 'Tous : 8' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(cards).getByRole('button', { name: 'Ouverts : 5 (63 % du total)' })).toBeInTheDocument();
+    expect(within(cards).getByRole('button', { name: 'Annulés : 1 (13 % du total)' })).toBeInTheDocument();
+
+    await userEvent.click(within(cards).getByRole('button', { name: /^Facturés/ }));
+    expect(screen.getByTestId('location')).toHaveTextContent('status=facture');
+    expect(within(cards).getByRole('button', { name: /^Facturés/ })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(within(cards).getByRole('button', { name: /^Tous/ }));
+    expect(screen.getByTestId('location')).not.toHaveTextContent('status=');
   });
 
   it('opens a file keeping this list as its origin', async () => {

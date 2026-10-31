@@ -14,6 +14,10 @@ afterEach(() => {
 });
 
 const lastQuery = () => db.fake.queries.at(-1);
+// Client effectif d'un conteneur, comme la liste des conteneurs : le sien, sinon celui de son booking.
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const effectiveClient = (alias) =>
+  new RegExp(escapeRegExp(`COALESCE("${alias}"."client_id", (SELECT "eb"."client_id" FROM bookings AS "eb" WHERE "eb"."id" = "${alias}"."booking_id"))`));
 
 describe('movementTotals', () => {
   it('counts active arrivals and exits of the period, and the cancellations made during it, in one query', async () => {
@@ -85,6 +89,7 @@ describe('yard', () => {
     const rows = await model.oldestOnYard(5);
     expect(rows[0]).toMatchObject({ id: 4, container_number: 'MSCU1234565', client_name: 'ALPHA', booking_number: 'BK1' });
     const { sql, bindings } = lastQuery();
+    expect(sql).toMatch(new RegExp(`left join "clients" as "c" on "c"\\."id" = ${effectiveClient('x').source}`));
     expect(sql).toMatch(/order by "first_in" asc nulls last, "x"\."id" asc/);
     expect(bindings.at(-1)).toBe(5);
   });
@@ -111,7 +116,7 @@ describe('clients', () => {
 
     expect(await model.countActiveClients(PERIOD)).toBe(9);
     const { sql } = lastQuery();
-    expect(sql).toMatch(/count\(distinct "x"\."client_id"\)/);
+    expect(sql).toMatch(new RegExp(`count\\(distinct ${effectiveClient('x').source}\\)`));
     expect(sql).toMatch(/"m"\."cancelled_at" is null/);
   });
 
@@ -126,6 +131,9 @@ describe('clients', () => {
     const { sql } = lastQuery();
     expect(sql).toMatch(/= 'retard'/);
     expect(sql).toMatch(/limit \$\d/);
+    // Activité et parc rattachés au client effectif, comme le filtre « client » de la liste des conteneurs.
+    expect(sql).toMatch(effectiveClient('x'));
+    expect(sql).toMatch(new RegExp(`${effectiveClient('y').source} = "c"\\."id"`));
   });
 });
 
@@ -137,7 +145,8 @@ describe('alert sources', () => {
     ['undatedBookings', () => model.undatedBookings(20), /"b"\."end_date" is null/],
     ['overAttachedBookings', () => model.overAttachedBookings(20), /"b"\."planned_quantity" is not null/],
     ['pendingExits', () => model.pendingExits(20), /"x"\."status" = \$\d/],
-    ['containersWithoutClient', () => model.containersWithoutClient(20), /"x"\."client_id" is null/],
+    // Sans client du tout : ni le sien, ni celui de son booking.
+    ['containersWithoutClient', () => model.containersWithoutClient(20), new RegExp(`${effectiveClient('x').source} IS NULL`)],
   ])('%s returns its first rows and the real total (window count before the limit)', async (_name, call, filter) => {
     db.fake.when(/select/, [ROW]);
 

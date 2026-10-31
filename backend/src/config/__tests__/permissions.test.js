@@ -44,12 +44,6 @@ const EXPECTED = {
   'drivers:update': [A, S],
   'drivers:delete': [A],
   'drivers:assign': [A, S],
-  'fuel:read': EVERYONE,
-  'fuel:create': [A, S, O],
-  'fuel:update': [A, S],
-  'fuel:delete': [A],
-  // Liste des anomalies (détection de fraude) : responsables seulement.
-  'fuel:anomalies': [A, S],
   'sales:read': EVERYONE,
   'sales:create': [A, S],
   'sales:update': [A, S],
@@ -88,6 +82,13 @@ const EXPECTED = {
   'billing:create': [A, S, O],
   'billing:update': [A, S, O],
   'billing:cancel': [A, S],
+  'invoices:read': EVERYONE,
+  'invoices:issue': [A, S],
+  'invoices:cancel': [A],
+  'receipts:create': [A, S],
+  'receipts:reverse': [A],
+  // Assistant de consultation (lecture seule) : ouvert à tous ; chaque fonction exige la permission de sa route.
+  'assistant:read': EVERYONE,
 };
 
 const user = (role, extra = {}) => ({ id: 1, role, is_active: true, can_import: false, ...extra });

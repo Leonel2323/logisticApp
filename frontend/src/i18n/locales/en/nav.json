@@ -20,13 +20,13 @@
     "clients": "Clients",
     "vehicles": "Vehicles",
     "drivers": "Drivers",
-    "fuel": "Fuel",
     "import": "File import",
     "accounts": "Accounts",
     "billingItems": "Catalogue",
     "thirdParties": "Paid third parties",
     "billingSettings": "Settings",
-    "billingFiles": "Files"
+    "billingFiles": "Files",
+    "invoices": "Invoices"
   },
   "breadcrumb": "Breadcrumb",
   "brandHome": "FORTRANS Logistics, dashboard",

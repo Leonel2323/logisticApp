@@ -1,7 +1,7 @@
 // Tableau de bord : indicateurs, graphiques, alertes et activité récente.
 //
 // - Règles métier réutilisées, jamais dupliquées : statut des bookings, permis des chauffeurs,
-//   anomalies de carburant, solde de caisse viennent des modèles qui les définissent.
+//   solde de caisse viennent des modèles qui les définissent.
 // - Réponses sans libellé : seulement des codes (types, états, jours AAAA-MM-JJ) et des nombres.
 //   L'écran les traduit, dans la langue de l'utilisateur.
 // - Droits : chaque bloc exige la permission de sa source (STATS_PERMISSIONS…). Un bloc non
@@ -13,7 +13,6 @@
 const bookingModel = require('../models/bookingModel');
 const clientModel = require('../models/clientModel');
 const driverModel = require('../models/driverModel');
-const fuelModel = require('../models/fuelModel');
 const cashModel = require('../models/cashTransactionModel');
 const dashboardModel = require('../models/dashboardModel');
 const { block, runBlocks, oldest, clearCache } = require('./dashboardBlocks');
@@ -23,11 +22,9 @@ const { VEHICLE_TYPES, ALL_VEHICLE_TYPES, VEHICLE_STATUSES } = require('../const
 const { EXPIRY_WARNING_DAYS, doualaToday, addDays, daysBetween } = require('../constants/drivers');
 const {
   TOP_LIMIT,
-  FUEL_CHART_LIMIT,
   ALERT_LIST_LIMIT,
   ACTIVITY_LIMIT,
   MAINTENANCE_ALERT_DAYS,
-  FUEL_ANOMALY_DAYS,
   STOCK_ALERT_THRESHOLDS,
   CURRENCY,
   STATS_PERMISSIONS,
@@ -143,19 +140,6 @@ async function loadDrivers() {
   };
 }
 
-async function loadFuel(period) {
-  const totals = await dashboardModel.fuelTotals(bounds(period));
-  return {
-    fuel: {
-      ravitaillements: totals.count,
-      total_litres: totals.total_liters,
-      total_montant: totals.total_amount,
-      // Moyenne pondérée par les litres (montant total / litres totaux) ; 0 sans litre.
-      cout_moyen_litre: totals.total_liters > 0 ? round2(totals.total_amount / totals.total_liters) : 0,
-    },
-  };
-}
-
 async function loadSales(period, today) {
   const sales = await dashboardModel.salesTotals(bounds(period), { today, monthStart: `${today.slice(0, 7)}-01` });
   return {
@@ -170,7 +154,7 @@ async function loadCash(period) {
 
 /**
  * Indicateurs globaux. Les effectifs (clients, véhicules, chauffeurs) sont ceux du moment ; les
- * flux (carburant, ventes, caisse, créations) portent sur la période, sauf `ca_jour` et `ca_mois`
+ * flux (ventes, caisse, créations) portent sur la période, sauf `ca_jour` et `ca_mois`
  * qui suivent toujours le jour et le mois en cours.
  * @param {{ date_from?: string, date_to?: string }} [filters] - défaut : 30 derniers jours
  * @param {object} user - compte connecté : seuls les blocs qu'il peut lire sont calculés
@@ -184,7 +168,6 @@ async function getGlobalStats(filters, user) {
     block(['clients'], STATS_PERMISSIONS, { load: loadClients }),
     block(['vehicles'], STATS_PERMISSIONS, { load: loadVehicles }),
     block(['drivers'], STATS_PERMISSIONS, { load: loadDrivers }),
-    block(['fuel'], STATS_PERMISSIONS, { periodic: true, load: () => loadFuel(period) }),
     block(['sales'], STATS_PERMISSIONS, { periodic: true, load: () => loadSales(period, today) }),
     block(['cash'], STATS_PERMISSIONS, { periodic: true, load: () => loadCash(period) }),
   ];
@@ -243,13 +226,8 @@ async function loadTopVehicles(period) {
   return { top5_vehicles_missions: chart(rows.map((row) => row.plate_number), rows.map((row) => row.count), 'count') };
 }
 
-async function loadFuelByVehicle(period) {
-  const rows = await dashboardModel.fuelByVehicle(bounds(period), FUEL_CHART_LIMIT);
-  return { consommation_carburant_par_vehicle: chart(rows.map((row) => row.plate_number), rows.map((row) => row.liters), 'L') };
-}
-
 /**
- * Données prêtes pour Chart.js : { labels, datasets: [{ data }] } et l'unité (`XAF`, `L`, `count`).
+ * Données prêtes pour Chart.js : { labels, datasets: [{ data }] } et l'unité (`XAF`, `count`).
  * Les séries par jour ont un point par jour de la période (zéro quand rien ne s'est passé) ; les
  * clés `_30j` gardent leur nom mais suivent la période demandée (30 jours par défaut).
  * @param {{ date_from?: string, date_to?: string }} [filters]
@@ -264,7 +242,6 @@ async function getChartsData(filters, user) {
     block(['mouvements_in_out_30j'], CHART_PERMISSIONS, { periodic: true, load: () => loadMovements(period) }),
     block(['top5_clients_ca'], CHART_PERMISSIONS, { periodic: true, load: () => loadTopClients(period) }),
     block(['top5_vehicles_missions'], CHART_PERMISSIONS, { periodic: true, load: () => loadTopVehicles(period) }),
-    block(['consommation_carburant_par_vehicle'], CHART_PERMISSIONS, { periodic: true, load: () => loadFuelByVehicle(period) }),
   ];
   const { values, computedAt } = await run(blocks, user, period, today);
   return { period, currency: CURRENCY, last_updated: oldest(computedAt), ...values };
@@ -328,26 +305,6 @@ async function loadMaintenance(today) {
   return alert(items);
 }
 
-async function loadFuelAnomalies(today) {
-  const { data, pagination } = await fuelModel.detectAnomalies(null, {
-    date_from: addDays(today, -(FUEL_ANOMALY_DAYS - 1)),
-    date_to: today,
-    page: 1,
-    limit: ALERT_LIST_LIMIT,
-  });
-  const items = data.map((transaction) => {
-    const types = transaction.anomalies.map((anomaly) => anomaly.code);
-    return {
-      id: transaction.id,
-      vehicle_plate: transaction.vehicle?.plate_number ?? null,
-      anomaly_type: types[0] ?? null,
-      anomaly_types: types,
-      transaction_date: transaction.transaction_date,
-    };
-  });
-  return alert(items, pagination.total);
-}
-
 async function loadCriticalStock() {
   const rows = await dashboardModel.pendingContainersByType();
   const items = rows
@@ -361,7 +318,6 @@ async function loadCriticalStock() {
 /**
  * Alertes actives. Chaque liste est bornée (50) ; `counts` donne le nombre réel de chacune et
  * `total` leur somme. Les alertes dont l'utilisateur n'a pas la permission sont absentes.
- * Les anomalies de carburant (détection de fraude) exigent `fuel:anomalies`.
  * @param {object} user
  */
 async function getAlerts(user) {
@@ -371,7 +327,6 @@ async function getAlerts(user) {
     block(['permis_expires'], ALERT_PERMISSIONS, { load: async () => ({ permis_expires: await loadExpiredPermits() }) }),
     block(['permis_expirant_30j'], ALERT_PERMISSIONS, { load: async () => ({ permis_expirant_30j: await loadExpiringPermits() }) }),
     block(['vehicles_maintenance_7j'], ALERT_PERMISSIONS, { load: async () => ({ vehicles_maintenance_7j: await loadMaintenance(today) }) }),
-    block(['anomalies_carburant'], ALERT_PERMISSIONS, { load: async () => ({ anomalies_carburant: await loadFuelAnomalies(today) }) }),
     block(['stock_containers_critique'], ALERT_PERMISSIONS, { load: async () => ({ stock_containers_critique: await loadCriticalStock() }) }),
   ];
   const { values, computedAt } = await run(blocks, user, { date_from: today, date_to: today }, today);
@@ -396,7 +351,7 @@ async function getAlerts(user) {
 // ---------------------------------------------------------------------------
 
 /**
- * Derniers conteneurs traités, ravitaillements et bookings (10 chacun, le plus récent d'abord).
+ * Derniers conteneurs traités et bookings (10 chacun, le plus récent d'abord).
  * @param {object} user
  */
 async function getRecentActivity(user) {
@@ -404,9 +359,6 @@ async function getRecentActivity(user) {
   const blocks = [
     block(['derniers_containers_traites'], ACTIVITY_PERMISSIONS, {
       load: async () => ({ derniers_containers_traites: await dashboardModel.recentProcessedContainers(ACTIVITY_LIMIT) }),
-    }),
-    block(['derniers_ravitaillements'], ACTIVITY_PERMISSIONS, {
-      load: async () => ({ derniers_ravitaillements: await dashboardModel.recentFuel(ACTIVITY_LIMIT) }),
     }),
     block(['derniers_bookings'], ACTIVITY_PERMISSIONS, {
       load: async () => ({ derniers_bookings: await dashboardModel.recentBookings(ACTIVITY_LIMIT) }),

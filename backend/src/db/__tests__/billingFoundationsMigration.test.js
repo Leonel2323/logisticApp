@@ -114,7 +114,8 @@ describe('20261031000001_billing_foundations — up', () => {
     const { sql } = await run('up');
     expect(listIn(sql, 'billing_items_nature_check')).toEqual([...billing.NATURES]);
     expect(listIn(sql, 'third_parties_kind_check')).toEqual([...billing.THIRD_PARTY_KINDS]);
-    expect(listIn(sql, 'document_counters_kind_check')).toEqual([...billing.DOCUMENT_KINDS]);
+    // Liste d'origine : la série SPC des spécimens s'ajoute au lot 3 (20261102000001_invoices).
+    expect(listIn(sql, 'document_counters_kind_check')).toEqual(['DEB', 'FAC']);
     expect(listIn(sql, 'app_settings_key_check')).toEqual([...billing.SETTING_KEYS]);
     const receiptTypes = sql.match(/allowed_receipt_types <@ ARRAY\[([^\]]+)\]/)[1].match(/'([^']+)'/g).map((v) => v.slice(1, -1));
     expect(receiptTypes).toEqual([...billing.RECEIPT_TYPES]);

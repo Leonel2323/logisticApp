@@ -45,7 +45,12 @@ function mockClient(state = {}) {
 
 function LocationDisplay() {
   const location = useLocation();
-  return <p data-testid="location">{location.pathname}</p>;
+  return (
+    <>
+      <p data-testid="location">{location.pathname}</p>
+      <p data-testid="resume-issue">{String(Boolean(location.state?.resumeIssue))}</p>
+    </>
+  );
 }
 
 function renderPage(entry = '/clients/7/edit') {
@@ -54,6 +59,7 @@ function renderPage(entry = '/clients/7/edit') {
       <Routes>
         <Route path="/clients/:id/edit" element={<ClientEdit />} />
         <Route path="/clients/:id" element={<LocationDisplay />} />
+        <Route path="/facturation/dossiers/:id" element={<LocationDisplay />} />
         <Route path="/clients" element={<LocationDisplay />} />
       </Routes>
     </MemoryRouter>
@@ -127,6 +133,29 @@ describe('ClientEdit — enregistrement', () => {
 
     expect(updateMutateAsync).toHaveBeenCalledWith({ id: 7, data: { city: 'Yaoundé' } });
     expect(showToast).toHaveBeenCalledWith('Client « PULLMAN TRANSIT » modifié.');
+    expect((await screen.findByTestId('location')).textContent).toBe('/clients/7');
+  });
+
+  it('resumes the operation in progress once saved (back to the invoice being issued, not to the client)', async () => {
+    renderPage({
+      pathname: '/clients/7/edit',
+      state: { resume: true, returnTo: { to: '/facturation/dossiers/3', state: { resumeIssue: true } } },
+    });
+
+    await userEvent.type(screen.getByLabelText('NIU'), 'M012345678901A');
+    await submit();
+
+    expect(updateMutateAsync).toHaveBeenCalled();
+    expect((await screen.findByTestId('location')).textContent).toBe('/facturation/dossiers/3');
+    expect(screen.getByTestId('resume-issue')).toHaveTextContent('true');
+  });
+
+  it('ignores an external address as the operation to resume', async () => {
+    renderPage({ pathname: '/clients/7/edit', state: { resume: true, returnTo: { to: '//evil.example/x' } } });
+
+    await userEvent.type(screen.getByLabelText('Ville'), 'x');
+    await submit();
+
     expect((await screen.findByTestId('location')).textContent).toBe('/clients/7');
   });
 

@@ -22,7 +22,19 @@ jest.mock('../../models/dashboardOperationsModel', () => ({
 jest.mock('../../models/dashboardModel', () => ({ countBookingsCreated: jest.fn(), containerBreakdown: jest.fn() }));
 jest.mock('../../models/bookingModel', () => ({ getListStats: jest.fn(), findLate: jest.fn() }));
 jest.mock('../../models/clientModel', () => ({ getListStats: jest.fn() }));
+jest.mock('../../models/billingDashboardModel', () => ({
+  balances: jest.fn(),
+  flowTotals: jest.fn(),
+  flowSeries: jest.fn(),
+  topDebtors: jest.fn(),
+  findUnpaid: jest.fn(),
+  findMissingReceipts: jest.fn(),
+  findUnrecoveredCautions: jest.fn(),
+}));
+jest.mock('../settingsService', () => ({ getCurrent: jest.fn() }));
 
+const billingModel = require('../../models/billingDashboardModel');
+const settingsService = require('../settingsService');
 const model = require('../../models/dashboardOperationsModel');
 const dashboardModel = require('../../models/dashboardModel');
 const bookingModel = require('../../models/bookingModel');
@@ -82,6 +94,28 @@ function seedModels() {
   model.containersWithoutClient.mockResolvedValue({ items: [], count: 4 });
   model.recentMovements.mockResolvedValue([{ id: 205, movement_type: 'OUT' }]);
   model.recentBookings.mockResolvedValue([{ id: 219, booking_number: 'ZUI232323' }]);
+  billingModel.balances.mockResolvedValue({ to_collect: 1800000, to_refund: 250000, invoiced_files: 4, specimens: 2 });
+  billingModel.flowTotals.mockImplementation(async ({ date_from }) =>
+    date_from === PERIOD.date_from ? { facture: 3000000, recu: 1200000 } : { facture: 1000000, recu: 900000 }
+  );
+  billingModel.flowSeries.mockResolvedValue([
+    { bucket: '2026-09-25', kind: 'facture', amount: 3000000 },
+    { bucket: '2026-10-24', kind: 'recu', amount: 1200000 },
+  ]);
+  billingModel.topDebtors.mockResolvedValue({ items: [{ client_id: 7, name: 'KREW', code: 'CLI0007', balance: 800000, files: 2 }], count: 3 });
+  settingsService.getCurrent.mockResolvedValue({ unpaid_days: 30, missing_receipt_days: 7, caution_days: 60 });
+  billingModel.findUnpaid.mockResolvedValue({
+    items: [{ file_id: 4, number: 'DEB2600004', client_name: 'KREW', balance: 800000, oldest_invoice_on: '2026-09-01' }],
+    count: 3,
+  });
+  billingModel.findMissingReceipts.mockResolvedValue({
+    items: [{ file_id: 5, number: 'DEB2600005', client_name: 'SOCAMAR', missing_count: 2, since: '2026-10-10' }],
+    count: 1,
+  });
+  billingModel.findUnrecoveredCautions.mockResolvedValue({
+    items: [{ line_id: 11, file_id: 6, number: 'DEB2600006', client_name: 'KREW', label: 'Caution conteneur', amount: 500000, third_party_name: 'MSC', since: '2026-08-01' }],
+    count: 1,
+  });
 }
 
 beforeEach(() => {
@@ -263,13 +297,16 @@ describe('getAlerts', () => {
       ['bookings_en_retard', 'critical'],
       ['bookings_echeance_proche', 'high'],
       ['sorties_a_finaliser', 'high'],
+      ['factures_impayees', 'high'],
+      ['pieces_manquantes', 'high'],
       ['bookings_sans_echeance', 'medium'],
       ['bookings_surcharges', 'medium'],
       ['conteneurs_sans_client', 'medium'],
+      ['cautions_a_recuperer', 'medium'],
     ]);
     // Le nombre des retards vient du statut calculé de tous les bookings, pas de la liste.
     expect(result.alerts[0].count).toBe(47);
-    expect(result.total).toBe(47 + 1 + 1 + 25 + 0 + 4);
+    expect(result.total).toBe(47 + 1 + 1 + 3 + 1 + 25 + 0 + 4 + 1);
   });
 
   it('dates every item: days late, days left, days since the exit', async () => {
@@ -295,7 +332,7 @@ describe('getAlerts', () => {
     const result = await service.getAlerts(ADMIN);
     expect(result.unavailable).toEqual(['sorties_a_finaliser']);
     expect(result.alerts.map((alert) => alert.key)).not.toContain('sorties_a_finaliser');
-    expect(result.alerts).toHaveLength(5);
+    expect(result.alerts).toHaveLength(8);
     spy.mockRestore();
   });
 });
@@ -307,5 +344,83 @@ describe('getActivity', () => {
     expect(result.derniers_bookings).toEqual([{ id: 219, booking_number: 'ZUI232323' }]);
     expect(model.recentMovements).toHaveBeenCalledWith(10);
     expect(result.unavailable).toEqual([]);
+  });
+});
+
+describe('getOverview — facturation', () => {
+  it('what is owed now, and what was invoiced and received in the period compared with the previous one', async () => {
+    const { facturation } = await service.getOverview({}, ADMIN);
+
+    expect(facturation).toMatchObject({
+      reste_a_encaisser: 1800000,
+      a_rembourser: 250000,
+      dossiers_factures: 4,
+      specimens: 2,
+      facture: { current: 3000000, previous: 1000000 },
+      recu: { current: 1200000, previous: 900000 },
+      debiteurs: { items: [{ client_id: 7, name: 'KREW', code: 'CLI0007', balance: 800000, files: 2 }], count: 3 },
+    });
+    expect(billingModel.flowTotals).toHaveBeenCalledWith(bounds(PERIOD));
+    expect(billingModel.flowTotals).toHaveBeenCalledWith(bounds(PREVIOUS));
+    expect(billingModel.topDebtors).toHaveBeenCalledWith(5);
+  });
+
+  it('invoiced and received on the same steps as the movements, zeros on quiet days', async () => {
+    const { facturation, movements } = await service.getOverview({}, ADMIN);
+
+    expect(facturation.series.unit).toBe('day');
+    expect(facturation.series.buckets).toEqual(movements.series.buckets);
+    expect(facturation.series.facture[0]).toBe(3000000);
+    expect(facturation.series.recu.at(-1)).toBe(1200000);
+    expect(facturation.series.facture.slice(1).every((value) => value === 0)).toBe(true);
+    expect(billingModel.flowSeries).toHaveBeenCalledWith(bounds(PERIOD), 'day');
+  });
+
+  it('is never served from the cache: a receipt or an invoice shows at once', async () => {
+    await service.getOverview({}, ADMIN);
+    await service.getOverview({}, ADMIN);
+
+    expect(billingModel.balances).toHaveBeenCalledTimes(2);
+    expect(model.yardBreakdown).toHaveBeenCalledTimes(1);
+  });
+
+  it('is read by every role that reads billing, and by no other', async () => {
+    expect(await service.getOverview({}, VIEWER)).toHaveProperty('facturation');
+    expect(await service.getOverview({}, { id: 9, role: 'inconnu', is_active: true })).not.toHaveProperty('facturation');
+  });
+});
+
+describe('getAlerts — facturation', () => {
+  it('uses the thresholds of the Settings and dates every file, opened from its number', async () => {
+    const { alerts } = await service.getAlerts(ADMIN);
+    const byKey = Object.fromEntries(alerts.map((alert) => [alert.key, alert]));
+
+    expect(settingsService.getCurrent).toHaveBeenCalledWith('alert_thresholds', '2026-10-24');
+    expect(billingModel.findUnpaid).toHaveBeenCalledWith('2026-09-24', 20);
+    expect(billingModel.findMissingReceipts).toHaveBeenCalledWith('2026-10-17', 20);
+    expect(billingModel.findUnrecoveredCautions).toHaveBeenCalledWith('2026-08-25', 20);
+
+    expect(byKey.factures_impayees).toMatchObject({ count: 3, days: 30 });
+    expect(byKey.factures_impayees.items[0]).toEqual({
+      id: 4,
+      file_id: 4,
+      number: 'DEB2600004',
+      client_name: 'KREW',
+      balance: 800000,
+      oldest_invoice_on: '2026-09-01',
+      days_overdue: 53,
+    });
+    expect(byKey.pieces_manquantes).toMatchObject({ count: 1, days: 7 });
+    expect(byKey.pieces_manquantes.items[0]).toMatchObject({ id: 5, file_id: 5, missing_count: 2, days_waiting: 14 });
+    expect(byKey.cautions_a_recuperer).toMatchObject({ count: 1, days: 60 });
+    expect(byKey.cautions_a_recuperer.items[0]).toMatchObject({ id: 11, file_id: 6, amount: 500000, days_held: 84 });
+  });
+
+  it('is never served from the cache either', async () => {
+    await service.getAlerts(ADMIN);
+    await service.getAlerts(ADMIN);
+
+    expect(billingModel.findUnpaid).toHaveBeenCalledTimes(2);
+    expect(model.pendingExits).toHaveBeenCalledTimes(1);
   });
 });

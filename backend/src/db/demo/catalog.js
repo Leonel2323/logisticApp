@@ -231,29 +231,6 @@ const CANCEL_REASONS = [
   'Chauffeur remplacé au dernier moment, sortie ressaisie.',
 ];
 
-// Stations-service : en ville et sur les corridors.
-const STATIONS_DOUALA = ['Tradex Bonabéri', 'TotalEnergies Akwa', 'MRS Ndokoti', 'Tradex Bassa', 'OLA Energy Village', 'Neptune Oil Bonabéri'];
-const STATIONS_ROUTE = {
-  kribi: ['Tradex Edéa', 'TotalEnergies Kribi'],
-  yaounde: ['Tradex Edéa', 'TotalEnergies Mvan'],
-  mbalmayo: ['TotalEnergies Mvan'],
-  bafoussam: ['Tradex Bafoussam', 'TotalEnergies Mbouda'],
-  dschang: ['Tradex Bafoussam'],
-  foumban: ['Tradex Bafoussam'],
-  bamenda: ['TotalEnergies Bamenda'],
-  bertoua: ['Tradex Bertoua', 'TotalEnergies Ayos'],
-  garoua: ['TotalEnergies Ngaoundéré', 'Tradex Garoua'],
-  ndjamena: ['TotalEnergies Ngaoundéré', 'Tradex Garoua', 'Station Kousséri'],
-  moundou: ['TotalEnergies Ngaoundéré', 'Station Touboro'],
-  sarh: ['TotalEnergies Ngaoundéré', 'Station Moundou Centre'],
-  bangui: ['Tradex Bertoua', 'Station Garoua-Boulaï', 'Station Baboua'],
-};
-// Stations hors réseau (prix au litre anormal sur un corridor).
-const STATIONS_OFF_NETWORK = ['Revendeur Garoua-Boulaï', 'Dépôt informel Kousséri'];
-
-// Prix public du gasoil au Cameroun (FCFA / litre).
-const DIESEL_PRICE = 828;
-
 module.exports = {
   CLIENTS,
   CLIENT_GOODS,
@@ -272,8 +249,4 @@ module.exports = {
   CUSTOMS_VISITS,
   EXIT_NOTES,
   CANCEL_REASONS,
-  STATIONS_DOUALA,
-  STATIONS_ROUTE,
-  STATIONS_OFF_NETWORK,
-  DIESEL_PRICE,
 };

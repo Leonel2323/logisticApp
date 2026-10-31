@@ -1,6 +1,8 @@
 const db = require('../config/db');
 const { pageOf, pagination, escapeLike } = require('../utils/pagination');
-const { toAmount } = require('../services/billingMath');
+const { toAmount, paymentSituation } = require('../services/billingMath');
+const { facetCounts } = require('../utils/facetCounts');
+const { FILE_STATUSES } = require('../constants/billing');
 
 // Dossiers DEB, leurs conteneurs et leurs lignes. Accès aux données seulement : les règles (rattachement,
 // statut, nature, pièces) sont dans billingFileService et billingLineRules, et imposées aussi en base.
@@ -52,10 +54,16 @@ const LINE_COLUMNS = [
   'l.receipt_type',
   'l.receipt_ref',
   'l.paid_from',
+  'l.invoice_id',
   'l.created_by',
   'l.created_at',
   'l.updated_at',
 ];
+
+// Encaissements non annulés d'une sorte, et factures émises du dossier (situation de paiement de la liste).
+const receiptsSql = (kind) =>
+  `(SELECT COALESCE(sum(r.amount), 0) FROM client_receipts r WHERE r.file_id = f.id AND r.kind = '${kind}' AND r.reversed_at IS NULL)`;
+const INVOICED_SQL = "(SELECT COALESCE(sum(i.gross_total), 0) FROM invoices i WHERE i.file_id = f.id AND i.status = 'emise')";
 
 const amountOrNull = (value) => (value == null ? null : toAmount(value));
 
@@ -95,11 +103,41 @@ function applyFilters(query, { search, status, client_id: clientId, booking_id: 
 const joined = (trx = db) =>
   trx(`${TABLE} as f`).join('clients as c', 'c.id', 'f.client_id').leftJoin('bookings as b', 'b.id', 'f.booking_id');
 
-/** Liste : dossier, client, booking, nombre de lignes, réel justifié et lignes en attente de justificatif. */
+// Ligne de liste : montants convertis une fois, situation de paiement calculée (jamais stockée).
+function presentListRow({ invoiced_total: invoiced, provisions_total: provisions, settlements_total: settlements, refunds_total: refunds, ...row }) {
+  return {
+    ...presentFile(row),
+    actual_total: toAmount(row.actual_total),
+    payment: paymentSituation({ fileStatus: row.status, invoiced, provisions, settlements, refunds }),
+  };
+}
+
+/**
+ * Ce que les dossiers filtrés doivent encore ou se voient devoir : reste à encaisser (dossiers facturés)
+ * et à rembourser (facturés ou annulés), même règle que la situation de paiement et le tableau de bord.
+ */
+async function balancesOf(filters) {
+  const paid = `(${receiptsSql('provision')} + ${receiptsSql('reglement')} - ${receiptsSql('remboursement')})`;
+  const perFile = applyFilters(joined(), filters).select('f.status', db.raw(`${INVOICED_SQL} AS invoiced`), db.raw(`${paid} AS paid`));
+  const row = await db
+    .from(perFile.as('per_file'))
+    .first(
+      db.raw("COALESCE(sum(GREATEST(invoiced - paid, 0)) FILTER (WHERE status = 'facture'), 0) AS to_collect"),
+      db.raw("COALESCE(sum(GREATEST(paid - invoiced, 0)) FILTER (WHERE status IN ('facture', 'annule')), 0) AS to_refund")
+    );
+  return { to_collect: toAmount(row.to_collect), to_refund: toAmount(row.to_refund) };
+}
+
+/**
+ * Liste : dossier, client, booking, nombre de lignes, réel justifié et lignes en attente de justificatif ;
+ * `counts` par statut, sous les autres filtres (cartes de filtrage) ; `balances` sous tous les filtres.
+ */
 async function findPaginated(filters = {}) {
   const { page, limit, offset } = pageOf(filters);
-  const [{ count }, rows] = await Promise.all([
+  const [{ count }, counts, balances, rows] = await Promise.all([
     applyFilters(joined(), filters).count({ count: '*' }).first(),
+    facetCounts(applyFilters(joined(), { ...filters, status: undefined }), 'f.status', FILE_STATUSES),
+    balancesOf(filters),
     applyFilters(joined(), filters)
       .select(
         ...FILE_COLUMNS,
@@ -109,7 +147,11 @@ async function findPaginated(filters = {}) {
         'b.booking_number',
         db.raw(`(SELECT count(*) FROM ${LINES} l WHERE l.file_id = f.id)::int AS lines_count`),
         db.raw(`(SELECT COALESCE(sum(l.actual_amount), 0) FROM ${LINES} l WHERE l.file_id = f.id AND ${JUSTIFIED_SQL}) AS actual_total`),
-        db.raw(`(SELECT count(*) FROM ${LINES} l WHERE l.file_id = f.id AND NOT ${JUSTIFIED_SQL})::int AS pending_count`)
+        db.raw(`(SELECT count(*) FROM ${LINES} l WHERE l.file_id = f.id AND NOT ${JUSTIFIED_SQL})::int AS pending_count`),
+        db.raw(`${INVOICED_SQL} AS invoiced_total`),
+        db.raw(`${receiptsSql('provision')} AS provisions_total`),
+        db.raw(`${receiptsSql('reglement')} AS settlements_total`),
+        db.raw(`${receiptsSql('remboursement')} AS refunds_total`)
       )
       .orderBy([
         { column: 'f.opened_on', order: 'desc' },
@@ -119,8 +161,10 @@ async function findPaginated(filters = {}) {
       .offset(offset),
   ]);
   return {
-    data: rows.map((row) => ({ ...presentFile(row), actual_total: toAmount(row.actual_total) })),
+    data: rows.map(presentListRow),
     pagination: pagination(page, limit, count),
+    counts,
+    balances,
   };
 }
 
@@ -144,6 +188,7 @@ async function findLines(fileId, trx = db) {
   const rows = await trx(`${LINES} as l`)
     .join('billing_items as i', 'i.id', 'l.item_id')
     .leftJoin('third_parties as t', 't.id', 'l.third_party_id')
+    .leftJoin('invoices as inv', 'inv.id', 'l.invoice_id')
     .where('l.file_id', fileId)
     .select(
       ...LINE_COLUMNS,
@@ -153,24 +198,28 @@ async function findLines(fileId, trx = db) {
       'i.account_number',
       'i.allowed_receipt_types',
       't.code as third_party_code',
-      't.name as third_party_name'
+      't.name as third_party_name',
+      'inv.number as invoice_number'
     )
     .orderByRaw("CASE l.nature WHEN 'prestation' THEN 1 WHEN 'debours' THEN 2 ELSE 3 END, l.id");
   return rows.map(presentLine);
 }
 
-/** Fiche : dossier, client, booking (même supprimé, signalé), conteneurs et lignes. null si introuvable. */
-async function findDetail(id) {
-  const file = await findById(id);
+/**
+ * Fiche : dossier, client (avec son identité légale, exigée à la facturation), booking (même supprimé,
+ * signalé), conteneurs et lignes. null si introuvable. Dans une transaction, les lectures se suivent.
+ */
+async function findDetail(id, trx = db) {
+  const file = await findById(id, trx);
   if (!file) return null;
-  const [client, booking, containers, lines] = await Promise.all([
-    db('clients').where({ id: file.client_id }).first('id', 'code', 'name', 'type', 'niu', 'rccm'),
-    file.booking_id
-      ? db('bookings').where({ id: file.booking_id }).first('id', 'booking_number', 'shipping_company', 'deleted_at')
-      : null,
-    findContainers(id),
-    findLines(id),
-  ]);
+  const client = await trx('clients')
+    .where({ id: file.client_id })
+    .first('id', 'code', 'name', 'type', 'niu', 'rccm', 'cni_number', 'phone', 'email', 'city', 'street');
+  const booking = file.booking_id
+    ? await trx('bookings').where({ id: file.booking_id }).first('id', 'booking_number', 'shipping_company', 'deleted_at')
+    : null;
+  const containers = await findContainers(id, trx);
+  const lines = await findLines(id, trx);
   return { ...file, client, booking: booking ?? null, containers, lines };
 }
 

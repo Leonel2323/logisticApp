@@ -31,7 +31,7 @@ vi.mock('../../services/exportService', () => ({
 vi.mock('../../utils/pdfFiles', () => ({ downloadBlob: h.downloadBlob }));
 
 const NOW = new Date('2026-10-24T10:00:00.000Z');
-const ALL = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read', 'fuel:read'];
+const ALL = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read'];
 const EXPORTS = [
   {
     id: 11,
@@ -194,10 +194,10 @@ describe('Mes téléchargements — liste', () => {
 
   it('invites to export from the modules when there is nothing yet', async () => {
     h.getExports.mockResolvedValue({ exports: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
-    renderPage({ permissions: ['bookings:read', 'fuel:read'] });
+    renderPage({ permissions: ['bookings:read', 'drivers:read'] });
     expect(await screen.findByRole('heading', { name: 'Aucun téléchargement pour le moment' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bookings' })).toHaveAttribute('href', '/bookings');
-    expect(screen.getByRole('link', { name: 'Carburant' })).toHaveAttribute('href', '/fuel');
+    expect(screen.getByRole('link', { name: 'Chauffeurs' })).toHaveAttribute('href', '/drivers');
     expect(screen.queryByRole('link', { name: 'Conteneurs' })).toBeNull();
   });
 

@@ -9,15 +9,15 @@ Plateforme de gestion logistique portuaire pour **SOBRO SARL** (Douala, Cameroun
 | Frontend      | React + Vite + Tailwind CSS               |
 | Backend       | Node.js + Express + Knex (MVC)            |
 | Base de données | PostgreSQL (Supabase)                   |
-| IA Lite       | FastAPI + Prophet + Isolation Forest      |
+| IA Lite       | FastAPI (assistant ChatBrain, Gemini)     |
 
 ## Structure du monorepo
 
 ```
 logisticApp/
-├── frontend/      # SPA React (login, dashboard, bookings, containers, clients, vehicles, drivers, fuel)
+├── frontend/      # SPA React (login, dashboard, bookings, containers, clients, vehicles, drivers, facturation)
 ├── backend/       # API Express (auth JWT, CRUD métiers, validation Joi)
-├── ai-service/    # Microservice FastAPI (prédictions & détection d'anomalies)
+├── ai-service/    # Microservice FastAPI (ChatBrain : assistant de consultation)
 └── .claude/       # Configuration Claude Code pour ce dépôt
 ```
 
@@ -58,7 +58,6 @@ uvicorn main:app --reload
 - **Clients** — gestion des clients/transitaires
 - **Vehicles** — flotte de véhicules
 - **Drivers** — chauffeurs
-- **Fuel** — transactions de carburant (+ détection d'anomalies IA)
 - **Import Excel** — reprise des données existantes (voir ci-dessous)
 
 ## Import des données Excel

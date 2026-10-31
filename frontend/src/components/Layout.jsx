@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useIsFetching } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { initials, roleLabel } from '../utils/access';
 import ErrorBoundary from './ErrorBoundary';
+import AssistantPanel from './assistant/AssistantPanel';
 import {
+  AssistantIcon,
   BellIcon,
   BuildingIcon,
   CalendarIcon,
+  ChevronDownIcon,
   ContainerIcon,
   DashboardIcon,
   DocumentIcon,
-  FuelIcon,
+  ReceiptIcon,
   IdCardIcon,
   LogOutIcon,
   PanelLeftIcon,
@@ -44,6 +48,7 @@ const GROUPS = [
     key: 'billing',
     links: [
       { to: '/facturation/dossiers', labelKey: 'links.billingFiles', permission: 'billing:read', icon: DocumentIcon },
+      { to: '/facturation/factures', labelKey: 'links.invoices', permission: 'invoices:read', icon: ReceiptIcon },
       { to: '/facturation/catalogue', labelKey: 'links.billingItems', permission: 'billing_items:read', icon: TagIcon },
       { to: '/facturation/tiers', labelKey: 'links.thirdParties', permission: 'third_parties:read', icon: BuildingIcon },
       { to: '/facturation/parametres', labelKey: 'links.billingSettings', permission: 'settings:read', icon: SettingsIcon },
@@ -54,7 +59,6 @@ const GROUPS = [
     links: [
       { to: '/vehicles', labelKey: 'links.vehicles', permission: 'vehicles:read', icon: TruckIcon },
       { to: '/drivers', labelKey: 'links.drivers', permission: 'drivers:read', icon: IdCardIcon },
-      { to: '/fuel', labelKey: 'links.fuel', permission: 'fuel:read', icon: FuelIcon },
     ],
   },
   {
@@ -68,6 +72,10 @@ const GROUPS = [
 
 // Barre latérale réduite à un rail d'icônes (grand écran) : choix mémorisé sur cet appareil.
 const COLLAPSED_KEY = 'sobro:sidebar-collapsed';
+// Groupes du menu fermés par l'utilisateur (titres déroulants) : choix mémorisé sur cet appareil.
+const CLOSED_GROUPS_KEY = 'sobro:nav-closed-groups';
+// Barre de chargement : affichée seulement si l'attente dépasse ce délai (pas de flash).
+const LOADING_BAR_DELAY_MS = 150;
 // Raccourci « G puis D » : délai laissé entre les deux touches.
 const SHORTCUT_DELAY_MS = 1500;
 
@@ -87,6 +95,27 @@ function writeCollapsed(collapsed) {
   }
 }
 
+function readClosedGroups() {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(CLOSED_GROUPS_KEY));
+    return Array.isArray(stored) ? stored.filter((key) => GROUPS.some((group) => group.key === key)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeClosedGroups(keys) {
+  try {
+    window.localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify(keys));
+  } catch {
+    // Stockage refusé : le choix vaut pour la page en cours seulement.
+  }
+}
+
+/** Groupe qui contient la page courante (lien exact ou sous-page). */
+const groupOf = (pathname) =>
+  GROUPS.find((group) => group.links.some((link) => pathname === link.to || pathname.startsWith(`${link.to}/`)))?.key;
+
 // Champ de saisie : les touches y sont du texte, jamais un raccourci.
 const isTyping = (target) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -96,9 +125,10 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 const MAIN_ID = 'contenu';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70';
 // Rail réduit : le libellé devient une infobulle à droite de l'icône (survol ou focus clavier). Il reste
-// dans le lien, donc lu par les lecteurs d'écran.
+// dans le lien, donc lu par les lecteurs d'écran. Position fixe (hauteur `--rail-y` posée par `placeRailTooltip`) :
+// le menu défile sans couper l'infobulle.
 const RAIL_TOOLTIP =
-  'pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none';
+  'pointer-events-none fixed left-21 top-(--rail-y) z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none';
 
 function MenuIcon() {
   return (
@@ -139,6 +169,48 @@ function NotificationBell({ unreadCount }) {
       )}
     </NavLink>
   );
+}
+
+// Assistant de consultation : bouton-icône dans la barre du haut (mobile), élément du bas de la barre latérale
+// (grand écran, infobulle quand le rail est réduit). Le nom visible reste le nom accessible.
+function AssistantButton({ open, onOpen, sidebar = false, collapsed = false }) {
+  const { t } = useTranslation('assistant');
+  if (sidebar) {
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={onOpen}
+        className={`group relative flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg text-left text-sm font-medium text-slate-200 transition-colors hover:bg-white/5 hover:text-white ${
+          collapsed ? 'justify-center' : 'px-3'
+        } ${FOCUS_RING}`}
+      >
+        <AssistantIcon className="h-5 w-5" />
+        <ItemLabel collapsed={collapsed}>{t('title')}</ItemLabel>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      aria-label={t('open')}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={onOpen}
+      className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${FOCUS_RING}`}
+    >
+      <AssistantIcon className="h-5 w-5" />
+    </button>
+  );
+}
+
+/** Survol ou focus dans le rail : place l'infobulle à la hauteur du milieu de l'élément visé. */
+function placeRailTooltip(event) {
+  const item = event.target.closest?.('.group');
+  if (!item) return;
+  const { top, height } = item.getBoundingClientRect();
+  item.style.setProperty('--rail-y', `${top + height / 2}px`);
 }
 
 /** Libellé d'un élément du menu : texte normal, ou infobulle quand le rail est réduit. */
@@ -182,33 +254,84 @@ function NavItem({ link, collapsed, onNavigate }) {
   );
 }
 
-// Les groupes n'ont pas de titre visible (place gagnée) : un trait fin les sépare, et leur nom reste
-// annoncé par les lecteurs d'écran.
-function NavGroups({ groups, collapsed = false, onNavigate }) {
+// Un groupe : un trait fin le sépare du précédent ; menu déployé, son titre est un bouton déroulant
+// qui l'ouvre ou le ferme. Dans le rail d'icônes, pas de titre : toutes les icônes restent visibles.
+function NavGroup({ group, collapsed, open, onToggle, onNavigate }) {
   const { t } = useTranslation('nav');
+  const listId = useId();
+  const titled = group.key !== 'home';
+  const toggleable = titled && !collapsed;
   return (
     <div>
-      {groups.map((group) => {
-        const titled = group.key !== 'home';
-        return (
-          <div key={group.key}>
-            {titled && <div aria-hidden="true" data-testid="nav-separator" className="mx-3 my-3 h-px bg-white/10" />}
-            <ul className="space-y-0.5" aria-label={titled ? t(`groups.${group.key}`) : undefined}>
-              {group.links.map((link) => (
-                <li key={link.to}>
-                  <NavItem link={link} collapsed={collapsed} onNavigate={onNavigate} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      {titled && <div aria-hidden="true" data-testid="nav-separator" className={`mx-3 h-px bg-white/10 ${toggleable ? 'mt-3 mb-1' : 'my-3'}`} />}
+      {toggleable && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => onToggle(group.key)}
+          className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 text-left text-xs font-semibold tracking-wide text-slate-400 uppercase transition-colors hover:bg-white/5 hover:text-slate-200 ${FOCUS_RING}`}
+        >
+          {t(`groups.${group.key}`)}
+          <ChevronDownIcon className={`h-4 w-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? '' : '-rotate-90'}`} />
+        </button>
+      )}
+      <ul id={listId} hidden={toggleable && !open} className="space-y-0.5" aria-label={titled ? t(`groups.${group.key}`) : undefined}>
+        {group.links.map((link) => (
+          <li key={link.to}>
+            <NavItem link={link} collapsed={collapsed} onNavigate={onNavigate} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NavGroups({ groups, collapsed = false, closedGroups, onToggleGroup, onNavigate }) {
+  return (
+    <div>
+      {groups.map((group) => (
+        <NavGroup
+          key={group.key}
+          group={group}
+          collapsed={collapsed}
+          open={!closedGroups.includes(group.key)}
+          onToggle={onToggleGroup}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Fine barre en haut de l'écran pendant qu'une page attend ses premières données (ouverture,
+ * période changée) : elle avance vite puis ralentit, ce qui rend l'attente plus courte à l'œil.
+ * Jamais pour une relecture en arrière-plan d'une donnée déjà affichée. Décorative : les pages
+ * annoncent elles-mêmes leur chargement (aria-busy, squelettes).
+ */
+function PageLoadingBar() {
+  const waiting = useIsFetching({ predicate: (query) => query.state.data === undefined });
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setVisible(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setVisible(true), LOADING_BAR_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  if (!visible) return null;
+  return (
+    <div data-testid="page-loading" aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-60 h-0.75 bg-sky-500/15">
+      <div className="h-full w-[90%] rounded-r-full bg-sky-500 transition-[width] duration-[8s] ease-out starting:w-[8%] motion-reduce:transition-none" />
     </div>
   );
 }
 
 /** Nom de l'application : ramène au tableau de bord (avec la période choisie). */
-function Brand({ collapsed = false, compact = false }) {
+// `short` : barre du haut sur petit écran, « Logistics » laisse la place aux boutons (assistant, cloche, profil).
+function Brand({ collapsed = false, compact = false, short = false }) {
   const { t } = useTranslation('nav');
   return (
     <Link
@@ -224,7 +347,7 @@ function Brand({ collapsed = false, compact = false }) {
       </span>
       {!collapsed && (
         <span className={`min-w-0 truncate font-semibold tracking-tight ${compact ? 'text-base' : 'text-[15px]'}`}>
-          FORTRANS <span className="font-normal text-slate-400">Logistics</span>
+          FORTRANS <span className={`font-normal text-slate-400 ${short ? 'max-sm:hidden' : ''}`}>Logistics</span>
         </span>
       )}
     </Link>
@@ -283,7 +406,10 @@ export default function Layout() {
   const drawerId = useId();
   const sidebarNavId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Le groupe de la page courante n'est jamais fermé : la page reste repérable dans le menu.
+  const [closedGroups, setClosedGroups] = useState(() => readClosedGroups().filter((key) => key !== groupOf(location.pathname)));
   const menuButtonRef = useRef(null);
   const closeButtonRef = useRef(null);
   const mainRef = useRef(null);
@@ -291,6 +417,9 @@ export default function Layout() {
   const pendingG = useRef(0);
 
   const { unreadCount } = useNotifications();
+  const canAsk = can('assistant:read');
+  const openAssistant = () => setAssistantOpen(true);
+  const closeAssistant = useCallback(() => setAssistantOpen(false), []);
   const visibleGroups = GROUPS.map((group) => ({ ...group, links: group.links.filter((link) => !link.permission || can(link.permission)) })).filter(
     (group) => group.links.length > 0
   );
@@ -300,6 +429,24 @@ export default function Layout() {
       writeCollapsed(!current);
       return !current;
     });
+
+  const toggleGroup = (key) =>
+    setClosedGroups((current) => {
+      const next = current.includes(key) ? current.filter((closed) => closed !== key) : [...current, key];
+      writeClosedGroups(next);
+      return next;
+    });
+
+  // Page ouverte depuis ailleurs (lien, raccourci) dans un groupe fermé : le groupe s'ouvre.
+  useEffect(() => {
+    const active = groupOf(location.pathname);
+    setClosedGroups((current) => {
+      if (!current.includes(active)) return current;
+      const next = current.filter((key) => key !== active);
+      writeClosedGroups(next);
+      return next;
+    });
+  }, [location.pathname]);
 
   const closeMenu = useCallback(() => {
     setMenuOpen(false);
@@ -355,6 +502,16 @@ export default function Layout() {
     };
   }, [menuOpen, closeMenu]);
 
+  // Assistant ouvert : la page derrière ne défile plus.
+  useEffect(() => {
+    if (!assistantOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [assistantOpen]);
+
   // Passage en grand écran (rotation, redimensionnement) : le tiroir n'a plus lieu d'être.
   useEffect(() => {
     if (!window.matchMedia) return undefined;
@@ -383,6 +540,7 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-dvh bg-slate-50">
+      <PageLoadingBar />
       <a
         href={`#${MAIN_ID}`}
         className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:flex focus:min-h-11 focus:items-center focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-slate-900 focus:shadow"
@@ -394,6 +552,8 @@ export default function Layout() {
       <aside
         aria-label={t('sidebar')}
         data-collapsed={collapsed ? 'true' : 'false'}
+        onPointerOver={collapsed ? placeRailTooltip : undefined}
+        onFocus={collapsed ? placeRailTooltip : undefined}
         className={`hidden bg-slate-900 text-white lg:sticky lg:top-0 lg:z-20 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:transition-[width] lg:duration-200 lg:ease-out motion-reduce:lg:transition-none ${
           collapsed ? 'lg:w-18' : 'lg:w-64'
         }`}
@@ -405,11 +565,17 @@ export default function Layout() {
         <nav
           id={sidebarNavId}
           aria-label={t('mainNavigation')}
-          className={`flex-1 px-2 py-3 ${collapsed ? 'overflow-visible' : 'overflow-y-auto'}`}
+          // Défilement sous le pointeur ou le focus : l'infobulle suit son élément.
+          onScroll={collapsed ? (event) => placeRailTooltip({ target: event.currentTarget.querySelector('.group:hover, .group:focus-visible') ?? event.currentTarget }) : undefined}
+          // Rail : gouttière des deux côtés, pour que la barre de défilement ne décentre pas les icônes.
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 [scrollbar-color:rgb(255_255_255/0.2)_transparent] [scrollbar-width:thin] ${
+            collapsed ? 'px-0.5 [scrollbar-gutter:stable_both-edges]' : 'px-2'
+          }`}
         >
-          <NavGroups groups={visibleGroups} collapsed={collapsed} />
+          <NavGroups groups={visibleGroups} collapsed={collapsed} closedGroups={closedGroups} onToggleGroup={toggleGroup} />
         </nav>
         <div className="space-y-1 border-t border-white/10 p-2">
+          {canAsk && <AssistantButton sidebar collapsed={collapsed} open={assistantOpen} onOpen={openAssistant} />}
           <button
             type="button"
             onClick={toggleCollapsed}
@@ -442,8 +608,9 @@ export default function Layout() {
             <MenuIcon />
           </button>
           <div className="min-w-0 flex-1">
-            <Brand compact />
+            <Brand compact short={canAsk} />
           </div>
+          {canAsk && <AssistantButton open={assistantOpen} onOpen={openAssistant} />}
           <NotificationBell unreadCount={unreadCount} />
           <NavLink
             to="/profil"
@@ -501,7 +668,7 @@ export default function Layout() {
               </button>
             </div>
             <nav aria-label={t('menuNavigation')} className="flex-1 overflow-y-auto px-2 py-3">
-              <NavGroups groups={visibleGroups} onNavigate={() => setMenuOpen(false)} />
+              <NavGroups groups={visibleGroups} closedGroups={closedGroups} onToggleGroup={toggleGroup} onNavigate={() => setMenuOpen(false)} />
             </nav>
             <div className="space-y-1 border-t border-white/10 p-2">
               <AccountLink user={user} onNavigate={() => setMenuOpen(false)} />
@@ -510,6 +677,8 @@ export default function Layout() {
           </div>
         </div>
       )}
+
+      {canAsk && <AssistantPanel open={assistantOpen} onClose={closeAssistant} />}
     </div>
   );
 }

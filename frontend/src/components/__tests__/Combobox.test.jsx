@@ -323,3 +323,69 @@ describe('Combobox — revue : recherche serveur, saisie libre, défilement', ()
     delete window.HTMLElement.prototype.scrollIntoView;
   });
 });
+
+describe('Combobox — liste dans une fenêtre (jamais coupée)', () => {
+  // Champ placé à `top` px du haut d'un écran de 800 px de haut, 300 px de large.
+  function placeField(top) {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top,
+      bottom: top + 44,
+      left: 100,
+      right: 400,
+      width: 300,
+      height: 44,
+      x: 100,
+      y: top,
+      toJSON: () => ({}),
+    });
+  }
+  const inDialog = (ui) => render(<div role="dialog" aria-label="Fenêtre">{ui}</div>);
+
+  it('stays on the page flow outside a dialog', async () => {
+    render(<Harness />);
+    await userEvent.click(input());
+    expect(screen.getByRole('listbox')).toHaveClass('absolute');
+    expect(screen.getByRole('listbox').style.position).toBe('');
+  });
+
+  it('floats under the field inside a dialog, still inside the dialog for assistive technologies', async () => {
+    placeField(100);
+    inDialog(<Harness />);
+    await userEvent.click(input());
+
+    const listbox = screen.getByRole('listbox');
+    expect(within(screen.getByRole('dialog')).getByRole('listbox')).toBe(listbox);
+    expect(listbox.style.position).toBe('fixed');
+    expect(listbox.style.top).toBe('148px');
+    expect(listbox.style.left).toBe('100px');
+    expect(listbox.style.width).toBe('300px');
+    expect(listbox.style.maxHeight).toBe('256px');
+    vi.restoreAllMocks();
+  });
+
+  it('opens upwards when there is not enough room below the field', async () => {
+    placeField(650);
+    inDialog(<Harness />);
+    await userEvent.click(input());
+
+    const listbox = screen.getByRole('listbox');
+    expect(listbox.style.top).toBe('');
+    expect(listbox.style.bottom).toBe('154px');
+    expect(listbox.style.maxHeight).toBe('256px');
+    vi.restoreAllMocks();
+  });
+
+  it('never exceeds the room left on screen', async () => {
+    placeField(200);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(300);
+    inDialog(<Harness />);
+    await userEvent.click(input());
+
+    // Écran de 300 px : 44 px libres dessous, 188 au-dessus (200 − 4 d'écart − 8 de marge).
+    const listbox = screen.getByRole('listbox');
+    expect(listbox.style.bottom).toBe('104px');
+    expect(listbox.style.maxHeight).toBe('188px');
+    vi.restoreAllMocks();
+  });
+});

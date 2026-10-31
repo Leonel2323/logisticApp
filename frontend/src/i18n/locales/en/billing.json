@@ -125,6 +125,13 @@
       "priceInvalid": "The price must be a whole number of francs, zero or more.",
       "natureRequired": "Choose a nature.",
       "accountRequired": "Choose an account of the expected class."
+    },
+    "cards": {
+      "label": "Filter the catalogue by nature",
+      "all": "All",
+      "prestation": "Services",
+      "debours": "Disbursements",
+      "caution": "Deposits"
     }
   },
   "thirdParties": {
@@ -282,8 +289,6 @@
     "emptyReadOnly": "No file has been opened yet.",
     "createLabel": "Open a file",
     "filters": {
-      "status": "Status",
-      "allStatuses": "All statuses",
       "client": "Client"
     },
     "columns": {
@@ -293,7 +298,8 @@
       "openedOn": "Opened on",
       "lines": "Lines",
       "actual": "Justified actual",
-      "status": "Status"
+      "status": "Status",
+      "payment": "Payment"
     },
     "pending_one": "{{count}} missing document",
     "pending_other": "{{count}} missing documents",
@@ -301,7 +307,14 @@
     "noLine": "No line",
     "legacy": "Former no. {{ref}}",
     "noBooking": "No booking",
-    "openLabel": "Open file {{number}}"
+    "openLabel": "Open file {{number}}",
+    "cards": {
+      "label": "Filter files by status",
+      "all": "All",
+      "ouvert": "Open",
+      "facture": "Invoiced",
+      "annule": "Cancelled"
+    }
   },
   "fileDetail": {
     "notFound": "File not found",
@@ -482,5 +495,271 @@
   "bookingFile": {
     "open": "Open a file",
     "openHint": "DEB billing file attached to this booking"
+  },
+  "invoiceStatuses": {
+    "emise": "Issued",
+    "annulee": "Cancelled"
+  },
+  "invoiceKinds": {
+    "principale": "Invoice",
+    "complement_debours": "Supplementary disbursements"
+  },
+  "specimen": "Specimen",
+  "invoices": {
+    "title": "Invoices",
+    "subtitle": "Invoices issued on DEB files; SPC specimens before billing starts.",
+    "count_one": "{{count}} invoice",
+    "count_other": "{{count}} invoices",
+    "searchPlaceholder": "Invoice no., DEB no., client…",
+    "listLabel": "Invoice list",
+    "loading": "Loading invoices",
+    "empty": "No invoices",
+    "emptyFiltered": "No invoice matches these filters.",
+    "emptyText": "No invoice has been issued yet. An invoice is issued from the page of a file.",
+    "filters": {
+      "kind": "Kind",
+      "allKinds": "All kinds",
+      "series": "Series",
+      "allSeries": "All series",
+      "real": "Real invoices (FAC)",
+      "specimens": "Specimens (SPC)"
+    },
+    "columns": {
+      "number": "Invoice no.",
+      "client": "Client",
+      "file": "File",
+      "issuedOn": "Issued on",
+      "total": "Total amount",
+      "net": "Net due",
+      "status": "Status"
+    },
+    "openLabel": "Open invoice {{number}}",
+    "cards": {
+      "label": "Filter invoices by status",
+      "all": "All",
+      "emise": "Issued",
+      "annulee": "Cancelled"
+    }
+  },
+  "invoiceDetail": {
+    "notFound": "Invoice not found",
+    "notFoundText": "This invoice does not exist or the address is wrong.",
+    "backToList": "Back to the list",
+    "loading": "Loading the invoice",
+    "issuedOn": "Issued on {{date}}",
+    "issuedBy": "by {{name}}",
+    "file": "File {{number}}",
+    "specimenBanner": "Specimen — no value",
+    "specimenText": "Test invoice issued before billing started ({{date}}). It has its own number series (SPC) and no value.",
+    "exampleIdentity": "Issued with the example legal identity of SOBRO (values to complete in Settings).",
+    "cancelledBanner": "Invoice cancelled on {{date}}",
+    "cancelledBy": "by {{name}}",
+    "download": "Download the PDF",
+    "downloading": "Downloading…",
+    "print": "Print",
+    "printing": "Preparing…",
+    "downloadAria": "Download invoice {{number}} as PDF",
+    "printAria": "Print invoice {{number}}",
+    "cancel": "Cancel the invoice",
+    "cancelTitle": "Cancel invoice {{number}}?",
+    "cancelText": "Cancelling is final: the number stays assigned and visible. The invoiced lines can be changed and invoiced again; the file of a main invoice opens again.",
+    "cancelReason": "Cancellation reason",
+    "cancelled": "Invoice {{number}} cancelled.",
+    "client": "Client",
+    "clientCode": "Client code",
+    "niu": "Tax ID (NIU)",
+    "rccm": "Trade register (RCCM)",
+    "cni": "ID card no.",
+    "services": "Services",
+    "outlays": "Disbursements",
+    "cautions": "Deposits",
+    "columns": {
+      "label": "Description",
+      "quantity": "Qty",
+      "unitPrice": "Unit price excl. VAT",
+      "amount": "Amount",
+      "thirdParty": "Paid to",
+      "receipt": "Supporting document"
+    },
+    "totals": {
+      "title": "Amounts",
+      "servicesHt": "Services excl. VAT",
+      "vat": "VAT {{rate}} %",
+      "servicesTtc": "Services incl. VAT",
+      "outlays": "Disbursements",
+      "cautions": "Deposits",
+      "gross": "Invoice total",
+      "provisions": "Advance payments received",
+      "net": "Net amount due",
+      "refund": "To be refunded to the client"
+    },
+    "frozenNote": "Amounts, VAT rate and identities frozen at issue: the invoice no longer changes.",
+    "settlement": {
+      "title": "File settlement",
+      "scope": "All the invoices of file {{number}}.",
+      "booking": "Booking",
+      "noBooking": "No booking",
+      "invoiced": "Invoiced",
+      "received": "Received",
+      "balance": "Left to pay",
+      "refundDue": "To refund to the client",
+      "nothing": "Nothing to settle.",
+      "open": "See the receipts of the file"
+    }
+  },
+  "issue": {
+    "button": "Issue the invoice",
+    "buttonComplement": "Issue a supplement",
+    "title": "Issue the invoice of file {{number}}",
+    "titleComplement": "Supplementary disbursement invoice — {{number}}",
+    "loading": "Preparing the preview",
+    "specimen": "Test mode: this will be a specimen (SPC series), with no value, until billing starts on {{date}}.",
+    "real": "Real invoice (FAC series): its number is final; a mistake is corrected by a cancellation with a reason.",
+    "client": "Addressed to {{name}}",
+    "linesCount_one": "{{count}} invoiced line",
+    "linesCount_other": "{{count}} invoiced lines",
+    "blockersTitle": "The invoice cannot be issued yet",
+    "unjustified_one": "{{count}} line without supporting document:",
+    "unjustified_other": "{{count}} lines without supporting document:",
+    "unjustifiedHint": "Justify or remove them from the file.",
+    "noLines": "No line to invoice.",
+    "noLinesComplement": "No disbursement or deposit to invoice as a supplement: add them to the file first.",
+    "clientIdentity": "Incomplete legal identity of the client: {{required}} required for a « {{category}} » client.",
+    "requiredCompany": "tax ID (NIU) and trade register (RCCM)",
+    "requiredPerson": "ID card number",
+    "completeClient": "Complete the client record",
+    "exampleTitle": "SOBRO legal identity is still an example",
+    "exampleText": "The tax ID, trade register and bank of SOBRO are still example values: they will appear as they are on the invoice. An administrator can enter them in Settings.",
+    "exampleConfirm": "I understand: issue anyway with these values",
+    "exampleRequired": "Tick the box to confirm the issue.",
+    "confirm": "Issue the invoice",
+    "confirmSpecimen": "Issue the specimen",
+    "issuing": "Issuing…",
+    "close": "Close",
+    "retry": "Try again",
+    "issued": "Invoice {{number}} issued."
+  },
+  "fileInvoices": {
+    "title": "Invoices of the file",
+    "none": "No invoice issued for this file.",
+    "open": "Open invoice {{number}}",
+    "invoicedLine": "Invoiced · {{number}}",
+    "complementHint": "Invoiced file: add here the disbursements and deposits that arrived after the invoice, then issue a supplementary invoice.",
+    "lockedHint": "Invoiced line: it no longer changes."
+  },
+  "verifyInvoice": {
+    "loading": "Checking",
+    "validTitle": "Genuine invoice",
+    "validText": "This invoice was indeed issued by {{issuer}} and is still valid.",
+    "specimenTitle": "Specimen with no value",
+    "specimenText": "This document is a test invoice issued before billing started: it has no value.",
+    "cancelledTitle": "Cancelled invoice",
+    "cancelledText": "This invoice was issued, then cancelled: it is no longer valid.",
+    "invalidTitle": "Invoice not found",
+    "invalidText": "No invoice matches this number and code. The document may be forged.",
+    "networkTitle": "Check unavailable",
+    "networkText": "The service does not answer. Try again in a moment.",
+    "retry": "Try again",
+    "number": "Invoice no.",
+    "kind": "Kind",
+    "client": "Client",
+    "file": "File",
+    "issued": "Issued on",
+    "cancelledOn": "Cancelled on",
+    "total": "Invoice total",
+    "net": "Net amount due",
+    "footer": "Only the number and code printed on the invoice allow this check."
+  },
+  "filterCards": {
+    "name": "{{label}}: {{count}}",
+    "nameShare": "{{label}}: {{count}} ({{hint}})",
+    "share": "{{percent}}% of total",
+    "loading": "{{label}}: loading…",
+    "unavailable": "{{label}}: unavailable"
+  },
+  "paymentStatuses": {
+    "a_regler": "To pay",
+    "partiel": "Partly paid",
+    "solde": "Settled",
+    "a_rembourser": "To refund"
+  },
+  "receiptKinds": {
+    "provision": "Advance",
+    "reglement": "Payment",
+    "remboursement": "Refund"
+  },
+  "paymentMethods": {
+    "especes": "Cash",
+    "virement": "Transfer",
+    "cheque": "Cheque",
+    "mobile_money": "Mobile money"
+  },
+  "receipts": {
+    "title": "Receipts",
+    "hint": "Money received from the client for this file. Nothing is written to the cash book: this tracks what is owed.",
+    "add": "Record a receipt",
+    "empty": "No receipt for this file.",
+    "by": "entered by {{name}}",
+    "summary": {
+      "invoiced": "Invoiced",
+      "received": "Received",
+      "balance": "Left to pay",
+      "refundDue": "To refund to the client",
+      "notInvoiced": "This file is not invoiced yet: its payment status will appear with the invoice.",
+      "openWithProvisions": "This file is not invoiced yet. Advances received: {{amount}}, deducted from the invoice when it is issued."
+    },
+    "reversedBadge": "Reversed",
+    "reversedOn": "Reversed on {{date}} by {{name}}: {{reason}}",
+    "reverse": "Reverse",
+    "reverseLabel": "Reverse the {{kind}} of {{amount}} dated {{date}}",
+    "reverseTitle": "Reverse this receipt?",
+    "reverseText": "The receipt stays visible, struck through, with its reason. The payment status of the file is recalculated. This cannot be undone.",
+    "reverseReason": "Reason for reversal",
+    "reversed": "Receipt reversed.",
+    "dialog": {
+      "title": "Record a receipt",
+      "description": "File {{number}} · {{client}}.",
+      "kind": "Type",
+      "kindRequired": "Choose the receipt type.",
+      "kindHint": {
+        "provision": "Advance received: deducted from the main invoice issued afterwards.",
+        "reglement": "Payment of an issued invoice.",
+        "remboursement": "Money given back to the client, at most the overpayment ({{max}})."
+      },
+      "amount": "Amount (FCFA)",
+      "amountInvalid": "Enter a whole number of CFA francs, greater than zero.",
+      "amountMax": "The refund cannot exceed {{max}}.",
+      "date": "Receipt date",
+      "dateRequired": "The receipt date is required.",
+      "dateFuture": "The date cannot be in the future.",
+      "method": "Payment method",
+      "methodPlaceholder": "Choose…",
+      "methodRequired": "Choose the payment method.",
+      "reference": "Reference",
+      "referenceHint": "Transfer, cheque or transaction number. Optional for cash.",
+      "referenceRequired": "A reference is required unless paid in cash.",
+      "note": "Note",
+      "save": "Save",
+      "saved": "{{kind}} of {{amount}} recorded."
+    }
+  },
+  "related": {
+    "title": "Billing files",
+    "loading": "Loading the files",
+    "opened_one": "{{count}} open",
+    "opened_other": "{{count}} open",
+    "invoiced_one": "{{count}} invoiced",
+    "invoiced_other": "{{count}} invoiced",
+    "cancelled_one": "{{count}} cancelled",
+    "cancelled_other": "{{count}} cancelled",
+    "toCollect": "Left to collect",
+    "toRefund": "To refund",
+    "figureName": "{{label}}: {{value}}",
+    "openedOn": "Opened on {{date}}",
+    "booking": "Booking {{number}}",
+    "seeAll_one": "See the file",
+    "seeAll_other": "See the {{count}} files",
+    "new": "New file",
+    "emptyBooking": "No billing file for this booking."
   }
 }

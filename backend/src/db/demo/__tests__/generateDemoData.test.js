@@ -4,7 +4,6 @@ const { CONTAINER_TYPES, CONTAINER_STATES, CONTAINER_CATEGORIES } = require('../
 const { PERMIT_NUMBER_PATTERN, permitFitsVehicle, effectiveStatus } = require('../../../constants/drivers');
 const { BOOKING_NUMBER_PATTERN } = require('../../../constants/bookings');
 const { DESTINATION_TYPES, EXIT_REASONS, DOCUMENT_NUMBER_PATTERN, VERIFICATION_CODE_PATTERN } = require('../../../constants/exits');
-const { CONSUMPTION_ANOMALY_RATIO, PRICE_ANOMALY_RATIO, ANOMALY_MIN_SAMPLES, PRICE_REFERENCE_DAYS } = require('../../../constants/fuel');
 const { toE164 } = require('../../../utils/phone');
 const { drivingRefusal } = require('../../../utils/driverEligibility');
 
@@ -181,11 +180,14 @@ describe('véhicules', () => {
     });
   });
 
-  it('ont un compteur égal au dernier relevé de carburant', () => {
+  it('ont un compteur entier, réaliste, qui a avancé chez ceux qui ont roulé', () => {
     data.vehicles.forEach((vehicle) => {
-      const readings = data.fuel.filter((f) => f.vehicle_ref === vehicle.ref).map((f) => f.mileage);
-      if (readings.length) expect(vehicle.mileage).toBe(Math.max(...readings));
+      expect(Number.isInteger(vehicle.mileage)).toBe(true);
+      expect(vehicle.mileage).toBeGreaterThan(5000);
+      expect(vehicle.mileage).toBeLessThan(2000000);
     });
+    const rolled = data.vehicles.filter((vehicle) => data.missions.some((m) => m.vehicle_ref === vehicle.ref && !m.cancelled_at));
+    expect(rolled.length).toBeGreaterThan(0);
   });
 });
 
@@ -452,68 +454,6 @@ describe('bons de sortie', () => {
   });
 });
 
-describe('carburant', () => {
-  const byVehicle = new Map();
-  data.fuel.forEach((f) => byVehicle.set(f.vehicle_ref, [...(byVehicle.get(f.vehicle_ref) ?? []), f]));
-  const ordered = (list) => [...list].sort((a, b) => a.transaction_date.localeCompare(b.transaction_date) || a.mileage - b.mileage);
-
-  it('respecte la saisie : quantité et montant positifs, plafonds, deux décimales, jamais dans le futur', () => {
-    expect(data.fuel.length).toBeGreaterThan(200);
-    data.fuel.forEach((f) => {
-      expect(f.quantity_liters).toBeGreaterThan(0);
-      expect(f.quantity_liters).toBeLessThanOrEqual(1000);
-      expect(f.amount).toBeGreaterThan(0);
-      expect(Math.round(f.quantity_liters * 100)).toBeCloseTo(f.quantity_liters * 100, 6);
-      expect(Math.round(f.amount * 100)).toBeCloseTo(f.amount * 100, 6);
-      expect(f.transaction_date <= TODAY).toBe(true);
-      expect(Number.isInteger(f.mileage)).toBe(true);
-      expect(f.station).toBeTruthy();
-    });
-  });
-
-  it('a un compteur qui ne recule jamais (fuelModel.assertMileageInOrder)', () => {
-    byVehicle.forEach((list) => {
-      ordered(list).forEach((f, i, all) => {
-        if (i > 0) expect(f.mileage).toBeGreaterThanOrEqual(all[i - 1].mileage);
-      });
-    });
-  });
-
-  // Verdicts de fuelModel (VERDICTS) : consommation comparée aux autres pleins du véhicule, prix du
-  // litre comparé à la flotte sur les 90 jours précédents ; jamais à la transaction elle-même.
-  const highConsumption = [];
-  const highPrice = [];
-  const all = ordered(data.fuel);
-  byVehicle.forEach((list) => {
-    const rows = ordered(list).map((f, i, arr) => ({ row: f, distance: i > 0 ? f.mileage - arr[i - 1].mileage : null }));
-    rows.forEach(({ row, distance }) => {
-      const others = rows.filter((o) => o.row !== row && o.distance > 0);
-      if (!(distance > 0) || others.length < ANOMALY_MIN_SAMPLES) return;
-      const reference = (others.reduce((s, o) => s + o.row.quantity_liters, 0) * 100) / others.reduce((s, o) => s + o.distance, 0);
-      if ((row.quantity_liters * 100) / distance > CONSUMPTION_ANOMALY_RATIO * reference) highConsumption.push(row);
-    });
-  });
-  all.forEach((row) => {
-    const from = new Date(new Date(`${row.transaction_date}T00:00:00Z`).getTime() - PRICE_REFERENCE_DAYS * 86400000).toISOString().slice(0, 10);
-    const others = all.filter((o) => o !== row && o.transaction_date >= from && o.transaction_date <= row.transaction_date);
-    if (others.length < ANOMALY_MIN_SAMPLES) return;
-    const reference = others.reduce((s, o) => s + o.amount, 0) / others.reduce((s, o) => s + o.quantity_liters, 0);
-    if (row.amount / row.quantity_liters > PRICE_ANOMALY_RATIO * reference) highPrice.push(row);
-  });
-
-  it('a une consommation réaliste et quelques anomalies détectables par les règles de l’application', () => {
-    expect(highConsumption.length).toBeGreaterThanOrEqual(2);
-    expect(highPrice.length).toBeGreaterThanOrEqual(2);
-    expect(highConsumption.length + highPrice.length).toBeLessThan(data.fuel.length * 0.03);
-  });
-
-  it('a au moins une anomalie de chaque sorte dans les 30 derniers jours (alerte du tableau de bord)', () => {
-    const recent = (row) => row.transaction_date >= '2026-09-26';
-    expect(highConsumption.some(recent)).toBe(true);
-    expect(highPrice.some(recent)).toBe(true);
-  });
-});
-
 describe('à toute heure', () => {
   // Le seed peut être lancé la nuit, au petit matin ou des mois plus tard : la photographie du jour reste juste.
   it.each(['2026-10-25T22:30:00Z', '2026-10-26T05:00:00Z', '2026-11-03T09:10:00Z', '2027-01-15T11:00:00Z'])('reste cohérent le %s', (instant) => {
@@ -521,7 +461,6 @@ describe('à toute heure', () => {
     const limit = time(instant);
     expect(set.vehicles.some((v) => v.status === 'en_mission')).toBe(true);
     expect(set.movements.every((m) => time(m.movement_datetime) <= limit)).toBe(true);
-    expect(set.fuel.every((f) => f.quantity_liters > 0 && f.quantity_liters <= 1000 && f.transaction_date <= douala(limit).slice(0, 10))).toBe(true);
     expect(set.missions.every((m) => !m.ended_at || time(m.ended_at) <= limit)).toBe(true);
     ['en_attente', 'en_cours', 'traite'].forEach((status) => expect(set.containers.some((c) => c.status === status)).toBe(true));
     set.vehicles.forEach((vehicle) => {

@@ -6,8 +6,8 @@ const NOT_FOUND = 'Libellé introuvable.';
 
 async function list(req, res, next) {
   try {
-    const { data, pagination } = await billingItemModel.findPaginated(req.query);
-    return success(res, { billing_items: data, pagination });
+    const { data, pagination, counts } = await billingItemModel.findPaginated(req.query);
+    return success(res, { billing_items: data, pagination, counts });
   } catch (err) {
     return next(err);
   }

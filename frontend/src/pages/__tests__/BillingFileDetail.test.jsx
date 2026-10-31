@@ -20,14 +20,19 @@ vi.mock('../../hooks/useBilling', () => ({
   useBillingFile,
   useCancelBillingFile: () => ({ mutate: cancelMutate, isPending: false }),
   useRemoveFileLine: () => ({ mutate: removeMutate, isPending: false }),
+  useCreateReceipt: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useReverseReceipt: () => ({ mutate: vi.fn(), isPending: false }),
 }));
-// La fenêtre de ligne a ses propres tests.
+// Les fenêtres de ligne et d'émission ont leurs propres tests.
 vi.mock('../../components/billing/BillingLineDialog', () => ({
   default: ({ open, group, line }) => (open ? <div role="dialog" aria-label={`ligne ${group} ${line?.label ?? 'nouvelle'}`} /> : null),
 }));
+vi.mock('../../components/billing/IssueInvoiceDialog', () => ({
+  default: ({ open, file }) => (open ? <div role="dialog" aria-label={`émission ${file.number}`} /> : null),
+}));
 
 const STAFF = ['billing:read', 'billing:create', 'billing:update'];
-const MANAGER = [...STAFF, 'billing:cancel'];
+const MANAGER = [...STAFF, 'billing:cancel', 'invoices:read', 'invoices:issue'];
 const asUser = (permissions) => useAuth.mockReturnValue({ can: (p) => permissions.includes(p) });
 const plain = (text) => text.replace(/[\u00a0\u202f]/g, ' ');
 const hasText = (expected) => (_, node) => Boolean(node?.textContent) && plain(node.textContent) === expected && node.children.length === 0;
@@ -101,6 +106,20 @@ beforeEach(() => {
 });
 
 describe('BillingFileDetail — fiche du dossier', () => {
+  it('shows the receipts and the payment situation of an invoiced file', () => {
+    mockFile({
+      ...FILE,
+      status: 'facture',
+      receipts: [{ id: 3, kind: 'reglement', amount: 200000, received_on: '2026-11-12', method: 'virement', reference: 'VIR-77', reversed_at: null }],
+      payment: { status: 'partiel', invoiced: 1000000, paid: 200000, balance: 800000, to_refund: 0 },
+    });
+    renderPage();
+
+    const section = screen.getByRole('region', { name: /Encaissements/ });
+    expect(within(section).getByText('Partiellement réglé')).toBeInTheDocument();
+    expect(within(section).getByText('VIR-77', { exact: false })).toBeInTheDocument();
+  });
+
   it('shows the header like the DEB statement: number, status, client, opening date, former number', () => {
     renderPage();
 
@@ -121,6 +140,24 @@ describe('BillingFileDetail — fiche du dossier', () => {
     expect(within(position).getByText('1 ligne attend sa pièce justificative')).toBeInTheDocument();
     expect(within(position).getByText('TVA 19,25 %')).toBeInTheDocument();
     expect(within(position).getByText(hasText('9 940 218 FCFA'))).toBeInTheDocument();
+  });
+
+  it('colours a variance red above the estimate and green below it, the sign saying it too', () => {
+    mockFile({
+      ...FILE,
+      lines: [
+        { ...FILE.lines[0], estimated_amount: 40000, actual_amount: 50000 },
+        { ...FILE.lines[0], id: 9, label: 'Manutention', estimated_amount: 30000, actual_amount: 25000 },
+      ],
+      summary: { ...FILE.summary, variance: -5000 },
+    });
+    renderPage();
+    const services = screen.getByRole('region', { name: /Prestations/ });
+
+    within(services).getAllByText(hasText('+10 000 FCFA')).forEach((node) => expect(node).toHaveClass('text-red-700'));
+    within(services).getAllByText(hasText('−5 000 FCFA')).forEach((node) => expect(node).toHaveClass('text-emerald-700'));
+    const position = screen.getByRole('region', { name: 'Situation du dossier' });
+    expect(within(position).getByText(hasText('−5 000 FCFA'))).toHaveClass('text-emerald-700');
   });
 
   it('lists services and outlays separately, with each receipt or the missing one', () => {
@@ -177,6 +214,66 @@ describe('BillingFileDetail — fiche du dossier', () => {
     expect(screen.queryByRole('link', { name: 'Modifier' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Ajouter/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Retirer la ligne/ })).not.toBeInTheDocument();
+  });
+
+  it('lets a manager issue the invoice of an open file, never the staff', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Émettre la facture' }));
+    expect(screen.getByRole('dialog', { name: 'émission DEB2600004' })).toBeInTheDocument();
+
+    asUser(STAFF);
+    renderPage();
+    expect(screen.getAllByRole('button', { name: 'Émettre la facture' })).toHaveLength(1);
+  });
+
+  it('reopens the issue where it was left, once the client has been completed', () => {
+    renderPage({ pathname: '/facturation/dossiers/4', state: { resumeIssue: true, from: '/facturation/dossiers' } });
+
+    expect(screen.getByRole('dialog', { name: 'émission DEB2600004' })).toBeInTheDocument();
+    // La reprise est consommée (un rechargement ne rouvre pas la fenêtre) ; l'origine de la fiche reste.
+    expect(screen.getByTestId('from')).toHaveTextContent('/facturation/dossiers');
+  });
+
+  it('never reopens the issue for an account that cannot issue', () => {
+    asUser(STAFF);
+    renderPage({ pathname: '/facturation/dossiers/4', state: { resumeIssue: true } });
+
+    expect(screen.queryByRole('dialog', { name: /émission/ })).not.toBeInTheDocument();
+  });
+
+  it('freezes the invoiced lines of an invoiced file and takes outlays only, for a complement', async () => {
+    mockFile({
+      ...FILE,
+      status: 'facture',
+      lines: [
+        { ...FILE.lines[0], invoice_id: 40, invoice_number: 'SPC2600001' },
+        { ...FILE.lines[1], invoice_id: 40, invoice_number: 'SPC2600001' },
+        { id: 5, label: 'Relevage', nature: 'debours', third_party_name: 'DIT', actual_amount: 1000, receipt_type: 'recu_terminal', receipt_ref: 'T1', justified: true, invoice_id: null },
+      ],
+      invoices: [{ id: 40, number: 'SPC2600001', kind: 'principale', status: 'emise', is_specimen: true, issued_on: '2026-11-10', gross_total: 9940218 }],
+    });
+    renderPage();
+
+    expect(screen.getAllByText('Facturée · SPC2600001').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Retirer la ligne « Liquidation »' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retirer la ligne « Droits de douane »' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Retirer la ligne « Relevage »' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Ajouter une prestation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ajouter un débours ou une caution' })).toBeInTheDocument();
+    expect(screen.getByText(/émettez une facture complémentaire/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Modifier' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Annuler le dossier' })).not.toBeInTheDocument();
+
+    const invoices = screen.getByRole('region', { name: /Factures du dossier/ });
+    expect(within(invoices).getByRole('link', { name: 'Ouvrir la facture SPC2600001' })).toHaveAttribute('href', '/facturation/factures/40');
+    await userEvent.click(screen.getByRole('button', { name: 'Émettre un complément' }));
+    expect(screen.getByRole('dialog', { name: 'émission DEB2600004' })).toBeInTheDocument();
+  });
+
+  it('offers no complement while every line of an invoiced file is invoiced', () => {
+    mockFile({ ...FILE, status: 'facture', lines: FILE.lines.map((line) => ({ ...line, invoice_id: 40, invoice_number: 'FAC2700001' })), invoices: [] });
+    renderPage();
+    expect(screen.queryByRole('button', { name: /Émettre/ })).not.toBeInTheDocument();
   });
 
   it('freezes a cancelled file and shows why', () => {

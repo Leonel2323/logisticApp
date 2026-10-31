@@ -11,8 +11,9 @@ const cache = createTtlCache({ ttlMs: CACHE_TTL_MS, maxEntries: CACHE_MAX_ENTRIE
 /**
  * Un bloc : les clés qu'il alimente (une permission chacune), ce qui fait varier son résultat
  * (`periodic` : la période) et son calcul. `load` renvoie un objet { clé: valeur }.
+ * `cached: false` : toujours recalculé (ex. facturation : un encaissement doit se voir aussitôt).
  */
-const block = (keys, permissions, { periodic = false, load }) => ({ keys, permission: permissions[keys[0]], periodic, load });
+const block = (keys, permissions, { periodic = false, cached = true, load }) => ({ keys, permission: permissions[keys[0]], periodic, cached, load });
 
 /**
  * Calcule (ou relit du cache) les blocs que l'utilisateur peut lire. Les blocs partent ensemble.
@@ -25,9 +26,9 @@ const block = (keys, permissions, { periodic = false, load }) => ({ keys, permis
 async function runBlocks(blocks, user, period, today, { namespace = '', fresh = false, tolerant = false } = {}) {
   const allowed = blocks.filter(({ permission }) => hasPermission(user, permission));
   const settled = await Promise.allSettled(
-    allowed.map(({ keys, periodic, load }) => {
+    allowed.map(({ keys, periodic, cached, load }) => {
       const scope = periodic ? `${period.date_from}:${period.date_to}` : '-';
-      return cache.get(`${namespace}${keys.join('+')}|${scope}|${today}`, load, { fresh });
+      return cache.get(`${namespace}${keys.join('+')}|${scope}|${today}`, load, { fresh: fresh || !cached });
     })
   );
 

@@ -35,7 +35,7 @@ describe('findRecordEvents', () => {
     expect(text).toContain("a.created_at >= ($");
     expect(text).toContain('order by "a"."created_at" asc, "a"."id" asc');
     expect(bindings).toEqual(
-      expect.arrayContaining(['container.update', 'container.delete', 'container.unprocess', 'client.update', 'fuel.delete', 'booking.delete', '4', 4, '2026-09-18'])
+      expect.arrayContaining(['container.update', 'container.delete', 'container.unprocess', 'client.update', 'driver.delete', 'booking.delete', '4', 4, '2026-09-18'])
     );
   });
 

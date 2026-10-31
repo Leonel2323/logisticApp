@@ -71,7 +71,6 @@ const VEHICLE = {
   missions_count: 1,
   last_mission_at: '2026-10-01T08:00:00.000Z',
   has_movements: true,
-  has_fuel_transactions: false,
   open_mission_id: null,
   recent_missions: [],
 };
@@ -548,20 +547,10 @@ describe('VehicleDetail — retour vers la page d’origine', () => {
         <Routes>
           <Route path="/vehicles/:id" element={<VehicleDetail />} />
           <Route path="/containers/:id" element={<LocationProbe />} />
-          <Route path="/fuel" element={<LocationProbe />} />
         </Routes>
       </MemoryRouter>
     );
   }
-
-  it('opened from the fuel list: says « Retour au carburant » (not « à la liste ») and goes back there', async () => {
-    renderFrom({ from: '/fuel?vehicle_id=7' });
-
-    expect(within(screen.getByRole('navigation', { name: "Fil d'Ariane" })).getByRole('link', { name: 'Véhicules' })).toHaveAttribute('href', '/vehicles');
-    await userEvent.click(screen.getByRole('link', { name: 'Retour au carburant' }));
-
-    expect(screen.getByTestId('location')).toHaveTextContent('/fuel?vehicle_id=7');
-  });
 
   it('a container of the mission history brings back to this vehicle', async () => {
     renderFrom({ from: '/vehicles?status=disponible' });

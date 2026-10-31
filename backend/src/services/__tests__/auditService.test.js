@@ -77,7 +77,7 @@ describe('record : action et journal dans la même transaction', () => {
 
   it('returns the result without writing when skip() says nothing happened (no-op update)', async () => {
     const result = { id: 3, changes: {} };
-    const spec = { action: 'fuel.update', resource: 'fuel_transactions', skip: (r) => Object.keys(r.changes).length === 0 };
+    const spec = { action: 'driver.update', resource: 'drivers', skip: (r) => Object.keys(r.changes).length === 0 };
 
     await expect(audit.record(req, spec, async () => result)).resolves.toBe(result);
     expect(auditLogModel.insert).not.toHaveBeenCalled();

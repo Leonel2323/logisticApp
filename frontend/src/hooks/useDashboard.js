@@ -29,12 +29,17 @@ export function useDashboard(period) {
     return dashboardFreshness.take(key, { force });
   };
 
-  const overview = useQuery({
-    queryKey: [...DASHBOARD_KEY, 'overview', period.date_from, period.date_to],
-    queryFn: () => dashboardService.getDashboardOverview({ date_from: period.date_from, date_to: period.date_to }, { fresh: fresh('overview') }),
-    placeholderData: keepPreviousData,
-    ...OPTIONS,
+  const overviewQuery = ({ date_from: from, date_to: to }) => ({
+    queryKey: [...DASHBOARD_KEY, 'overview', from, to],
+    queryFn: () => dashboardService.getDashboardOverview({ date_from: from, date_to: to }, { fresh: fresh('overview') }),
   });
+  const overview = useQuery({ ...overviewQuery(period), placeholderData: keepPreviousData, ...OPTIONS });
+
+  // Période survolée : lue d'avance (une fois, tant qu'elle est fraîche), le clic l'affiche aussitôt.
+  const prefetch = (next) => {
+    const { queryKey, queryFn } = overviewQuery(next);
+    queryClient.prefetchQuery({ queryKey, queryFn, staleTime: OPTIONS.staleTime, retry: false });
+  };
   const alerts = useQuery({
     queryKey: [...DASHBOARD_KEY, 'alerts'],
     queryFn: () => dashboardService.getDashboardAlerts({ fresh: fresh('alerts') }),
@@ -56,5 +61,5 @@ export function useDashboard(period) {
     }
   }, [queryClient]);
 
-  return { overview, alerts, activity, refresh, refreshing };
+  return { overview, alerts, activity, refresh, refreshing, prefetch };
 }

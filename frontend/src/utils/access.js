@@ -30,7 +30,6 @@ const RESOURCES = [
   'clients',
   'vehicles',
   'drivers',
-  'fuel',
   'sales',
   'cash',
   'expenses',
@@ -38,10 +37,11 @@ const RESOURCES = [
   'audit',
   'movements',
   'accounts',
+  'assistant',
   'embeddings',
 ];
 
-const ACTIONS = ['read', 'create', 'update', 'update_any', 'delete', 'process', 'unprocess', 'reverse', 'anomalies'];
+const ACTIONS = ['read', 'create', 'update', 'update_any', 'delete', 'process', 'unprocess', 'reverse'];
 
 /**
  * Regroupe les permissions par ressource, dans un ordre stable.

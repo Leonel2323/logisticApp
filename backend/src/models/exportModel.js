@@ -147,17 +147,15 @@ async function remove(id, userId, trx = db) {
  * Noms affichables des filtres par identifiant (en-tête du document) : client, booking, véhicule,
  * chauffeur. Une valeur introuvable (supprimée entre-temps) reste absente : l'appelant affiche l'identifiant.
  */
-async function lookupNames({ client_id: clientId, booking_id: bookingId, vehicle_id: vehicleId, driver_id: driverId } = {}) {
-  const [client, booking, vehicle, driver] = await Promise.all([
+async function lookupNames({ client_id: clientId, booking_id: bookingId, driver_id: driverId } = {}) {
+  const [client, booking, driver] = await Promise.all([
     clientId ? db('clients').where('id', clientId).first('name') : null,
     bookingId ? db('bookings').where('id', bookingId).first('booking_number') : null,
-    vehicleId ? db('vehicles').where('id', vehicleId).first('plate_number') : null,
     driverId ? db('drivers').where('id', driverId).first(db.raw("concat_ws(' ', first_name, last_name) AS name")) : null,
   ]);
   return {
     client_id: client?.name ?? null,
     booking_id: booking?.booking_number ?? null,
-    vehicle_id: vehicle?.plate_number ?? null,
     driver_id: driver?.name ?? null,
   };
 }

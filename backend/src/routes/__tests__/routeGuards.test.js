@@ -49,11 +49,6 @@ describe('protection des routes', () => {
       'POST /drivers/:id/unassign-vehicle',
       'POST /drivers/:id/deactivate',
       'POST /drivers/:id/reactivate',
-      'GET /fuel/stats',
-      'GET /fuel/stats/vehicle/:vehicleId',
-      'GET /fuel/anomalies',
-      'GET /fuel/stations',
-      'GET /fuel/export',
       'GET /dashboard/stats',
       'GET /dashboard/charts',
       'GET /dashboard/alerts',
@@ -90,7 +85,6 @@ describe('protection des routes', () => {
     '/clients': 'clients',
     '/vehicles': 'vehicles',
     '/drivers': 'drivers',
-    '/fuel': 'fuel',
     '/sales': 'sales',
     '/cash-transactions': 'cash',
     '/expenses': 'expenses',
@@ -101,6 +95,9 @@ describe('protection des routes', () => {
     '/third-parties': 'third_parties',
     '/billing-items': 'billing_items',
     '/billing-files': 'billing',
+    '/invoices': 'invoices',
+    '/receipts': 'receipts',
+    '/assistant': 'assistant',
   };
   const ACTIONS = { GET: 'read', POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete' };
   const SPECIAL = {
@@ -119,6 +116,13 @@ describe('protection des routes', () => {
     'POST /billing-files/:id/lines': 'billing:update',
     'PUT /billing-files/:id/lines/:lineId': 'billing:update',
     'DELETE /billing-files/:id/lines/:lineId': 'billing:update',
+    // Factures : l'aperçu et l'émission partent du dossier (responsables) ; l'annulation est réservée à l'admin.
+    'GET /billing-files/:id/invoice-preview': 'invoices:issue',
+    'POST /billing-files/:id/invoices': 'invoices:issue',
+    'POST /invoices/:id/cancel': 'invoices:cancel',
+    // Encaissements : saisis depuis le dossier (responsables), annulés avec un motif par l'admin seul.
+    'POST /billing-files/:id/receipts': 'receipts:create',
+    'POST /receipts/:id/reverse': 'receipts:reverse',
     // Paramètres en ajout seul : publier une version est une modification, jamais une création.
     'POST /settings/:key': 'settings:update',
     'POST /users/:id/reset-password': 'users:update',
@@ -133,7 +137,6 @@ describe('protection des routes', () => {
     // Mise hors service (motif tracé) et remise en service : comme une modification de la fiche.
     'POST /drivers/:id/deactivate': 'drivers:update',
     'POST /drivers/:id/reactivate': 'drivers:update',
-    'GET /fuel/anomalies': 'fuel:anomalies',
     // Page d'import : une seule permission pour lire l'historique, téléverser, partager ou supprimer.
     'GET /imports/files': 'imports:create',
     'GET /imports/files/stats': 'imports:create',
@@ -142,6 +145,12 @@ describe('protection des routes', () => {
     'GET /imports/files/:id/download': 'imports:create',
     'DELETE /imports/files/:id/shares/:userId': 'imports:create',
     'DELETE /imports/files/:id': 'imports:create',
+    // Assistant de consultation : lecture seule des données métier. Poser une question (POST) ou effacer son
+    // propre historique (DELETE) n'écrit aucune donnée métier : une seule permission de lecture.
+    'POST /assistant/messages': 'assistant:read',
+    'POST /assistant/quick': 'assistant:read',
+    'DELETE /assistant/conversations': 'assistant:read',
+    'DELETE /assistant/conversations/:id': 'assistant:read',
   };
 
   function expectedPermission(key) {

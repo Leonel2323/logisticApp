@@ -64,7 +64,7 @@ function Column({ title, items, empty, unavailable, render }) {
   const { t } = useTranslation('dashboard');
   return (
     <div className="min-w-0">
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+      <h4 className="text-sm font-semibold text-slate-900">{title}</h4>
       {unavailable ? (
         <p className="mt-2 text-sm text-amber-800">{t('states.unavailableShort')}</p>
       ) : items.length === 0 ? (

@@ -4,7 +4,7 @@ import { daysLeft, exportFileName, exportFilters, formatSize } from '../exports'
 describe('exportFileName', () => {
   it('uses the export name without characters forbidden in file names (same rule as the server)', () => {
     expect(exportFileName({ name: 'Bookings - 20/10/2026 09:00', format: 'pdf' })).toBe('Bookings - 20-10-2026 09-00.pdf');
-    expect(exportFileName({ name: '   ', format: 'xlsx', module: 'fuel' })).toBe('fuel.xlsx');
+    expect(exportFileName({ name: '   ', format: 'xlsx', module: 'drivers' })).toBe('drivers.xlsx');
   });
 });
 

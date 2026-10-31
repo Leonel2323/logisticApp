@@ -71,14 +71,6 @@ const PERMISSIONS = Object.freeze({
   'drivers:assign': MANAGERS,
   ...managed('sales'),
 
-  'fuel:read': EVERYONE,
-  'fuel:create': STAFF,
-  'fuel:update': MANAGERS,
-  'fuel:delete': ADMIN,
-  // Détection de fraude : la liste des anomalies et les verdicts (anomalies, anomalies_count)
-  // ne sont montrés qu'aux responsables, jamais à ceux qui saisissent les tickets.
-  'fuel:anomalies': MANAGERS,
-
   'cash:read': ['admin', 'supervisor', 'viewer'],
   'cash:create': MANAGERS,
   'cash:reverse': MANAGERS,
@@ -105,6 +97,19 @@ const PERMISSIONS = Object.freeze({
   'billing:create': STAFF,
   'billing:update': STAFF,
   'billing:cancel': MANAGERS,
+  // Factures : lues par tous ; émises par les responsables (numéro FAC sans trou, ou spécimen SPC avant le
+  // démarrage) ; annulées par l'admin seul, avec un motif (le numéro reste attribué et visible).
+  'invoices:read': EVERYONE,
+  'invoices:issue': MANAGERS,
+  'invoices:cancel': ADMIN,
+  // Encaissements : saisis par les responsables (provision, règlement, remboursement) ; une erreur s'annule avec un
+  // motif, par l'admin seul (l'encaissement reste visible). Lecture avec le dossier (billing:read).
+  'receipts:create': MANAGERS,
+  'receipts:reverse': ADMIN,
+
+  // Assistant de consultation : lecture seule, ouvert à tous. Chacune de ses fonctions appelle une route GET
+  // avec le jeton de la personne : elle n'obtient jamais plus que ce que ses écrans montrent.
+  'assistant:read': EVERYONE,
 });
 
 // Permissions déléguées par l'admin à un utilisateur précis, en plus de son rôle.

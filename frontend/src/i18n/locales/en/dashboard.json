@@ -14,7 +14,9 @@
     "dueSoon_one": "{{count}} deadline within 7 days",
     "dueSoon_other": "{{count}} deadlines within 7 days",
     "pendingExits_one": "{{count}} exit to finalise",
-    "pendingExits_other": "{{count}} exits to finalise"
+    "pendingExits_other": "{{count}} exits to finalise",
+    "unpaid_one": "{{count}} unpaid file",
+    "unpaid_other": "{{count}} unpaid files"
   },
   "period": {
     "label": "Period analysed",
@@ -49,6 +51,27 @@
     "unavailableShort": "Unavailable for now",
     "retry": "Try again"
   },
+  "zones": {
+    "priorities": {
+      "title": "Priorities",
+      "description": "What needs action today."
+    },
+    "operations": {
+      "title": "Operations and yard",
+      "description": "Movements, containers on the yard, clients and recent activity."
+    },
+    "billing": {
+      "title": "Billing and finance",
+      "description": "Amounts invoiced, receipts and balances owed by clients."
+    },
+    "periodLabel": "Period of the figures in this section",
+    "presets": {
+      "7": "Last 7 days",
+      "30": "Last 30 days",
+      "90": "Last 90 days",
+      "365": "Last 12 months"
+    }
+  },
   "kpis": {
     "label": "Key indicators",
     "open": "Open the list",
@@ -56,7 +79,7 @@
     "lateHint_one": "{{count}} container still to remove",
     "lateHint_other": "{{count}} containers still to remove",
     "active": "Active bookings",
-    "activeHint": "{{en_cours}} in progress · {{en_attente}} pending",
+    "activeHint": "{{en_cours}} in progress · {{en_attente}} pending · {{retard}} late",
     "onYard": "Containers on the yard",
     "onYardHint": "Average stay: {{days}} d",
     "arrivals": "Arrivals",
@@ -108,7 +131,16 @@
       "exitedAgo_other": "Left {{count}} days ago",
       "overAttached": "{{attached}} containers attached for {{planned}} planned",
       "booking": "Booking {{number}}",
-      "noBooking": "No booking"
+      "noBooking": "No booking",
+      "unpaidSince_one": "Invoiced {{count}} day ago",
+      "unpaidSince_other": "Invoiced {{count}} days ago",
+      "balance": "{{amount}} left",
+      "missing_one": "{{count}} missing document",
+      "missing_other": "{{count}} missing documents",
+      "waiting_one": "Waiting for {{count}} day",
+      "waiting_other": "Waiting for {{count}} days",
+      "heldFor_one": "Paid {{count}} day ago",
+      "heldFor_other": "Paid {{count}} days ago"
     },
     "types": {
       "bookings_en_retard": {
@@ -136,6 +168,18 @@
         "title": "Containers without a client",
         "rule": "They escape client follow-up.",
         "fix": "Complete"
+      },
+      "factures_impayees": {
+        "title": "Unpaid invoices",
+        "rule": "Invoiced files whose balance is still due more than {{days}} days after the first invoice."
+      },
+      "pieces_manquantes": {
+        "title": "Missing supporting documents",
+        "rule": "Outlays or deposits without a document for more than {{days}} days: their invoice cannot be issued."
+      },
+      "cautions_a_recuperer": {
+        "title": "Deposits to recover",
+        "rule": "Deposits paid and still not recovered more than {{days}} days after their document."
       }
     }
   },
@@ -207,7 +251,8 @@
     "exitStayValues_one": "Average {{average}} d · median {{median}} d ({{count}} exit).",
     "exitStayValues_other": "Average {{average}} d · median {{median}} d ({{count}} exits).",
     "reconstructed_one": "Indicative: {{count}} stay out of {{total}} starts from an arrival date taken from the history.",
-    "reconstructed_other": "Indicative: {{count}} stays out of {{total}} start from an arrival date taken from the history."
+    "reconstructed_other": "Indicative: {{count}} stays out of {{total}} start from an arrival date taken from the history.",
+    "fullShare": "{{percent}} of the yard is full"
   },
   "clients": {
     "title": "Most active clients",
@@ -281,5 +326,43 @@
     "title": "How to read these figures",
     "observed": "Every indicator is computed by the server from the bookings, containers and movements recorded, in Douala time. Flows cover the chosen period and are compared with the previous period of the same length; headcounts (yard, statuses) are current.",
     "forecasts": "No value is estimated: forecasts (AI) will be added separately, with their limits."
+  },
+  "billing": {
+    "title": "Billing",
+    "description": "What clients owe today; invoiced and received from {{from}} to {{to}}.",
+    "openFiles": "Open the files",
+    "figuresLabel": "Billing figures",
+    "toCollect": "Left to collect (FCFA)",
+    "toCollectHint_one": "Over {{count}} invoiced file",
+    "toCollectHint_other": "Over {{count}} invoiced files",
+    "toRefund": "To refund (FCFA)",
+    "toRefundHint": "Overpayments to give back to clients",
+    "invoiced": "Invoiced in the period (FCFA)",
+    "invoicedHint": "Issued invoices",
+    "received": "Received in the period (FCFA)",
+    "receivedHint": "Deposits and payments, refunds excluded",
+    "figureName": "{{label}}: {{value}}",
+    "specimens_one": "Test mode: {{count}} specimen invoice is counted in the invoiced amount.",
+    "specimens_other": "Test mode: {{count}} specimen invoices are counted in the invoiced amount.",
+    "chart": {
+      "title": "Invoiced and received",
+      "label": "Invoiced and received: left and right arrows to browse",
+      "series": {
+        "facture": "Invoiced",
+        "recu": "Received"
+      },
+      "summary": "{{facture}} invoiced and {{recu}} received in the period, detail per {{unit}}.",
+      "tableCaption": "Invoiced and received per period",
+      "empty": "Nothing invoiced or received in this period."
+    },
+    "debtors": {
+      "title": "Who owes the most",
+      "label": "Clients who owe the most",
+      "meta_one": "{{count}} file · {{share}}% of what is left to collect",
+      "meta_other": "{{count}} files · {{share}}% of what is left to collect",
+      "more_one": "And {{count}} other client.",
+      "more_other": "And {{count}} other clients.",
+      "empty": "No client owes money."
+    }
   }
 }

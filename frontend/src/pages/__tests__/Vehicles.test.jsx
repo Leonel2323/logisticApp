@@ -56,7 +56,6 @@ const VEHICLES = [
     driver: { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', phone: '+237699001122' },
     missions_count: 3,
     has_movements: true,
-    has_fuel_transactions: false,
   },
   {
     id: 8,
@@ -71,7 +70,6 @@ const VEHICLES = [
     driver: null,
     missions_count: 0,
     has_movements: false,
-    has_fuel_transactions: false,
   },
 ];
 const STATS = { total: 37, available: 22, in_mission: 7, in_maintenance: 8, with_driver: 20, without_driver: 17 };

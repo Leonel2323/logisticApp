@@ -1054,7 +1054,7 @@ describe('Permissions sur les autres ressources', () => {
   });
 
   it.each([
-    ['operator', 'POST', '/api/fuel', asOperator],
+    ['operator', 'POST', '/api/containers', asOperator],
     ['operator', 'GET', '/api/clients', asOperator],
     ['supervisor', 'POST', '/api/cash-transactions', asSupervisor],
     ['supervisor', 'GET', '/api/expenses', asSupervisor],
@@ -1063,6 +1063,14 @@ describe('Permissions sur les autres ressources', () => {
     const res = await request(app)[method.toLowerCase()](url).set('Authorization', token).send({});
 
     expect([401, 403]).not.toContain(res.status);
+  });
+
+  it.each(['GET /api/fuel', 'GET /api/fuel/1', 'POST /api/fuel', 'GET /api/fuel/anomalies'])("module carburant retiré : %s n'existe plus", async (route) => {
+    const [method, url] = route.split(' ');
+    const res = await request(app)[method.toLowerCase()](url).set('Authorization', asAdmin).send({});
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe(`Route introuvable : ${route}`);
   });
 
   it('401 sans token sur une ressource de la Phase 3', async () => {

@@ -151,6 +151,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 describe('Dashboard — situation and KPIs', () => {
@@ -159,7 +160,8 @@ describe('Dashboard — situation and KPIs', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tableau de bord' })).toBeInTheDocument();
     expect(screen.getByText('Vue direction')).toBeInTheDocument();
     expect(await screen.findByText('À traiter en priorité : 47 bookings en retard et 4 échéances dans les 7 jours.')).toBeInTheDocument();
-    expect(screen.getByText(/Du 25 septembre 2026 au 24 octobre 2026 · comparé aux 30 jours précédents/)).toBeInTheDocument();
+    expect(screen.getByText('Du 25 septembre 2026 au 24 octobre 2026')).toBeInTheDocument();
+    expect(screen.getByText('comparé aux 30 jours précédents')).toBeInTheDocument();
     expect(await screen.findByText('Données calculées à 11:02')).toBeInTheDocument();
   });
 
@@ -170,7 +172,8 @@ describe('Dashboard — situation and KPIs', () => {
     expect(late).toHaveAttribute('href', '/bookings?status=retard');
     expect(late).toHaveTextContent('47');
     expect(late).toHaveTextContent('120 conteneurs encore à enlever');
-    expect(within(kpis).getByRole('link', { name: /Bookings actifs/ })).toHaveTextContent('20 en cours · 40 en attente');
+    // Le détail additionne bien le total (107 = 20 + 40 + 47) : aucun statut actif n'est oublié.
+    expect(within(kpis).getByRole('link', { name: /Bookings actifs/ })).toHaveTextContent('20 en cours · 40 en attente · 47 en retard');
     expect(within(kpis).getByRole('link', { name: /Conteneurs sur le parc/ })).toHaveAttribute('href', '/containers?movement=IN');
     // Flux : valeur de la période et comparaison, sans lien (aucune liste filtrée par date n'existe).
     expect(within(kpis).getByText('Entrées').closest('div')).toHaveTextContent('192');
@@ -268,6 +271,35 @@ describe('Dashboard — period, refresh, resilience', () => {
     expect(screen.getByRole('button', { name: '90 jours' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('a single segment marks the active period, repeated on each zone it governs', async () => {
+    const user = userEvent.setup();
+    renderDashboard();
+    const control = () => screen.getByRole('group', { name: 'Période analysée' });
+    const pressed = () => within(control()).getAllByRole('button').filter((button) => button.getAttribute('aria-pressed') === 'true');
+    expect(pressed().map((button) => button.textContent)).toEqual(['30 jours']);
+    const operations = screen.getByRole('region', { name: 'Opérations et parc' });
+    expect(within(operations).getByText('30 derniers jours')).toBeInTheDocument();
+
+    await user.click(within(control()).getByRole('button', { name: '12 mois' }));
+    expect(pressed().map((button) => button.textContent)).toEqual(['12 mois']);
+    expect(within(operations).getByText('12 derniers mois')).toBeInTheDocument();
+  });
+
+  it('prepares a period as soon as it is pointed at or focused, so the switch is instant', async () => {
+    const user = userEvent.setup();
+    renderDashboard();
+    await screen.findByText('Données calculées à 11:02');
+
+    await user.hover(screen.getByRole('button', { name: '90 jours' }));
+    await waitFor(() => expect(h.getDashboardOverview).toHaveBeenCalledWith({ date_from: '2026-07-27', date_to: '2026-10-24' }, { fresh: false }));
+    // Préparée, pas choisie : la période affichée ne change pas.
+    expect(location.search).toBe('');
+    expect(screen.getByRole('button', { name: '30 jours' })).toHaveAttribute('aria-pressed', 'true');
+
+    screen.getByRole('button', { name: '7 jours' }).focus();
+    await waitFor(() => expect(h.getDashboardOverview).toHaveBeenCalledWith({ date_from: '2026-10-18', date_to: '2026-10-24' }, { fresh: false }));
+  });
+
   it('a hand-edited URL never reaches the server as an invalid period', async () => {
     renderDashboard({ url: '/dashboard?periode=perso&du=2026-10-10&au=2026-10-01' });
     await waitFor(() => expect(h.getDashboardOverview).toHaveBeenCalledWith({ date_from: '2026-09-25', date_to: '2026-10-24' }, { fresh: false }));
@@ -317,6 +349,38 @@ describe('Dashboard — period, refresh, resilience', () => {
 });
 
 describe('Dashboard — sections', () => {
+  it('groups the panels by business area: priorities, then operations', async () => {
+    renderDashboard();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Priorités', 'Opérations et parc']);
+    const operations = screen.getByRole('region', { name: 'Opérations et parc' });
+    const panels = within(operations).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(panels).toEqual(expect.arrayContaining(['Entrées et sorties du parc', 'Parc à conteneurs', 'Clients les plus actifs', 'Activité récente']));
+    const priorities = screen.getByRole('region', { name: 'Priorités' });
+    expect(within(priorities).getByRole('heading', { level: 3, name: 'Accès rapides' })).toBeInTheDocument();
+  });
+
+  it('folds a zone with its title (a disclosure button), keeps its period visible, and remembers it', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderDashboard();
+    const toggle = within(screen.getByRole('heading', { level: 2, name: 'Opérations et parc' })).getByRole('button', { name: 'Opérations et parc' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const operations = screen.getByRole('region', { name: 'Opérations et parc' });
+    expect(within(operations).queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
+    expect(within(operations).getByText('30 derniers jours')).toBeInTheDocument();
+    // Les autres zones restent ouvertes.
+    expect(within(screen.getByRole('region', { name: 'Priorités' })).getByRole('heading', { level: 3, name: 'Accès rapides' })).toBeInTheDocument();
+
+    unmount();
+    renderDashboard();
+    const again = screen.getByRole('button', { name: 'Opérations et parc' });
+    expect(again).toHaveAttribute('aria-expanded', 'false');
+    await user.click(again);
+    expect(within(screen.getByRole('region', { name: 'Opérations et parc' })).getByRole('heading', { level: 3, name: 'Parc à conteneurs' })).toBeInTheDocument();
+  });
+
   it('yard: stock by type, oldest containers, and the exit stays flagged as indicative', async () => {
     renderDashboard();
     const yard = (await screen.findByRole('heading', { name: 'Parc à conteneurs' })).closest('section');
@@ -324,6 +388,8 @@ describe('Dashboard — sections', () => {
     const table = within(yard).getByRole('table', { name: 'Conteneurs sur le parc par type et par état' });
     expect(within(table).getByRole('rowheader', { name: '40FT' }).closest('tr')).toHaveTextContent('911710');
     expect(within(table).queryByRole('rowheader', { name: '40HC' })).toBeNull();
+    expect(within(table).getByRole('rowheader', { name: 'Total' }).closest('tr')).toHaveTextContent('27449323');
+    expect(within(yard).getByText(/^85\s%\sdu parc est plein$/)).toBeInTheDocument();
     expect(within(yard).getByRole('link', { name: 'ZKUM00329' })).toHaveAttribute('href', '/containers/829');
     expect(within(yard).getByText('Moyenne 22,1 j · médiane 5,7 j (12 sorties).')).toBeInTheDocument();
     expect(within(yard).getByText(/Indicatif : 12 séjours sur 12/)).toBeInTheDocument();
@@ -377,7 +443,7 @@ describe('Dashboard — roles', () => {
     const operatorActions = (await screen.findByRole('heading', { name: 'Accès rapides' })).closest('section');
     expect(within(operatorActions).queryByRole('link', { name: 'Nouveau booking' })).toBeNull();
     expect(within(operatorActions).getByRole('link', { name: 'Enregistrer un conteneur' })).toBeInTheDocument();
-    const titles = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
     expect(titles.indexOf('Activité récente')).toBeLessThan(titles.indexOf('Entrées et sorties du parc'));
   });
 
@@ -427,5 +493,78 @@ describe('Dashboard — English', () => {
     expect(screen.getByRole('button', { name: '12 months' })).toBeInTheDocument();
     expect(await screen.findByText('10 days late · 4 containers to remove · ALPHA')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Container yard' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Operations and yard' })).toHaveTextContent('Last 30 days');
+  });
+});
+
+describe('Dashboard — facturation (vue d’ensemble fondue dans le tableau de bord)', () => {
+  const BILLING_ROLE = [...ROLES.admin, 'billing:read'];
+  const FACTURATION = {
+    reste_a_encaisser: 1800000,
+    a_rembourser: 0,
+    dossiers_factures: 4,
+    specimens: 0,
+    facture: { current: 3000000, previous: 1000000 },
+    recu: { current: 1200000, previous: 900000 },
+    series: { ...series(30), facture: Array(30).fill(0), recu: Array(30).fill(0) },
+    debiteurs: { items: [{ client_id: 7, name: 'KREW', code: 'CLI0007', balance: 1800000, files: 2 }], count: 1 },
+  };
+  const BILLING_ALERTS = [
+    { key: 'factures_impayees', severity: 'high', days: 30, count: 3, items: [{ id: 4, file_id: 4, number: 'DEB2600004', client_name: 'KREW', balance: 800000, oldest_invoice_on: '2026-09-01', days_overdue: 53 }] },
+    { key: 'pieces_manquantes', severity: 'high', days: 7, count: 1, items: [{ id: 5, file_id: 5, number: 'DEB2600005', client_name: 'SOCAMAR', missing_count: 2, since: '2026-10-10', days_waiting: 14 }] },
+    {
+      key: 'cautions_a_recuperer',
+      severity: 'medium',
+      days: 60,
+      count: 1,
+      items: [{ id: 11, file_id: 6, number: 'DEB2600006', client_name: 'KREW', label: 'Caution conteneur', amount: 500000, third_party_name: 'MSC', days_held: 84 }],
+    },
+  ];
+
+  function renderWithBilling(role = 'admin') {
+    ROLES.billing = BILLING_ROLE;
+    h.getDashboardOverview.mockResolvedValue({ ...OVERVIEW, facturation: FACTURATION });
+    h.getDashboardAlerts.mockResolvedValue({ ...ALERTS, total: ALERTS.total + 5, alerts: [...ALERTS.alerts, ...BILLING_ALERTS] });
+    return renderDashboard({ role });
+  }
+
+  it('shows the billing panel right after the priorities, for whoever reads billing', async () => {
+    renderWithBilling('billing');
+    const zone = await screen.findByRole('region', { name: 'Facturation et finances' });
+    const panel = within(zone).getByRole('heading', { level: 3, name: 'Facturation' }).closest('section');
+    expect(await within(panel).findByRole('link', { name: /^Reste à encaisser \(FCFA\) : 1.800.000/ })).toBeInTheDocument();
+    const zones = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(zones).toEqual(['Priorités', 'Facturation et finances', 'Opérations et parc']);
+  });
+
+  it('adds the billing alerts to the priorities, with the thresholds of the Settings, each opening its file', async () => {
+    renderWithBilling('billing');
+    const list = await screen.findByRole('list', { name: 'Alertes' });
+    const group = (title) => within(list).getByText(title).closest('li');
+
+    const unpaid = group('Factures impayées');
+    expect(within(unpaid).getByText('Dossiers facturés dont le solde reste dû plus de 30 jours après la première facture.')).toBeInTheDocument();
+    expect(within(unpaid).getByRole('link', { name: 'DEB2600004' })).toHaveAttribute('href', '/facturation/dossiers/4');
+    expect(within(unpaid).getByText((_, node) => node?.tagName === 'P' && node.textContent.replace(/\s/g, ' ') === 'Facturé il y a 53 jours · Reste 800 000 FCFA · KREW')).toBeInTheDocument();
+
+    const missing = group('Pièces justificatives manquantes');
+    expect(within(missing).getByText(/plus de 7 jours/)).toBeInTheDocument();
+    expect(within(missing).getByText('2 pièces manquantes · En attente depuis 14 jours · SOCAMAR')).toBeInTheDocument();
+
+    const cautions = group('Cautions à récupérer');
+    expect(within(cautions).getByRole('link', { name: 'DEB2600006' })).toHaveAttribute('href', '/facturation/dossiers/6');
+    expect(within(cautions).getByText(/^Caution conteneur · 500.000.FCFA · MSC · Payée il y a 84 jours · KREW$/)).toBeInTheDocument();
+  });
+
+  it('names the unpaid files in the situation sentence', async () => {
+    renderWithBilling('billing');
+    expect(await screen.findByText('À traiter en priorité : 47 bookings en retard, 4 échéances dans les 7 jours et 3 dossiers impayés.')).toBeInTheDocument();
+  });
+
+  it('shows nothing about billing to an account that cannot read it', async () => {
+    renderDashboard();
+    await screen.findByRole('list', { name: 'Alertes' });
+    expect(screen.queryByRole('heading', { name: 'Facturation' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Facturation et finances' })).toBeNull();
   });
 });

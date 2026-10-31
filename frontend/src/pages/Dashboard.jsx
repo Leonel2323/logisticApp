@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { useDashboard } from '../hooks/useDashboard';
 import { currentLocale, formatLongDate, formatNumber } from '../i18n/format';
-import { periodSearch, readPeriod } from '../utils/dashboard';
+import { CUSTOM_PRESET, periodSearch, readPeriod } from '../utils/dashboard';
 import { rememberDashboardSearch } from '../utils/dashboardReturn';
 import { todayInDouala } from '../utils/date';
-import { AlertIcon, ArrowInIcon, ArrowOutIcon, ContainerIcon, DocumentIcon, RefreshIcon, UsersIcon } from '../components/icons';
+import { AlertIcon, ArrowInIcon, ArrowOutIcon, BanknoteIcon, ContainerIcon, DocumentIcon, RefreshIcon, UsersIcon } from '../components/icons';
 import ActivityFeed from '../components/dashboard/ActivityFeed';
 import AlertCenter from '../components/dashboard/AlertCenter';
+import BillingPanel from '../components/dashboard/BillingPanel';
 import BookingStatusPanel from '../components/dashboard/BookingStatusPanel';
 import KpiTile, { Delta } from '../components/dashboard/KpiTile';
 import MovementsChart from '../components/dashboard/MovementsChart';
@@ -19,15 +20,21 @@ import QuickActions from '../components/dashboard/QuickActions';
 import QuickSearch from '../components/dashboard/QuickSearch';
 import TopClients from '../components/dashboard/TopClients';
 import YardPanel from '../components/dashboard/YardPanel';
+import Zone from '../components/dashboard/Zone';
 
 // Vue selon le rôle (rôles existants, aucun nouveau) : la direction lit d'abord la situation et
-// les tendances ; l'exploitation enchaîne priorités et activité récente. Le contenu est le même,
-// filtré par les droits côté serveur ; seul l'ordre des sections change.
+// la facturation ; l'exploitation enchaîne priorités et activité récente. Le contenu est le même,
+// filtré par les droits côté serveur ; seul l'ordre des zones (et des blocs des opérations) change.
 const VIEWS = { admin: 'direction', supervisor: 'direction', operator: 'operations', viewer: 'readonly' };
-const SECTION_ORDER = {
-  direction: ['priorities', 'trends', 'clients', 'activity'],
-  operations: ['priorities', 'activity', 'trends', 'clients'],
-  readonly: ['priorities', 'trends', 'clients', 'activity'],
+const ZONE_ORDER = {
+  direction: ['priorities', 'billing', 'operations'],
+  operations: ['priorities', 'operations', 'billing'],
+  readonly: ['priorities', 'billing', 'operations'],
+};
+const OPERATIONS_ORDER = {
+  direction: ['trends', 'clients', 'activity'],
+  operations: ['activity', 'trends', 'clients'],
+  readonly: ['trends', 'clients', 'activity'],
 };
 
 const timeFormat = () => new Intl.DateTimeFormat(currentLocale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Douala' });
@@ -40,6 +47,7 @@ function situation(alerts, t) {
     count('bookings_en_retard') > 0 && t('summary.late', { count: count('bookings_en_retard') }),
     count('bookings_echeance_proche') > 0 && t('summary.dueSoon', { count: count('bookings_echeance_proche') }),
     count('sorties_a_finaliser') > 0 && t('summary.pendingExits', { count: count('sorties_a_finaliser') }),
+    count('factures_impayees') > 0 && t('summary.unpaid', { count: count('factures_impayees') }),
   ].filter(Boolean);
   if (parts.length === 0) return alerts.unavailable.length > 0 ? null : t('summary.allClear');
   return t('summary.attention', { items: new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(parts) });
@@ -47,11 +55,11 @@ function situation(alerts, t) {
 
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const today = todayInDouala();
   const period = readPeriod(searchParams, today);
-  const { overview, alerts, activity, refresh, refreshing } = useDashboard(period);
+  const { overview, alerts, activity, refresh, refreshing, prefetch } = useDashboard(period);
   const [announcement, setAnnouncement] = useState('');
 
   const view = VIEWS[user?.role] ?? 'readonly';
@@ -67,9 +75,17 @@ export default function Dashboard() {
   const containers = block('containers');
   const movements = block('movements');
   const clients = block('clients');
+  const billing = block('facturation');
+  const showBilling = can('billing:read');
   const days = data?.period.days ?? period.days;
   const lastUpdated = data?.last_updated ? timeFormat().format(new Date(data.last_updated)) : null;
   const summary = situation(alerts.data, t);
+
+  // Rappel de la période sur chaque zone qu'elle gouverne (les priorités sont « à ce jour »).
+  const zonePeriod =
+    period.preset === CUSTOM_PRESET
+      ? t('period.range', { from: formatLongDate(period.date_from), to: formatLongDate(period.date_to) })
+      : t(`zones.presets.${period.preset}`);
 
   const changePeriod = (preset, dates) => setSearchParams(periodSearch(preset, dates), { replace: true });
   // Le retour au tableau de bord (fil d'Ariane, menu, « G puis D ») rouvre cette période.
@@ -88,18 +104,7 @@ export default function Dashboard() {
 
   const kpiState = (value) => ({ loading, unavailable: !loading && (value === null || value === undefined) });
 
-  const sections = {
-    priorities: (
-      <div key="priorities" className="grid gap-4 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <AlertCenter query={alerts} onRetry={onRefresh} retrying={refreshing} />
-        </div>
-        <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:flex xl:flex-col">
-          <QuickActions />
-          <BookingStatusPanel bookings={bookings} days={days} loading={loading} error={blockError('bookings')} onRetry={onRefresh} retrying={refreshing} />
-        </div>
-      </div>
-    ),
+  const operationsBlocks = {
     trends: (
       <div key="trends" className="grid gap-4 xl:grid-cols-3">
         <div className="min-w-0 xl:col-span-2">
@@ -132,10 +137,56 @@ export default function Dashboard() {
     activity: <ActivityFeed key="activity" query={activity} onRetry={onRefresh} retrying={refreshing} />,
   };
 
+  // Trois espaces métier (h2), chacun avec ses blocs (h3) : on sait toujours ce qu'on lit.
+  const zones = {
+    priorities: (
+      <Zone key="priorities" id="priorities" title={t('zones.priorities.title')} description={t('zones.priorities.description')} icon={<AlertIcon className="h-5 w-5" />} tone="red">
+        <div className="grid gap-4 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <AlertCenter query={alerts} onRetry={onRefresh} retrying={refreshing} />
+          </div>
+          <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:flex xl:flex-col">
+            <QuickActions />
+            <BookingStatusPanel bookings={bookings} days={days} loading={loading} error={blockError('bookings')} onRetry={onRefresh} retrying={refreshing} />
+          </div>
+        </div>
+      </Zone>
+    ),
+    operations: (
+      <Zone
+        key="operations"
+        id="operations"
+        title={t('zones.operations.title')}
+        description={t('zones.operations.description')}
+        icon={<ContainerIcon className="h-5 w-5" />}
+        tone="teal"
+        period={zonePeriod}
+        periodLabel={t('zones.periodLabel')}
+      >
+        {OPERATIONS_ORDER[view].map((key) => operationsBlocks[key])}
+      </Zone>
+    ),
+    // Facturation : présente seulement pour qui la lit (le serveur n'envoie pas le bloc aux autres).
+    billing: showBilling ? (
+      <Zone
+        key="billing"
+        id="billing"
+        title={t('zones.billing.title')}
+        description={t('zones.billing.description')}
+        icon={<BanknoteIcon className="h-5 w-5" />}
+        tone="violet"
+        period={zonePeriod}
+        periodLabel={t('zones.periodLabel')}
+      >
+        <BillingPanel billing={billing} period={data?.period ?? period} loading={loading} error={blockError('facturation')} onRetry={onRefresh} retrying={refreshing} />
+      </Zone>
+    ) : null,
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">
       <header className="flex flex-col gap-4">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight text-balance text-slate-900">{t('title')}</h1>
@@ -144,30 +195,38 @@ export default function Dashboard() {
             <p className="mt-1 min-h-6 text-base text-pretty text-slate-700" aria-live="polite">
               {alerts.isPending ? <span className="text-slate-500">{t('summary.loading')}</span> : summary}
             </p>
-            <p className="mt-1 text-sm text-slate-500">
-              {t('period.range', { from: formatLongDate(period.date_from), to: formatLongDate(period.date_to) })}
-              {' · '}
-              {t('period.comparedWith', { count: period.days })}
-            </p>
           </div>
-          <div className="flex min-w-0 flex-col gap-2 xl:items-end">
-            <div className="flex min-w-0 flex-wrap items-start gap-2">
-              <PeriodControl key={`${period.preset}:${period.date_from}:${period.date_to}`} period={period} today={today} onChange={changePeriod} />
-              <button
-                type="button"
-                onClick={onRefresh}
-                disabled={refreshing}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
-              >
-                <RefreshIcon className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
-                {refreshing ? t('refresh.running') : t('refresh.action')}
-              </button>
-            </div>
-            <p className="text-xs text-slate-500" aria-live="polite">
+          <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              <RefreshIcon className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
+              {refreshing ? t('refresh.running') : t('refresh.action')}
+            </button>
+            <p className="min-h-4 text-xs text-slate-500" aria-live="polite">
               {announcement || (lastUpdated ? t('refresh.updatedAt', { time: lastUpdated }) : '')}
             </p>
           </div>
         </div>
+
+        {/* Barre de période : le choix actif et les dates qu'il couvre, lus d'un seul coup d'œil. */}
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:flex-row lg:items-start lg:justify-between">
+          <PeriodControl
+            key={`${period.preset}:${period.date_from}:${period.date_to}`}
+            period={period}
+            today={today}
+            onChange={changePeriod}
+            onPreview={(preset) => prefetch(readPeriod(new URLSearchParams(periodSearch(preset)), today))}
+          />
+          <p className="text-sm text-pretty lg:pt-2.5 lg:text-right">
+            <span className="font-medium text-slate-900">{t('period.range', { from: formatLongDate(period.date_from), to: formatLongDate(period.date_to) })}</span>
+            <span className="block text-slate-600">{t('period.comparedWith', { count: period.days })}</span>
+          </p>
+        </div>
+
         <div className="max-w-2xl">
           <QuickSearch />
         </div>
@@ -188,7 +247,15 @@ export default function Dashboard() {
           <KpiTile
             label={t('kpis.active')}
             value={bookings?.actifs}
-            hint={bookings ? t('kpis.activeHint', { en_cours: formatNumber(bookings.par_statut.en_cours), en_attente: formatNumber(bookings.par_statut.en_attente) }) : undefined}
+            hint={
+              bookings
+                ? t('kpis.activeHint', {
+                    en_cours: formatNumber(bookings.par_statut.en_cours),
+                    en_attente: formatNumber(bookings.par_statut.en_attente),
+                    retard: formatNumber(bookings.par_statut.retard),
+                  })
+                : undefined
+            }
             icon={<DocumentIcon className="h-5 w-5" />}
             tone="blue"
             to="/bookings"
@@ -243,7 +310,7 @@ export default function Dashboard() {
         )}
       </section>
 
-      {SECTION_ORDER[view].map((key) => sections[key])}
+      {ZONE_ORDER[view].map((key) => zones[key])}
 
       <footer className="rounded-xl border border-dashed border-slate-300 p-4 text-xs text-pretty text-slate-600">
         <p className="font-medium text-slate-700">{t('method.title')}</p>

@@ -81,7 +81,6 @@ async function removeOwned(trx, plan) {
   if (containers.length) await trx('containers').whereIn('id', containers).del();
   if (plan.bookings.length) await trx('bookings').whereIn('id', plan.bookings).del();
   if (plan.vehicles.length) {
-    await trx('fuel_transactions').whereIn('vehicle_id', plan.vehicles).del();
     await trx('vehicle_missions').whereIn('vehicle_id', plan.vehicles).del();
     await trx('vehicles').whereIn('id', plan.vehicles).del();
   }
@@ -249,12 +248,6 @@ async function insertDemo(trx, data) {
       [year, total]
     );
   }
-
-  await insert(
-    trx,
-    'fuel_transactions',
-    data.fuel.map(({ vehicle_ref: vehicleRef, ...f }) => ({ ...f, vehicle_id: vehicle(vehicleRef), updated_at: f.created_at }))
-  );
 }
 
 exports.planOwnership = planOwnership;

@@ -22,6 +22,14 @@ vi.mock('../../hooks/useBookings', () => ({ useBookingStats, useDeleteBooking })
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../../hooks/useContainers', () => ({ useContainers, useCancelContainerProcessing }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
+// La section des dossiers a ses propres tests : ici, ce que la fiche lui confie.
+vi.mock('../../components/billing/RelatedFiles', () => ({
+  default: ({ filter, newLink, showBooking, emptyText }) => (
+    <section aria-label="dossiers du booking">
+      {JSON.stringify(filter)} · {newLink ?? 'sans création'} · booking {String(showBooking)} · {emptyText}
+    </section>
+  ),
+}));
 // La fenêtre de sortie a ses propres tests : ici, on vérifie qu'elle s'ouvre pour le bon conteneur.
 vi.mock('../../components/exits/ExitContainerDialog', () => ({
   default: ({ open, container, bookingId, canShare, canAssign }) =>
@@ -688,5 +696,22 @@ describe('BookingDetail — retour vers la page d’origine', () => {
 
     expect(screen.getByTestId('from')).toHaveTextContent('/clients/5');
     expect(JSON.parse(screen.getByTestId('from-state').textContent)).toEqual({ from: '/clients?type=imp_exp' });
+  });
+});
+
+describe('BookingDetail — dossiers de facturation', () => {
+  it('shows the billing files of this booking (without repeating the booking) to whoever reads billing', () => {
+    asUser([...SUPERVISOR, 'billing:read']);
+    renderPage();
+
+    expect(screen.getByRole('region', { name: 'dossiers du booking' })).toHaveTextContent(
+      '{"booking_id":"103"} · sans création · booking false · Aucun dossier de facturation pour ce booking.'
+    );
+  });
+
+  it('shows nothing about billing to an account that cannot read it', () => {
+    asUser(SUPERVISOR);
+    renderPage();
+    expect(screen.queryByRole('region', { name: 'dossiers du booking' })).not.toBeInTheDocument();
   });
 });

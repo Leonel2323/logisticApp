@@ -129,4 +129,26 @@ function summarizeFile({ lines, vat }) {
   };
 }
 
-module.exports = { toAmount, lineAmount, effectiveVatRate, computeVat, computeTotals, isJustified, summarizeFile };
+/**
+ * Situation de paiement d'un dossier, calculée (jamais stockée) : facturé (factures émises) − encaissé net
+ * (provisions + règlements − remboursements, encaissements annulés exclus).
+ *   solde > 0 : à régler (rien reçu) ou partiellement réglé ; = 0 : soldé ; < 0 : à rembourser au client.
+ * Un dossier ouvert n'a pas encore de situation (ses provisions se voient seulement) ; un dossier annulé n'en
+ * a une que s'il reste de l'argent à rendre.
+ * @param {{ fileStatus: string, invoiced: number|string, provisions: number|string, settlements: number|string, refunds: number|string }} input
+ */
+function paymentSituation({ fileStatus, invoiced, provisions, settlements, refunds }) {
+  const invoicedAmount = toAmount(invoiced);
+  const paid = toAmount(toAmount(provisions) + toAmount(settlements) - toAmount(refunds), { allowNegative: true });
+  const balance = toAmount(invoicedAmount - paid, { allowNegative: true });
+  let status = null;
+  if (fileStatus === 'facture' || fileStatus === 'annule') {
+    if (balance < 0) status = 'a_rembourser';
+    else if (fileStatus === 'annule' || (invoicedAmount === 0 && paid === 0)) status = null;
+    else if (balance === 0) status = 'solde';
+    else status = paid > 0 ? 'partiel' : 'a_regler';
+  }
+  return { status, invoiced: invoicedAmount, paid, balance, to_refund: Math.max(0, -balance) };
+}
+
+module.exports = { toAmount, lineAmount, effectiveVatRate, computeVat, computeTotals, isJustified, summarizeFile, paymentSituation };

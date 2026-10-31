@@ -159,7 +159,7 @@ describe('errors', () => {
     ['activity', 'getRecentActivity'],
   ])('hides the detail of an unexpected failure of %s (500, French message, no SQL)', async (endpoint, method) => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    dashboardService[method].mockRejectedValue(new Error('select * from fuel_transactions: connexion perdue'));
+    dashboardService[method].mockRejectedValue(new Error('select * from containers: connexion perdue'));
 
     const res = await request(server).get(`/api/dashboard/${endpoint}`).set('Authorization', token(1));
 

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,16 +24,12 @@ vi.mock('../../pages/Drivers', () => ({ default: () => <h1>Chauffeurs</h1> }));
 vi.mock('../../pages/DriverNew', () => ({ default: () => <h1>Nouveau chauffeur</h1> }));
 vi.mock('../../pages/DriverDetail', () => ({ default: () => <h1>Détail chauffeur</h1> }));
 vi.mock('../../pages/DriverEdit', () => ({ default: () => <h1>Modifier chauffeur</h1> }));
-vi.mock('../../pages/Fuel', () => ({ default: () => <h1>Carburant</h1> }));
 vi.mock('../../pages/BillingItems', () => ({ default: () => <h1>Catalogue des libellés</h1> }));
 vi.mock('../../pages/ThirdParties', () => ({ default: () => <h1>Tiers payés</h1> }));
 vi.mock('../../pages/BillingSettings', () => ({ default: () => <h1>Paramètres de facturation</h1> }));
 vi.mock('../../pages/Notifications', () => ({ default: () => <h1>Notifications</h1> }));
 // Compteur du menu (React Query) : simulé, l'aiguillage seul est testé ici.
 vi.mock('../../hooks/useNotifications', () => ({ useNotifications: () => ({ unreadCount: 0 }) }));
-vi.mock('../../pages/FuelNew', () => ({ default: () => <h1>Nouveau ravitaillement</h1> }));
-vi.mock('../../pages/FuelDetail', () => ({ default: () => <h1>Détail ravitaillement</h1> }));
-vi.mock('../../pages/FuelEdit', () => ({ default: () => <h1>Modifier ravitaillement</h1> }));
 vi.mock('../../pages/ImportFiles', () => ({ default: () => <h1>Import de fichiers</h1> }));
 vi.mock('../../pages/Profile', () => ({ default: () => <h1>Mon profil</h1> }));
 vi.mock('../../pages/ChangePassword', () => ({ default: () => <h1>Choisissez votre mot de passe</h1> }));
@@ -41,7 +38,7 @@ vi.mock('../../pages/UsersAdmin', () => ({ default: () => <h1>Comptes utilisateu
 const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 
-const VIEWER = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read', 'fuel:read'];
+const VIEWER = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read'];
 
 function asUser(permissions, extra = {}) {
   useAuth.mockReturnValue({
@@ -55,11 +52,16 @@ function asUser(permissions, extra = {}) {
   });
 }
 
+// Le Layout lit l'état des chargements : un QueryClient, comme dans l'application (App.jsx).
+const withQueries = (ui) => <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>;
+
 function renderAt(path) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
-    </MemoryRouter>
+    withQueries(
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    )
   );
 }
 
@@ -90,7 +92,7 @@ describe('aiguillage et gardes', () => {
     expect(pageTitle()).toBe(title);
   });
 
-  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/drivers/new'], ['/drivers/4/edit'], ['/fuel/new'], ['/fuel/31/edit'], ['/import'], ['/admin/users']])(
+  it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/drivers/new'], ['/drivers/4/edit'], ['/import'], ['/admin/users']])(
     'le lecteur reçoit « Accès refusé » sur %s',
     (path) => {
       renderAt(path);
@@ -134,22 +136,10 @@ describe('aiguillage et gardes', () => {
     expect(pageTitle()).toBe('Nouveau chauffeur');
   });
 
-  it('« /fuel/new » ouvre la saisie d’un plein (operator compris), jamais la fiche « new »', () => {
-    asUser([...VIEWER, 'fuel:create']);
-    renderAt('/fuel/new');
+  it.each([['/fuel'], ['/fuel/31'], ['/fuel/new'], ['/fuel/31/edit']])('module carburant retiré : %s ramène au tableau de bord', (path) => {
+    renderAt(path);
 
-    expect(pageTitle()).toBe('Nouveau ravitaillement');
-  });
-
-  it('la modification d’un ravitaillement exige fuel:update', () => {
-    asUser([...VIEWER, 'fuel:create']);
-    const { unmount } = renderAt('/fuel/31/edit');
-    expect(pageTitle()).toBe('Accès refusé');
-    unmount();
-
-    asUser([...VIEWER, 'fuel:update']);
-    renderAt('/fuel/31/edit');
-    expect(pageTitle()).toBe('Modifier ravitaillement');
+    expect(pageTitle()).toBe('Tableau de bord');
   });
 
   it('la modification d’un chauffeur exige drivers:update', () => {
@@ -236,7 +226,7 @@ describe('racine « / »', () => {
 
   it("l'application complète (BrowserRouter) démarre sur la page de l'adresse courante", () => {
     window.history.pushState({}, '', '/profil');
-    render(<AppRouter />);
+    render(withQueries(<AppRouter />));
 
     expect(pageTitle()).toBe('Mon profil');
     window.history.pushState({}, '', '/');

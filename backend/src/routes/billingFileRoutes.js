@@ -1,8 +1,12 @@
 const express = require('express');
 const billingFileController = require('../controllers/billingFileController');
+const invoiceController = require('../controllers/invoiceController');
+const receiptController = require('../controllers/receiptController');
 const { authenticate, requirePermission } = require('../middlewares/authMiddleware');
 const validate = require('../middlewares/validate');
 const schemas = require('../validations/billingFileValidation');
+const invoiceSchemas = require('../validations/invoiceValidation');
+const receiptSchemas = require('../validations/receiptValidation');
 const { idParamSchema } = require('../validations/commonValidation');
 
 const router = express.Router();
@@ -33,5 +37,24 @@ router.put(
   billingFileController.updateLine
 );
 router.delete('/:id/lines/:lineId', requirePermission('billing:update'), validate(schemas.lineParams, 'params'), billingFileController.removeLine);
+
+// Facturation du dossier : aperçu puis émission (facture principale, ou complément de débours), par les responsables.
+router.get('/:id/invoice-preview', requirePermission('invoices:issue'), validate(idParamSchema, 'params'), invoiceController.preview);
+router.post(
+  '/:id/invoices',
+  requirePermission('invoices:issue'),
+  validate(idParamSchema, 'params'),
+  validate(invoiceSchemas.issue),
+  invoiceController.issue
+);
+
+// Encaissements du dossier (provision, règlement, remboursement) : saisis par les responsables.
+router.post(
+  '/:id/receipts',
+  requirePermission('receipts:create'),
+  validate(idParamSchema, 'params'),
+  validate(receiptSchemas.create),
+  receiptController.create
+);
 
 module.exports = router;

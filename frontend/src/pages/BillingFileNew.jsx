@@ -9,7 +9,10 @@ import { readId } from '../utils/listParams';
 import { FILES_PATH } from '../utils/billing';
 import { listOriginOf, useReturnTo } from '../hooks/useReturnTo';
 
-/** Ouverture d'un dossier DEB : ?booking_id=<id> (depuis la fiche d'un booking) le présélectionne avec son client. */
+/**
+ * Ouverture d'un dossier DEB : ?booking_id=<id> (depuis la fiche d'un booking) le présélectionne avec son client ;
+ * ?client_id=<id> (depuis la fiche d'un client) présélectionne le client.
+ */
 export default function BillingFileNew() {
   const { t } = useTranslation('billing');
   const navigate = useNavigate();
@@ -19,7 +22,12 @@ export default function BillingFileNew() {
   const { returnTo, goBack } = useReturnTo(FILES_PATH);
   const [searchParams] = useSearchParams();
   const bookingId = readId(searchParams.get('booking_id'));
-  const draft = useFormDraft('billing_files', { ...EMPTY_FILE, booking_id: bookingId ? Number(bookingId) : '' });
+  const clientId = readId(searchParams.get('client_id'));
+  const draft = useFormDraft('billing_files', {
+    ...EMPTY_FILE,
+    booking_id: bookingId ? Number(bookingId) : '',
+    client_id: clientId ? Number(clientId) : '',
+  });
 
   return (
     <DraftFrame draft={draft}>

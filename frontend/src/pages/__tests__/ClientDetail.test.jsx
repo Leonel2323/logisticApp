@@ -21,6 +21,14 @@ vi.mock('../../hooks/useClients', () => ({ useClient, useDeleteClient }));
 vi.mock('../../hooks/useBookings', () => ({ useBookings }));
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+// La section des dossiers a ses propres tests : ici, ce que la fiche lui confie.
+vi.mock('../../components/billing/RelatedFiles', () => ({
+  default: ({ filter, newLink, emptyText }) => (
+    <section aria-label="dossiers du client">
+      {JSON.stringify(filter)} · {newLink ?? 'sans création'} · {emptyText}
+    </section>
+  ),
+}));
 
 const ADMIN = ['clients:read', 'clients:update', 'clients:delete', 'bookings:read'];
 const SUPERVISOR = ['clients:read', 'clients:update', 'bookings:read'];
@@ -489,5 +497,27 @@ describe('ClientDetail — identité légale', () => {
     renderPage();
 
     expect(screen.getByText('Non renseignée : exigée à l’émission d’une facture.')).toBeInTheDocument();
+  });
+});
+
+describe('ClientDetail — dossiers de facturation', () => {
+  it('shows the billing files of this client to whoever reads billing, with a shortcut to open one', () => {
+    asUser([...ADMIN, 'billing:read', 'billing:create']);
+    renderPage();
+
+    expect(screen.getByRole('region', { name: 'dossiers du client' })).toHaveTextContent(
+      '{"client_id":"7"} · /facturation/dossiers/nouveau?client_id=7 · Aucun dossier de facturation pour ce client.'
+    );
+  });
+
+  it('offers no shortcut without the right to open a file, and no section without billing', () => {
+    asUser([...ADMIN, 'billing:read']);
+    const { unmount } = renderPage();
+    expect(screen.getByRole('region', { name: 'dossiers du client' })).toHaveTextContent('sans création');
+    unmount();
+
+    asUser(ADMIN);
+    renderPage();
+    expect(screen.queryByRole('region', { name: 'dossiers du client' })).not.toBeInTheDocument();
   });
 });

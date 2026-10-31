@@ -3,6 +3,9 @@
 /** Nom de fichier d'un bon : « bon-de-sortie-BS-2026-000012.pdf » (même nom que le serveur). */
 export const exitDocumentFileName = (number) => `bon-de-sortie-${number}.pdf`;
 
+/** Nom de fichier d'une facture : « facture-FAC2600001.pdf » (même nom que le serveur). */
+export const invoiceFileName = (number) => `facture-${number}.pdf`;
+
 /** Nom de fichier de l'historique d'un conteneur : « historique-MSCU1234567.pdf » (même nom que le serveur). */
 export const containerHistoryFileName = (containerNumber) => `historique-${containerNumber}.pdf`;
 

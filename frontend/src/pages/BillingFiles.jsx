@@ -7,10 +7,12 @@ import { useListParams, usePageClamp } from '../hooks/useListParams';
 import { useFromHere, useHereAsReturn } from '../hooks/useReturnTo';
 import Table from '../components/Table';
 import Pagination from '../components/Pagination';
+import ExportMenu from '../components/ExportMenu';
 import FilterBar from '../components/FilterBar';
 import EmptyState from '../components/EmptyState';
-import { CodeChip, FetchingBar, FileStatusBadge, FOCUS_RING, ListError, ListSkeleton, PRIMARY_BUTTON } from '../components/billing/billingUi';
-import { AlertIcon, CheckIcon, DocumentIcon, PlusIcon } from '../components/icons';
+import FilterCards, { CARD_ICON } from '../components/billing/FilterCards';
+import { CodeChip, FetchingBar, FileStatusBadge, FOCUS_RING, ListError, ListSkeleton, PaymentBadge, PRIMARY_BUTTON } from '../components/billing/billingUi';
+import { AlertIcon, CheckIcon, DocumentIcon, FilePenIcon, PlusIcon, ReceiptIcon, XIcon } from '../components/icons';
 import { PAGE_SIZES, readId, readPagination, readText } from '../utils/listParams';
 import { FILES_PATH, FILE_STATUSES, formatAmount } from '../utils/billing';
 import { formatDate } from '../utils/date';
@@ -69,13 +71,6 @@ export default function BillingFiles() {
   const filterFields = [
     { key: 'search', label: t('filters.search'), type: 'text', placeholder: t('files.searchPlaceholder'), grow: true },
     {
-      key: 'status',
-      label: t('files.filters.status'),
-      type: 'select',
-      placeholder: t('files.filters.allStatuses'),
-      options: FILE_STATUSES.map((status) => ({ value: status, label: t(`fileStatuses.${status}`) })),
-    },
-    {
       key: 'client_id',
       label: t('files.filters.client'),
       type: 'combobox',
@@ -84,6 +79,13 @@ export default function BillingFiles() {
       loading: clientSearch.loading,
       selectedLabel: clientSearch.selectedLabel ?? (filters.client_id ? `#${filters.client_id}` : null),
     },
+  ];
+
+  const statusCards = [
+    { value: '', label: t('files.cards.all'), tone: 'slate', icon: <DocumentIcon className={CARD_ICON} /> },
+    { value: 'ouvert', label: t('files.cards.ouvert'), tone: 'sky', icon: <FilePenIcon className={CARD_ICON} /> },
+    { value: 'facture', label: t('files.cards.facture'), tone: 'emerald', icon: <ReceiptIcon className={CARD_ICON} /> },
+    { value: 'annule', label: t('files.cards.annule'), tone: 'slate', icon: <XIcon className={CARD_ICON} /> },
   ];
 
   const fileLink = (file, className = '') => (
@@ -134,6 +136,11 @@ export default function BillingFiles() {
       render: (file) => <span className="whitespace-nowrap font-medium tabular-nums text-slate-900">{formatAmount(file.actual_total)}</span>,
     },
     { key: 'status', label: t('files.columns.status'), render: (file) => <FileStatusBadge status={file.status} /> },
+    {
+      key: 'payment',
+      label: t('files.columns.payment'),
+      render: (file) => (file.payment?.status ? <PaymentBadge status={file.payment.status} /> : <span className="text-slate-400">—</span>),
+    },
   ];
 
   const createLink = (
@@ -159,10 +166,25 @@ export default function BillingFiles() {
             )}
           </p>
         </div>
-        {canCreate && createLink}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {/* Export : pour tout compte qui lit le module ; le serveur revérifie le droit. */}
+          <ExportMenu module="billing_files" filters={filters} empty={data?.pagination?.total === 0} />
+          {canCreate && createLink}
+        </div>
       </header>
 
       <div className="mt-6">
+        <FilterCards
+          label={t('files.cards.label')}
+          cards={statusCards}
+          counts={data?.counts}
+          selected={filters.status ?? ''}
+          onSelect={(status) => handleFilterChange('status', status)}
+          loading={isLoading}
+        />
+      </div>
+
+      <div className="mt-4">
         <FilterBar fields={filterFields} filters={filters} onFilterChange={handleFilterChange} onReset={resetFilters} />
       </div>
 
@@ -202,7 +224,10 @@ export default function BillingFiles() {
                           <h2 className="leading-snug">{fileLink(file, "after:absolute after:inset-0 after:content-['']")}</h2>
                           <p className="mt-0.5 wrap-break-word text-sm font-medium text-slate-800">{file.client_name}</p>
                         </div>
-                        <FileStatusBadge status={file.status} />
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <FileStatusBadge status={file.status} />
+                          {file.payment?.status && <PaymentBadge status={file.payment.status} />}
+                        </div>
                       </div>
                       <dl className="mt-4 flex-1 space-y-1.5 text-sm">
                         <div className="flex justify-between gap-3">

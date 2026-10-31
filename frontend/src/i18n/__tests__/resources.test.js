@@ -76,6 +76,14 @@ describe('translation resources', () => {
       // Dossiers DEB : Client, Booking, Actions.
       'files.filters.client', 'files.columns.client', 'files.columns.booking', 'fileDetail.fields.client', 'fileDetail.fields.booking',
       'fileDetail.columns.actions', 'fileForm.client', 'fileForm.booking',
+      // Factures : Client.
+      'invoices.columns.client', 'invoiceDetail.client', 'verifyInvoice.client',
+      // Fiches liées : « Booking » et « Booking {{number}} ».
+      'invoiceDetail.settlement.booking', 'related.booking',
+      // Encaissements : « Mobile money », « Type » et « Note » s'écrivent pareil.
+      'paymentMethods.mobile_money', 'receipts.dialog.kind', 'receipts.dialog.note',
+      // Assistant : « Assistant », « Sources », « Bookings », « Clients ».
+      'assistant', 'sources.title', 'sources.bookings', 'sources.clients',
     ]);
     const identical = Object.keys(fr).filter((key) => fr[key] === en[key] && !sameAllowed.has(key));
     expect(identical).toEqual([]);

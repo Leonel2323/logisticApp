@@ -1,13 +1,13 @@
 // Jeu de démonstration complet et cohérent, calculé en mémoire (aucun accès à la base) : clients,
 // chauffeurs, flotte, bookings, conteneurs et leur cycle de vie (arrivées, sorties, retours,
-// annulations), missions, bons de sortie et carburant.
+// annulations), missions et bons de sortie.
 //
 // Les règles de l'application sont appliquées comme si chaque donnée avait été saisie dans
 // l'interface : alternance IN / OUT, statut du conteneur (containerLifecycleModel), un véhicule et
 // un chauffeur ne font qu'une mission à la fois, porteur limité aux 20 pieds, chauffeur en service
 // au permis valide et adapté à la date de la sortie (driverEligibility), instantané du bon
 // (containerExitService.buildSnapshot), numérotation sans trou, compteur kilométrique qui ne recule
-// jamais (fuelModel). Les tests (__tests__/generateDemoData.test.js) vérifient chacune.
+// jamais. Les tests (__tests__/generateDemoData.test.js) vérifient chacune.
 //
 // Trois suites pseudo-aléatoires indépendantes : les clés (numéros, codes, immatriculations) ne
 // dépendent pas de la date, pour que le seed retrouve et remplace ses propres lignes ; les
@@ -65,7 +65,6 @@ const doualaHour = (ms) => new Date(ms + DOUALA_OFFSET).getUTCHours() + new Date
 const dayMs = (day) => Date.parse(`${day}T00:00:00Z`) - DOUALA_OFFSET; // minuit à Douala
 const addDays = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 const at = (day, hours) => dayMs(day) + Math.round(hours * 60) * MINUTE;
-const round2 = (value) => Math.round(value * 100) / 100;
 
 /** Heures ouvrées du parc (6 h 30 – 17 h 30) : un départ hors horaires passe au lendemain matin. */
 function workingTime(ms) {
@@ -398,7 +397,6 @@ function generateDemoData({ now, actor, reserved }) {
       model,
       year,
       initial_mileage: Math.round((key.type === 'TRACTEUR_SEMI' ? 45000 : 30000) * age + fixed.int(5000, 30000)),
-      consumption: key.type === 'TRACTEUR_SEMI' ? fixed.between(34, 41) : fixed.between(24, 29),
       created_at: iso(at(addDays(START, -fixed.int(60, 900)), 11)),
       maintenance_since: maintenance[index] ? iso(at(addDays(TODAY, -maintenance[index]), 8)) : null,
       assignments: [{ driver: index < 24 ? index : null, from: -Infinity }],
@@ -886,12 +884,11 @@ function generateDemoData({ now, actor, reserved }) {
     };
   });
 
-  // ── Carburant : le compteur avance avec les trajets, plein à plein ──
-  const fuel = [];
+  // ── Compteur kilométrique : il avance avec les trajets et les navettes du parc, jamais à reculons ──
+  const odometers = new Map();
   vehicles.forEach((vehicle) => {
     const own = missions.filter((m) => m.vehicle_ref === vehicle.ref && !m.cancelled_at);
     const kmByDay = new Map();
-    const routeByDay = new Map();
     own.forEach((mission) => {
       const step = movements.find((m) => m.ref === mission.movement_ref).step;
       const km = step.visit ? 24 : catalog.ROUTES[step.route][0];
@@ -901,85 +898,32 @@ function generateDemoData({ now, actor, reserved }) {
       const to = mission.ended_at ? Date.parse(mission.ended_at) : from + (step.visit ? 6 : catalog.ROUTES[step.route][1]) * HOUR;
       const days = [];
       for (let day = doualaDay(from); day <= doualaDay(to); day = addDays(day, 1)) days.push(day);
-      days
-        .filter((day) => day <= TODAY)
-        .forEach((day) => {
-          kmByDay.set(day, (kmByDay.get(day) ?? 0) + km / days.length);
-          if (catalog.STATIONS_ROUTE[step.route]) routeByDay.set(day, step.route);
-        });
+      days.filter((day) => day <= TODAY).forEach((day) => kmByDay.set(day, (kmByDay.get(day) ?? 0) + km / days.length));
     });
     const firstDay = doualaDay(Math.max(Date.parse(vehicle.created_at), dayMs(START)));
     const stopDay = vehicle.maintenance_since ? doualaDay(Date.parse(vehicle.maintenance_since)) : addDays(TODAY, 1);
-    const home = fixed.pick(catalog.STATIONS_DOUALA);
     let odometer = vehicle.initial_mileage;
-    let acc = 0;
-    let threshold = vehicle.type === 'TRACTEUR_SEMI' ? sim.int(520, 820) : sim.int(380, 620);
     for (let day = firstDay; day <= TODAY && day < stopDay; day = addDays(day, 1)) {
       const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
       const local = weekday === 0 ? 0 : sim.between(15, 35); // navettes port – parc et courses en ville
-      const km = (kmByDay.get(day) ?? 0) + local;
-      odometer += km;
-      acc += km;
-      if (acc >= threshold) {
-        const liters = round2(((acc * vehicle.consumption) / 100) * sim.between(0.97, 1.03));
-        const route = routeByDay.get(day);
-        fuel.push({
-          vehicle_ref: vehicle.ref,
-          quantity_liters: liters,
-          amount: round2(liters * catalog.DIESEL_PRICE),
-          mileage: Math.round(odometer),
-          station: route ? sim.pick(catalog.STATIONS_ROUTE[route]) : sim.chance(0.7) ? home : sim.pick(catalog.STATIONS_DOUALA),
-          transaction_date: day,
-          created_at: iso(at(day, sim.between(7, 18))),
-          created_by: actor.id,
-          onRoute: Boolean(route),
-        });
-        acc = 0;
-        threshold = vehicle.type === 'TRACTEUR_SEMI' ? sim.int(520, 820) : sim.int(380, 620);
-      }
+      odometer += (kmByDay.get(day) ?? 0) + local;
     }
-  });
-
-  // Quelques anomalies réalistes : prix du litre hors réseau sur un corridor, surconsommation.
-  const eligible = (vehicleRef, row) => {
-    const own = fuel.filter((f) => f.vehicle_ref === vehicleRef);
-    return own.indexOf(row) >= 4 && row.transaction_date >= addDays(START, 40);
-  };
-  // Deux anciennes et une récente de chaque sorte : l'alerte du tableau de bord porte sur 30 jours.
-  const recent = (row) => row.transaction_date >= addDays(TODAY, -25);
-  const spread = (rows, step, offset) => [
-    ...rows.filter((row) => !recent(row)).filter((_, i) => i % step === offset).slice(0, 2),
-    ...rows.filter(recent).slice(-1),
-  ];
-  const priced = spread(fuel.filter((f) => f.onRoute && eligible(f.vehicle_ref, f)), 23, 5);
-  priced.forEach((row) => {
-    row.station = sim.pick(catalog.STATIONS_OFF_NETWORK);
-    row.amount = round2(row.quantity_liters * sim.int(1310, 1360));
-  });
-  spread(
-    fuel.filter((f) => !priced.includes(f) && f.quantity_liters <= 380 && eligible(f.vehicle_ref, f)),
-    97,
-    11
-  ).forEach((row) => {
-    row.quantity_liters = round2(row.quantity_liters * 2.4);
-    row.amount = round2(row.quantity_liters * catalog.DIESEL_PRICE);
+    odometers.set(vehicle.ref, Math.round(odometer));
   });
 
   // ── Lignes finales ──
   const driverRows = drivers.map((d) => ({ ...d }));
   const vehicleRows = vehicles.map((vehicle) => {
     const holder = assignedAt(vehicle, NOW);
-    const readings = fuel.filter((f) => f.vehicle_ref === vehicle.ref).map((f) => f.mileage);
     const open = missions.some((m) => m.vehicle_ref === vehicle.ref && !m.ended_at && !m.cancelled_at);
     let status = 'disponible';
     if (open) status = 'en_mission';
     else if (vehicle.maintenance_since) status = 'maintenance';
     // Dernière modification : la mise en maintenance (date lue par le tableau de bord), sinon le dernier
-    // changement de statut (mission) ou de compteur (plein).
+    // changement de statut (mission).
     const events = [
       Date.parse(vehicle.created_at),
       ...missions.filter((m) => m.vehicle_ref === vehicle.ref).flatMap((m) => [m.started_at, m.ended_at].filter(Boolean).map(Date.parse)),
-      ...fuel.filter((f) => f.vehicle_ref === vehicle.ref).map((f) => Date.parse(f.created_at)),
     ].filter((ms) => ms <= NOW);
     const updatedAt = status === 'maintenance' ? vehicle.maintenance_since : iso(Math.max(...events));
     return {
@@ -990,7 +934,7 @@ function generateDemoData({ now, actor, reserved }) {
       brand: vehicle.brand,
       model: vehicle.model,
       year: vehicle.year,
-      mileage: readings.length ? Math.max(...readings) : vehicle.initial_mileage,
+      mileage: odometers.get(vehicle.ref),
       driver_ref: holder === null ? null : drivers[holder].ref,
       status,
       created_at: vehicle.created_at,
@@ -1023,7 +967,6 @@ function generateDemoData({ now, actor, reserved }) {
     movements: movements.map(({ step: _s, processed: _p, snapshotState: _st, ...row }) => row),
     missions,
     exitDocuments,
-    fuel: fuel.map(({ onRoute: _o, ...row }) => row),
     counters: [...counters].map(([year, last]) => ({ year: Number(year), last_number: last })),
   };
 }

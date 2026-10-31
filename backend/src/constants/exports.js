@@ -2,14 +2,15 @@
 // des contraintes en base sont figées dans la migration 20261030000001 ; un test vérifie l'accord.
 
 // Modules exportables et permission de lecture exigée (la même que l'écran du module).
-const EXPORT_MODULES = Object.freeze(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'fuel']);
+const EXPORT_MODULES = Object.freeze(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'billing_files', 'invoices']);
 const EXPORT_PERMISSIONS = Object.freeze({
   bookings: 'bookings:read',
   containers: 'containers:read',
   clients: 'clients:read',
   vehicles: 'vehicles:read',
   drivers: 'drivers:read',
-  fuel: 'fuel:read',
+  billing_files: 'billing:read',
+  invoices: 'invoices:read',
 });
 
 // PDF (document mis en page) ou Excel (exploitation des données).

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { useFromHere, useHereAsReturn } from '../../hooks/useReturnTo';
 import { formatNumber } from '../../i18n/format';
+import { formatAmount } from '../../utils/billing';
 import { formatDate } from '../../utils/date';
 import { AlertIcon, CheckCircleIcon, ChevronRightIcon, ClockIcon, InfoIcon } from '../icons';
 import Panel, { FOCUS_RING, LINK, PanelUnavailable, SkeletonRows } from './Panel';
@@ -28,6 +29,10 @@ const ALERTS = {
   // containers:update seul ne permet de modifier que ses propres conteneurs : le raccourci n'est
   // proposé qu'à qui peut modifier n'importe lequel (jamais une action que le serveur refuserait).
   conteneurs_sans_client: { record: (item) => `/containers/${item.id}`, fix: { permission: 'containers:update_any', to: (item) => `/containers/${item.id}/edit` } },
+  // Facturation : chaque ligne ouvre son dossier (la caution : le dossier de sa ligne).
+  factures_impayees: { record: (item) => `/facturation/dossiers/${item.file_id}` },
+  pieces_manquantes: { record: (item) => `/facturation/dossiers/${item.file_id}` },
+  cautions_a_recuperer: { record: (item) => `/facturation/dossiers/${item.file_id}` },
 };
 
 /** Ligne d'une alerte : l'enregistrement concerné et ce qui le date. */
@@ -53,6 +58,18 @@ function itemText(key, item, t) {
       return { title: item.booking_number, meta: [t('alerts.meta.overAttached', { attached: item.attached, planned: item.planned_quantity }), client] };
     case 'conteneurs_sans_client':
       return { title: item.container_number, meta: [item.booking_number ? t('alerts.meta.booking', { number: item.booking_number }) : t('alerts.meta.noBooking')] };
+    case 'factures_impayees':
+      return {
+        title: item.number,
+        meta: [t('alerts.meta.unpaidSince', { count: item.days_overdue }), t('alerts.meta.balance', { amount: formatAmount(item.balance) }), client],
+      };
+    case 'pieces_manquantes':
+      return { title: item.number, meta: [t('alerts.meta.missing', { count: item.missing_count }), t('alerts.meta.waiting', { count: item.days_waiting }), client] };
+    case 'cautions_a_recuperer':
+      return {
+        title: item.number,
+        meta: [item.label, formatAmount(item.amount), item.third_party_name, t('alerts.meta.heldFor', { count: item.days_held }), client],
+      };
     default:
       return { title: String(item.id), meta: [] };
   }
@@ -85,7 +102,7 @@ function AlertGroup({ alert }) {
               </span>
               <span className="font-semibold text-slate-900">{t(`alerts.types.${alert.key}.title`)}</span>
             </p>
-            <p className="mt-1 text-sm text-pretty text-slate-600">{t(`alerts.types.${alert.key}.rule`)}</p>
+            <p className="mt-1 text-sm text-pretty text-slate-600">{t(`alerts.types.${alert.key}.rule`, { days: alert.days })}</p>
           </div>
           <span className="text-2xl font-semibold text-slate-900 tabular-nums" aria-label={t('alerts.countLabel', { count: alert.count })}>
             {formatNumber(alert.count)}

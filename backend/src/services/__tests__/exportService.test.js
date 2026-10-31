@@ -25,13 +25,11 @@ jest.mock('../exportRenderService', () => ({
   renderXlsx: jest.fn(async () => Buffer.from('PK xlsx')),
 }));
 jest.mock('../../models/bookingModel', () => ({ findAll: jest.fn(), getListStats: jest.fn() }));
-jest.mock('../../models/fuelModel', () => ({ exportRows: jest.fn(), getStats: jest.fn() }));
 
 const exportModel = require('../../models/exportModel');
 const audit = require('../auditService');
 const render = require('../exportRenderService');
 const bookingModel = require('../../models/bookingModel');
-const fuelModel = require('../../models/fuelModel');
 const service = require('../exportService');
 
 const NOW = new Date('2026-10-24T10:02:00.000Z');
@@ -44,12 +42,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers({ now: NOW });
   exportModel.countOwn.mockResolvedValue(3);
-  exportModel.lookupNames.mockResolvedValue({ client_id: 'ALPHA', booking_id: null, vehicle_id: null, driver_id: null });
+  exportModel.lookupNames.mockResolvedValue({ client_id: 'ALPHA', booking_id: null, driver_id: null });
   exportModel.create.mockImplementation(async (data) => ({ id: 11, ...data, content: undefined }));
   bookingModel.findAll.mockResolvedValue({ data: [{ id: 1, booking_number: 'BK1', status: 'retard', days_past_end: 4 }], pagination: { total: 1 } });
   bookingModel.getListStats.mockResolvedValue({ total: 2, by_status: { en_attente: 0, en_cours: 1, retard: 1, cloture: 0 }, remaining_containers: 5 });
-  fuelModel.exportRows.mockResolvedValue([]);
-  fuelModel.getStats.mockResolvedValue({ count: 0, total_liters: 0, total_amount: 0, cost_per_liter_avg: null, anomalies_count: 2 });
 });
 
 afterEach(() => {
@@ -98,18 +94,6 @@ describe('create', () => {
   it('refuses filters the screen would refuse', async () => {
     await expect(service.create(req(ADMIN), { module: 'bookings', format: 'pdf', filters: { status: 'perdu' } })).rejects.toMatchObject({ status: 400 });
     expect(exportModel.create).not.toHaveBeenCalled();
-  });
-
-  it('keeps suspicious fuel transactions to the managers, as the screen does', async () => {
-    await expect(service.create(req(OPERATOR), { module: 'fuel', format: 'pdf', filters: { suspicious: true } })).rejects.toMatchObject({
-      status: 403,
-      message: 'Accès refusé : seuls un administrateur ou un superviseur voient les anomalies.',
-    });
-    // Sans ce filtre, l'opérateur exporte, sans colonne ni compteur d'anomalies.
-    await service.create(req(OPERATOR), { module: 'fuel', format: 'pdf', filters: {} });
-    const input = render.renderPdf.mock.calls[0][0];
-    expect(input.columns.map((column) => column.key)).not.toContain('anomalies');
-    expect(input.summary.map(([key]) => key)).not.toContain('anomalies_count');
   });
 
   it('caps the number of kept downloads and of rows', async () => {
@@ -207,7 +191,7 @@ describe('list, download, refresh, rename, remove', () => {
 
 describe('describeFilters', () => {
   it('writes every filter in words, in the language of the document', () => {
-    const names = { client_id: null, booking_id: 'BK-9', vehicle_id: null, driver_id: null };
+    const names = { client_id: null, booking_id: 'BK-9', driver_id: null };
     expect(service.describeFilters('containers', { status: 'en_cours', movement: 'OUT', booking_id: 9, search: 'MSC' }, names, 'fr')).toEqual([
       'Statut : En cours',
       'Mouvement : Sortie (OUT)',
@@ -215,6 +199,5 @@ describe('describeFilters', () => {
       'Recherche : « MSC »',
     ]);
     expect(service.describeFilters('vehicles', { has_driver: false }, {}, 'en')).toEqual(['With a driver: No']);
-    expect(service.describeFilters('fuel', { date_from: '2026-10-01' }, {}, 'fr')).toEqual(['Du : 01/10/2026']);
   });
 });

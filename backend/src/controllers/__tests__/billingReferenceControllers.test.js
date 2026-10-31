@@ -96,6 +96,14 @@ describe('billingItemController', () => {
     expect(body(res).data.billing_items).toEqual([]);
   });
 
+  it('returns the counts by nature with the list (filter cards)', async () => {
+    const counts = { total: 5, prestation: 2, debours: 2, caution: 1 };
+    billingItemModel.findPaginated.mockResolvedValue({ data: [], pagination: { page: 1, limit: 10, total: 5, totalPages: 1 }, counts });
+    const res = mockRes();
+    await billingItems.list({ query: {} }, res, jest.fn());
+    expect(body(res).data.counts).toEqual(counts);
+  });
+
   it('records nature and account in the audit trail of a creation', async () => {
     billingItemModel.create.mockResolvedValue({ id: 3, code: 'X1', label: 'X', nature: 'debours', account_number: '4711' });
     const res = mockRes();

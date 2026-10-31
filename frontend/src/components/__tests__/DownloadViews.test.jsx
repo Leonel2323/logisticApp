@@ -23,7 +23,7 @@ describe('viewOf', () => {
   it('names the view the filters show, and none for a mix the cards do not offer', () => {
     expect(viewOf({})).toBe('all');
     expect(viewOf({ format: 'xlsx' })).toBe('xlsx');
-    expect(viewOf({ format: 'pdf', module: 'fuel', search: 'mois' })).toBe('pdf');
+    expect(viewOf({ format: 'pdf', module: 'drivers', search: 'mois' })).toBe('pdf');
     expect(viewOf({ expiring: true })).toBe('expiring');
     expect(viewOf({ format: 'pdf', expiring: true })).toBeNull();
   });

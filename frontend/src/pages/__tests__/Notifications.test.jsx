@@ -360,7 +360,6 @@ describe('Notifications — contenu des cartes', () => {
         ...ITEMS,
         { ...ITEMS[0], id: 'permis_expire:groupe:1', title: '5 permis expirés', count: 5 },
         { ...ITEMS[0], id: 'permis_expire_bientot:groupe:2', type: 'permis_expire_bientot', title: '4 permis', count: 4 },
-        { ...ITEMS[0], id: 'carburant_suspect:groupe:3', type: 'carburant_suspect', category: 'carburant', title: '6 pleins', count: 6 },
       ],
     });
     screenWidth(1440);
@@ -369,7 +368,6 @@ describe('Notifications — contenu des cartes', () => {
     expect(document.body.textContent).not.toMatch(/plus ancien/i);
     expect(document.body).toHaveTextContent('Échus depuis le 03/10/2026');
     expect(document.body).toHaveTextContent('Prochaine échéance le 03/10/2026');
-    expect(document.body).toHaveTextContent('Dernier plein suspect le 03/10/2026');
   });
 
   it('opens the target from the whole card on mobile, named by its action and title, and marks it read', async () => {

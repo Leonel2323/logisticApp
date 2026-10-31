@@ -75,23 +75,6 @@ describe('countProcessedContainers', () => {
   });
 });
 
-describe('fuelTotals', () => {
-  it('sums liters and amount of the active transactions of the period', async () => {
-    db.fake.when(/from "fuel_transactions"/, [{ count: '3', total_liters: '470.50', total_amount: '390100.00' }]);
-
-    expect(await model.fuelTotals(PERIOD)).toEqual({ count: 3, total_liters: 470.5, total_amount: 390100 });
-    const { sql, bindings } = lastQuery();
-    expect(sql).toMatch(/"deleted_at" is null/);
-    expect(sql).toMatch(/"transaction_date" >= \$1/);
-    expect(sql).toMatch(/"transaction_date" <= \$2/);
-    expect(bindings.slice(0, 2)).toEqual(['2026-09-20', '2026-10-19']);
-  });
-
-  it('returns zeros when the table has no row (SUM is NULL)', async () => {
-    db.fake.when(/from "fuel_transactions"/, [{ count: '0', total_liters: null, total_amount: null }]);
-    expect(await model.fuelTotals(PERIOD)).toEqual({ count: 0, total_liters: 0, total_amount: 0 });
-  });
-});
 
 describe('salesTotals', () => {
   const CALENDAR = { today: '2026-10-19', monthStart: '2026-10-01' };
@@ -201,15 +184,6 @@ describe('rankings', () => {
     expect(sql).toMatch(/order by "count" desc, "v"\."plate_number" asc/);
     expect(sql).not.toMatch(/"v"\."deleted_at" is null/);
   });
-
-  it('fuelByVehicle sums the liters of each vehicle, the biggest consumers first', async () => {
-    db.fake.when(/from "fuel_transactions"/, [{ vehicle_id: 7, plate_number: 'TRSRLT0018', liters: '260.50' }]);
-
-    expect(await model.fuelByVehicle(PERIOD, 10)).toEqual([{ vehicle_id: 7, plate_number: 'TRSRLT0018', liters: 260.5 }]);
-    const { sql } = lastQuery();
-    expect(sql).toMatch(/"f"\."deleted_at" is null/);
-    expect(sql).toMatch(/order by "liters" desc, "v"\."plate_number" asc/);
-  });
 });
 
 describe('alert sources', () => {
@@ -252,18 +226,6 @@ describe('recent activity', () => {
     expect(sql).toMatch(/"is_processed" = \$1/);
     expect(sql).toMatch(/order by "departure_datetime" desc nulls last, "id" desc/);
     expect(bindings).toEqual([true, 10]);
-  });
-
-  it('recentFuel lists the last active refuelings with the plate', async () => {
-    db.fake.when(/from "fuel_transactions"/, [
-      { id: 31, vehicle_plate: 'TRSRLT0018', amount: '215800.00', transaction_date: '2026-10-17' },
-    ]);
-
-    expect(await model.recentFuel(10)).toEqual([
-      { id: 31, vehicle_plate: 'TRSRLT0018', amount: 215800, transaction_date: '2026-10-17' },
-    ]);
-    expect(lastQuery().sql).toMatch(/"f"\."deleted_at" is null/);
-    expect(lastQuery().sql).toMatch(/order by "f"\."transaction_date" desc, "f"\."id" desc/);
   });
 
   it('recentBookings lists the last active bookings', async () => {

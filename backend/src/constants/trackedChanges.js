@@ -1,8 +1,7 @@
 // Champs dont une modification par un autre compte est signalée à l'auteur de l'enregistrement
 // (journal d'audit → notificationService). Seules les informations importantes : ni les champs
 // techniques (dates de mise à jour), ni ce qui a son propre suivi (statut d'un véhicule, chauffeur
-// affecté, traitement d'un conteneur). Les pleins de carburant ont leur liste dans
-// fuelController (AUDITED_FIELDS), les bookings dans bookingModel (SNAPSHOT_FIELDS).
+// affecté, traitement d'un conteneur). Les bookings ont leur liste dans bookingModel (SNAPSHOT_FIELDS).
 const TRACKED_FIELDS = Object.freeze({
   containers: Object.freeze([
     'container_number',

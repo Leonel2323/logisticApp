@@ -15,7 +15,6 @@ import {
   CheckIcon,
   ClockIcon,
   ContainerIcon,
-  FuelIcon,
   IdCardIcon,
   InfoIcon,
   RefreshIcon,
@@ -50,7 +49,6 @@ const CATEGORIES = [
   { id: 'clients', label: 'Clients', Icon: UsersIcon },
   { id: 'vehicules', label: 'Véhicules', Icon: TruckIcon },
   { id: 'chauffeurs', label: 'Chauffeurs', Icon: IdCardIcon },
-  { id: 'carburant', label: 'Carburant', Icon: FuelIcon },
   { id: 'imports', label: 'Imports', Icon: UploadIcon },
   { id: 'compte', label: 'Compte', Icon: UserIcon },
 ];
@@ -70,7 +68,6 @@ function dateLabel({ type, date, count }) {
   if (type === 'permis_expire') return `${grouped ? 'Échus depuis le' : 'Échu le'} ${formatDate(date)}`;
   if (type === 'permis_expire_bientot') return `${grouped ? 'Prochaine échéance le' : 'Échéance le'} ${formatDate(date)}`;
   if (type === 'booking_retard') return `${grouped ? 'En retard depuis le' : 'Fin prévue le'} ${formatDate(date)}`;
-  if (type === 'carburant_suspect') return `${grouped ? 'Dernier plein suspect le' : 'Plein du'} ${formatDate(date)}`;
   return formatDateTime(date);
 }
 

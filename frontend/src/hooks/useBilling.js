@@ -83,6 +83,7 @@ export function useBillingFile(id) {
   });
 }
 
+// Le tableau de bord (chiffres et alertes de facturation compris) se rafraîchit après toute écriture (queryClient).
 function useFileMutation(mutationFn, extraKeys = []) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -102,6 +103,50 @@ export const useAddFileLine = () => useFileMutation(({ fileId, data }) => billin
 export const useUpdateFileLine = () =>
   useFileMutation(({ fileId, lineId, data }) => billingService.updateFileLine(fileId, lineId, data), [BILLING_ITEMS_KEY]);
 export const useRemoveFileLine = () => useFileMutation(({ fileId, lineId }) => billingService.removeFileLine(fileId, lineId));
+
+// Factures : ['invoices', filtres] et ['invoices', 'detail', id]. Émettre ou annuler change le dossier (statut,
+// lignes figées, liste de ses factures) : le dossier est rafraîchi aussi, et inversement.
+export const INVOICES_KEY = ['invoices'];
+export const invoiceKey = (id) => [...INVOICES_KEY, 'detail', String(id)];
+export const invoicePreviewKey = (fileId) => [...BILLING_FILES_KEY, 'invoice-preview', String(fileId)];
+
+// Encaissements : la situation de paiement du dossier change, et la fiche de chacune de ses factures la montre.
+export const useCreateReceipt = () => useFileMutation(({ fileId, data }) => billingService.createReceipt(fileId, data), [INVOICES_KEY]);
+export const useReverseReceipt = () => useFileMutation(({ id, reason }) => billingService.reverseReceipt(id, reason), [INVOICES_KEY]);
+
+export function useInvoices(filters) {
+  return useQuery({ queryKey: [...INVOICES_KEY, filters], queryFn: () => billingService.getInvoices(filters), placeholderData: keepPreviousData });
+}
+
+export function useInvoice(id) {
+  return useQuery({ queryKey: invoiceKey(id), queryFn: () => billingService.getInvoice(id), enabled: Boolean(id), retry: retryUnlessNotFound });
+}
+
+/** Aperçu relu à chaque ouverture de la fenêtre d'émission : ce qui est montré est ce qui sera émis. */
+export function useInvoicePreview(fileId, enabled) {
+  return useQuery({
+    queryKey: invoicePreviewKey(fileId),
+    queryFn: () => billingService.getInvoicePreview(fileId),
+    enabled: Boolean(fileId) && enabled,
+    staleTime: 0,
+    gcTime: 0,
+    retry: retryUnlessNotFound,
+  });
+}
+
+function useInvoiceMutation(mutationFn) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (invoice) => {
+      if (invoice?.id) queryClient.setQueryData(invoiceKey(invoice.id), invoice);
+      [INVOICES_KEY, BILLING_FILES_KEY].forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+    },
+  });
+}
+
+export const useIssueInvoice = () => useInvoiceMutation(({ fileId, data }) => billingService.issueInvoice(fileId, data));
+export const useCancelInvoice = () => useInvoiceMutation(({ id, reason }) => billingService.cancelInvoice(id, reason));
 
 /** Plan comptable : il change rarement, gardé 10 minutes. */
 export function useAccounts(enabled = true) {

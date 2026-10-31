@@ -11,7 +11,6 @@ const CONTAINERS = 'containers';
 const MOVEMENTS = 'container_movements';
 const VEHICLES = 'vehicles';
 const MISSIONS = 'vehicle_missions';
-const FUEL = 'fuel_transactions';
 const SALES = 'sales';
 const CASH = 'cash_transactions';
 
@@ -66,18 +65,6 @@ async function countBookingsCreated(period) {
 async function countProcessedContainers(period) {
   const row = await withinPeriod(db(CONTAINERS).where('status', 'traite'), 'departure_datetime', period).count({ count: '*' }).first();
   return toCount(row);
-}
-
-/** Ravitaillements actifs de la période : nombre, litres, montant. */
-async function fuelTotals(period) {
-  const row = await withinDays(db(FUEL).whereNull('deleted_at'), 'transaction_date', period)
-    .select(
-      db.raw('count(*)::int AS count'),
-      db.raw('COALESCE(sum(quantity_liters), 0) AS total_liters'),
-      db.raw('COALESCE(sum(amount), 0) AS total_amount')
-    )
-    .first();
-  return { count: toCount(row), total_liters: toAmount(row?.total_liters), total_amount: toAmount(row?.total_amount) };
 }
 
 /**
@@ -183,23 +170,6 @@ async function topVehiclesByMissions(period, limit) {
   return rows.map((row) => ({ vehicle_id: row.vehicle_id, plate_number: row.plate_number, count: toNumber(row.count) }));
 }
 
-/** Litres de carburant par véhicule pendant la période, les plus gros consommateurs d'abord. */
-async function fuelByVehicle(period, limit) {
-  const rows = await withinDays(
-    db(`${FUEL} as f`).join('vehicles as v', 'v.id', 'f.vehicle_id').whereNull('f.deleted_at'),
-    'f.transaction_date',
-    period
-  )
-    .groupBy('v.id', 'v.plate_number')
-    .select('v.id as vehicle_id', 'v.plate_number', db.raw('COALESCE(sum(f.quantity_liters), 0) AS liters'))
-    .orderBy([
-      { column: 'liters', order: 'desc' },
-      { column: 'v.plate_number', order: 'asc' },
-    ])
-    .limit(limit);
-  return rows.map((row) => ({ vehicle_id: row.vehicle_id, plate_number: row.plate_number, liters: toAmount(row.liters) }));
-}
-
 // ---------------------------------------------------------------------------
 // Sources d'alertes
 // ---------------------------------------------------------------------------
@@ -245,20 +215,6 @@ async function recentProcessedContainers(limit) {
     .limit(limit);
 }
 
-/** Derniers ravitaillements actifs, avec la plaque du véhicule (même supprimé). */
-async function recentFuel(limit) {
-  const rows = await db(`${FUEL} as f`)
-    .join('vehicles as v', 'v.id', 'f.vehicle_id')
-    .whereNull('f.deleted_at')
-    .select('f.id', 'v.plate_number as vehicle_plate', 'f.amount', 'f.transaction_date')
-    .orderBy([
-      { column: 'f.transaction_date', order: 'desc' },
-      { column: 'f.id', order: 'desc' },
-    ])
-    .limit(limit);
-  return rows.map((row) => ({ ...row, amount: toAmount(row.amount) }));
-}
-
 /** Derniers bookings non supprimés. */
 async function recentBookings(limit) {
   return db(BOOKINGS)
@@ -276,17 +232,14 @@ module.exports = {
   vehicleBreakdown,
   countBookingsCreated,
   countProcessedContainers,
-  fuelTotals,
   salesTotals,
   cashTotals,
   salesByDay,
   movementsByDay,
   topClientsByRevenue,
   topVehiclesByMissions,
-  fuelByVehicle,
   pendingContainersByType,
   vehiclesInMaintenance,
   recentProcessedContainers,
-  recentFuel,
   recentBookings,
 };

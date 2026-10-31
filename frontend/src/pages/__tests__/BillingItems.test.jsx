@@ -66,7 +66,7 @@ const ACCOUNTS = [
 
 function mockList({ rows = ITEMS, ...state } = {}) {
   useBillingItems.mockReturnValue({
-    data: { billing_items: rows, pagination: { page: 1, limit: 10, total: rows.length, totalPages: 1 } },
+    data: { billing_items: rows, pagination: { page: 1, limit: 10, total: rows.length, totalPages: 1 }, counts: { total: 10, prestation: 4, debours: 5, caution: 1 } },
     isLoading: false,
     isFetching: false,
     isError: false,
@@ -133,6 +133,17 @@ describe('BillingItems — liste', () => {
     await userEvent.selectOptions(screen.getByLabelText('Nature'), 'caution');
 
     expect(screen.getByTestId('location')).toHaveTextContent('nature=caution');
+  });
+
+  it('shows the filter cards by nature with their counts, and applies one through the URL', async () => {
+    renderPage();
+    const cards = screen.getByRole('region', { name: 'Filtrer le catalogue par nature' });
+    expect(within(cards).getByRole('button', { name: 'Tous : 10' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(cards).getByRole('button', { name: 'Prestations : 4 (40 % du total)' })).toBeInTheDocument();
+    expect(within(cards).getByRole('button', { name: 'Cautions : 1 (10 % du total)' })).toBeInTheDocument();
+
+    await userEvent.click(within(cards).getByRole('button', { name: /^Débours/ }));
+    expect(screen.getByTestId('location')).toHaveTextContent('nature=debours');
   });
 
   it('shows no action at all to a reader', () => {

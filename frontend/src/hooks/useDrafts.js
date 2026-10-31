@@ -24,7 +24,6 @@ const CREATE_PERMISSION = {
   clients: 'clients:create',
   vehicles: 'vehicles:create',
   drivers: 'drivers:create',
-  fuel: 'fuel:create',
 };
 
 /** Brouillons du compte pour un formulaire qu'il peut utiliser ; [] sinon (aucun appel). */

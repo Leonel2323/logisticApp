@@ -1,4 +1,6 @@
 import api from './api';
+import publicApi from './publicApi';
+import { fetchPdf } from './exitDocumentService';
 import { unwrapResponse } from './apiUtils';
 
 // Facturation : paramètres versionnés, tiers payés, catalogue des libellés (voir backend/API.md).
@@ -45,6 +47,21 @@ export const cancelBillingFile = (id, reason) => unwrapResponse(api.post(`/billi
 export const addFileLine = (fileId, data) => unwrapResponse(api.post(`/billing-files/${fileId}/lines`, data));
 export const updateFileLine = (fileId, lineId, data) => unwrapResponse(api.put(`/billing-files/${fileId}/lines/${lineId}`, data));
 export const removeFileLine = (fileId, lineId) => unwrapResponse(api.delete(`/billing-files/${fileId}/lines/${lineId}`));
+
+// Encaissements : saisis depuis le dossier (responsables), annulés avec un motif (admin).
+export const createReceipt = (fileId, data) => unwrapResponse(api.post(`/billing-files/${fileId}/receipts`, data));
+export const reverseReceipt = (id, reason) => unwrapResponse(api.post(`/receipts/${id}/reverse`, { reason }));
+
+// Factures : aperçu et émission depuis le dossier ; liste, fiche, PDF, annulation (admin) ; vérification publique.
+export const getInvoicePreview = (fileId) => unwrapResponse(api.get(`/billing-files/${fileId}/invoice-preview`));
+export const issueInvoice = (fileId, data) => unwrapResponse(api.post(`/billing-files/${fileId}/invoices`, data));
+export const getInvoices = (filters) => unwrapResponse(api.get('/invoices', { params: compactFilters(filters) }));
+export const getInvoice = (id) => unwrapResponse(api.get(`/invoices/${id}`));
+export const cancelInvoice = (id, reason) => unwrapResponse(api.post(`/invoices/${id}/cancel`, { reason }));
+/** PDF d'une facture (Blob), dans la langue du compte sauf demande contraire. */
+export const fetchInvoicePdf = (id, { lang } = {}) => fetchPdf(api, `/invoices/${id}/pdf`, lang ? { lang } : undefined);
+/** Vérification du QR : { number, status, is_specimen, client_name, … }, 404 si faux. */
+export const verifyInvoice = (number, code) => unwrapResponse(publicApi.get(`/public/invoices/verify/${number}/${code}`));
 
 /** Plan comptable (lecture pour tous) : choix du compte d'un libellé. */
 export const getAccounts = () => unwrapResponse(api.get('/chart-of-accounts'));

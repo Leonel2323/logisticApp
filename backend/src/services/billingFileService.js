@@ -4,10 +4,12 @@
 const fileModel = require('../models/billingFileModel');
 const billingItemModel = require('../models/billingItemModel');
 const thirdPartyModel = require('../models/thirdPartyModel');
+const invoiceModel = require('../models/invoiceModel');
+const receiptModel = require('../models/receiptModel');
 const counter = require('./counterService');
 const settingsService = require('./settingsService');
 const { buildLine } = require('./billingLineRules');
-const { isJustified, summarizeFile, effectiveVatRate } = require('./billingMath');
+const { isJustified, summarizeFile, effectiveVatRate, paymentSituation } = require('./billingMath');
 const { todayInDouala } = require('../validations/dates');
 
 function httpError(status, message) {
@@ -18,10 +20,14 @@ const FROZEN = {
   annule: 'Dossier annulé : il ne change plus.',
   facture: 'Dossier facturé : il ne change plus.',
 };
-const FROZEN_LINES = {
-  annule: 'Dossier annulé : ses lignes ne changent plus.',
-  facture: 'Dossier facturé : ses lignes ne changent plus.',
+const CANCEL_REFUSED = {
+  annule: FROZEN.annule,
+  facture: 'Dossier facturé : annulez d’abord sa facture.',
 };
+const LINES_FROZEN = 'Dossier annulé : ses lignes ne changent plus.';
+const SERVICE_AFTER_INVOICE = 'Dossier facturé : seuls un débours ou une caution s’ajoutent, pour une facture complémentaire.';
+const INVOICED_LINE = 'Ligne facturée : elle ne change plus (seule la date de récupération d’une caution s’enregistre encore).';
+const INVOICED_LINE_REMOVAL = 'Ligne facturée : elle ne se retire plus.';
 
 const FILE_FIELDS = [
   'client_id',
@@ -75,6 +81,17 @@ async function lockOpen(fileId, messages, trx) {
   return file;
 }
 
+/**
+ * Dossier verrouillé dont les lignes peuvent encore changer : ouvert, ou facturé (débours et cautions arrivés
+ * après la facture principale, pour une facture complémentaire). 404 s'il n'existe pas, 409 s'il est annulé.
+ */
+async function lockForLines(fileId, trx) {
+  const file = await fileModel.lockById(fileId, trx);
+  if (!file) throw httpError(404, 'Dossier introuvable.');
+  if (file.status === 'annule') throw httpError(409, LINES_FROZEN);
+  return file;
+}
+
 /** Ouverture : numéro DEB de l'année de Douala, consommé seulement si tout le reste réussit. */
 async function create(actor, data, trx) {
   await assertClient(data.client_id, trx);
@@ -106,7 +123,7 @@ async function update(actor, id, data, trx) {
 
 /** Annulation motivée et définitive : le numéro DEB reste attribué et visible. */
 async function cancel(actor, id, reason, trx) {
-  await lockOpen(id, FROZEN, trx);
+  await lockOpen(id, CANCEL_REFUSED, trx);
   return fileModel.update(id, { status: 'annule', cancel_reason: reason, cancelled_at: new Date(), cancelled_by: actor.id }, trx);
 }
 
@@ -130,35 +147,69 @@ async function findOwnLine(fileId, lineId, trx) {
 }
 
 async function addLine(actor, fileId, data, trx) {
-  await lockOpen(fileId, FROZEN_LINES, trx);
+  const file = await lockForLines(fileId, trx);
   const item = await findItem(data.item_id, trx);
+  if (file.status === 'facture' && item.nature === 'prestation') throw httpError(409, SERVICE_AFTER_INVOICE);
   const thirdParty = await findThirdParty(data.third_party_id, trx);
   const line = buildLine({ item, input: data, thirdParty });
   return fileModel.insertLine({ ...line, file_id: fileId, created_by: actor.id }, trx);
 }
 
 async function updateLine(actor, fileId, lineId, data, trx) {
-  await lockOpen(fileId, FROZEN_LINES, trx);
+  await lockForLines(fileId, trx);
   const current = await findOwnLine(fileId, lineId, trx);
   const item = await findItem(current.item_id, trx);
+  if (current.invoice_id != null) {
+    // Ligne facturée : figée, sauf la date de récupération d'une caution (le remboursement viendra plus tard).
+    if (Object.keys(data).some((field) => field !== 'recovered_at')) throw httpError(409, INVOICED_LINE);
+    const recoveredAt = data.recovered_at ?? null;
+    if (recoveredAt !== null && (item.nature !== 'caution' || current.actual_amount == null)) {
+      throw httpError(400, 'Seule une caution payée se récupère.');
+    }
+    return fileModel.updateLine(fileId, lineId, { recovered_at: recoveredAt }, trx);
+  }
   const thirdParty = await findThirdParty('third_party_id' in data ? data.third_party_id : current.third_party_id, trx);
   return fileModel.updateLine(fileId, lineId, buildLine({ item, input: data, current, thirdParty }), trx);
 }
 
 async function removeLine(actor, fileId, lineId, trx) {
-  await lockOpen(fileId, FROZEN_LINES, trx);
+  await lockForLines(fileId, trx);
   const line = await findOwnLine(fileId, lineId, trx);
+  if (line.invoice_id != null) throw httpError(409, INVOICED_LINE_REMOVAL);
   await fileModel.deleteLine(fileId, lineId, trx);
   return line;
 }
 
-/** Fiche : lignes marquées justifiées ou non, situation (prévu, réel, écart) et estimation à la TVA en vigueur. */
+/**
+ * Fiche : lignes marquées justifiées ou non, situation (prévu, réel, écart), estimation à la TVA en vigueur
+ * et factures du dossier.
+ */
+/** Situation de paiement du dossier : facturé, encaissé net, solde, statut (calculés à chaque lecture). */
+async function paymentOf(fileId, status) {
+  const fileStatus = status ?? (await fileModel.findById(fileId))?.status;
+  const totals = await receiptModel.totalsForFile(fileId);
+  return { ...paymentSituation({ fileStatus, ...totals }), provisions: totals.provisions, settlements: totals.settlements, refunds: totals.refunds };
+}
+
 async function detail(id) {
   const file = await fileModel.findDetail(id);
   if (!file) throw httpError(404, 'Dossier introuvable.');
-  const vat = await settingsService.getCurrent('vat');
+  const [vat, invoices, receipts, payment] = await Promise.all([
+    settingsService.getCurrent('vat'),
+    invoiceModel.findByFile(id),
+    receiptModel.findByFile(id),
+    paymentOf(id, file.status),
+  ]);
   const lines = file.lines.map((line) => ({ ...line, justified: isJustified(line) }));
-  return { ...file, lines, summary: summarizeFile({ lines, vat }), vat: { ...vat, effective_rate: effectiveVatRate(vat) } };
+  return {
+    ...file,
+    lines,
+    invoices,
+    receipts,
+    payment,
+    summary: summarizeFile({ lines, vat }),
+    vat: { ...vat, effective_rate: effectiveVatRate(vat) },
+  };
 }
 
-module.exports = { create, update, cancel, addLine, updateLine, removeLine, detail };
+module.exports = { create, update, cancel, addLine, updateLine, removeLine, detail, paymentOf };

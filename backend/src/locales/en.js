@@ -191,7 +191,6 @@ const EXACT = {
   'Dossier annulé : il ne change plus.': 'Cancelled file: it can no longer change.',
   'Dossier facturé : il ne change plus.': 'Invoiced file: it can no longer change.',
   'Dossier annulé : ses lignes ne changent plus.': 'Cancelled file: its lines can no longer change.',
-  'Dossier facturé : ses lignes ne changent plus.': 'Invoiced file: its lines can no longer change.',
   'Choisissez le booking des conteneurs du dossier.': 'Choose the booking of the containers of the file.',
   'Conteneur introuvable : il a peut-être été supprimé.': 'Container not found: it may have been deleted.',
   'Impossible de supprimer un conteneur rattaché à un dossier de facturation.': 'Cannot delete a container listed in a billing file.',
@@ -220,6 +219,57 @@ const EXACT = {
   'Saisissez le montant réel de la pièce.': 'Enter the actual amount of the document.',
   'La date de la pièce va avec sa référence.': 'The date of the document goes with its reference.',
   'Seule une caution payée se récupère.': 'Only a paid deposit can be recovered.',
+
+  // ─── Facturation : factures ───
+  'Dossier facturé : annulez d’abord sa facture.': 'Invoiced file: cancel its invoice first.',
+  'Dossier facturé : seuls un débours ou une caution s’ajoutent, pour une facture complémentaire.':
+    'Invoiced file: only a disbursement or a deposit can be added, for a supplementary invoice.',
+  'Ligne facturée : elle ne change plus (seule la date de récupération d’une caution s’enregistre encore).':
+    'Invoiced line: it can no longer change (only the recovery date of a deposit can still be recorded).',
+  'Ligne facturée : elle ne se retire plus.': 'Invoiced line: it can no longer be removed.',
+  'Dossier annulé : il ne se facture pas.': 'Cancelled file: it cannot be invoiced.',
+  'Facture introuvable.': 'Invoice not found.',
+  'Facture déjà annulée.': 'Invoice already cancelled.',
+  // Encaissements
+  'Encaissement introuvable.': 'Receipt not found.',
+  'Encaissement déjà annulé.': 'Receipt already reversed.',
+  'Aucun trop-perçu à rembourser sur ce dossier.': 'No overpayment to refund on this file.',
+  'Annulez d’abord les remboursements de ce dossier : ils dépasseraient ce qui reste encaissé.':
+    'Reverse the refunds of this file first: they would exceed what remains received.',
+  'Une provision se reçoit sur un dossier ouvert ou facturé : ce dossier est annulé.':
+    'An advance is received on an open or invoiced file: this file is cancelled.',
+  'Un règlement paie une facture : le dossier doit être facturé.': 'A payment settles an invoice: the file must be invoiced.',
+  'Le type d’encaissement doit être : provision, règlement ou remboursement.': 'The receipt type must be: advance, payment or refund.',
+  'Le type d’encaissement est requis.': 'The receipt type is required.',
+  'Le montant doit être un nombre entier de francs CFA.': 'The amount must be a whole number of CFA francs.',
+  'Le montant doit être supérieur à zéro.': 'The amount must be greater than zero.',
+  'Le montant est trop élevé.': 'The amount is too high.',
+  'Le montant est requis.': 'The amount is required.',
+  'Le mode de paiement doit être : espèces, virement, chèque ou mobile money.': 'The payment method must be: cash, transfer, cheque or mobile money.',
+  'Le mode de paiement est requis.': 'The payment method is required.',
+  'La référence est requise pour un paiement hors espèces.': 'A reference is required for a payment other than cash.',
+  'Aucune ligne à facturer.': 'No line to invoice.',
+  'Aucun débours ni caution à facturer en complément : ajoutez-les au dossier d’abord.':
+    'No disbursement or deposit to invoice as a supplement: add them to the file first.',
+  'L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.':
+    'The legal identity of SOBRO (tax number, trade register, bank) is still an example: confirm the issue to continue.',
+  'Le dossier a changé pendant l’émission : réessayez.': 'The file changed during the issue: try again.',
+  'Facture introuvable ou code de vérification incorrect.': 'Invoice not found or wrong verification code.',
+  'Numéro de facture invalide.': 'Invalid invoice number.',
+  'Le filtre spécimen doit être true ou false.': 'The specimen filter must be true or false.',
+  'La confirmation doit être vrai ou faux.': 'The confirmation must be true or false.',
+
+  // ─── Assistant de consultation ───
+  'La question est obligatoire.': 'The question is required.',
+  'La question doit être un texte.': 'The question must be text.',
+  'La question ne doit pas dépasser 500 caractères.': 'The question must not exceed 500 characters.',
+  'Conversation invalide.': 'Invalid conversation.',
+  'Conversation introuvable.': 'Conversation not found.',
+  'Question rapide inconnue.': 'Unknown quick question.',
+  'La question rapide est obligatoire.': 'The quick question is required.',
+  'Question rapide introuvable.': 'Quick question not found.',
+  'Vous avez atteint le nombre de questions du jour. Les questions rapides restent disponibles.':
+    'You have reached today’s number of questions. Quick questions are still available.',
 };
 
 // Modèles : [expression sur le message français, fonction qui rend le message anglais].
@@ -272,6 +322,7 @@ const FILE_LABELS = {
   'Le libellé du catalogue': 'The catalogue item',
   "L'identifiant du dossier": 'The file identifier',
   "L'identifiant de la ligne": 'The line identifier',
+  'Le dossier': 'The file',
   'La valeur imposable': 'The taxable value',
   'Le prix unitaire': 'The unit price',
   'Le montant prévu': 'The estimated amount',
@@ -409,6 +460,24 @@ const PATTERNS = [
   fileLabel(String.raw`doit être une date au format AAAA-MM-JJ\.`, (m) => `${FILE_LABELS[m[1]]} must be a date in YYYY-MM-DD format.`),
   fileLabel(String.raw`ne peut pas être dans le futur\.`, (m) => `${FILE_LABELS[m[1]]} cannot be in the future.`),
   [/^Le statut doit être : (.+)\.$/, (m) => `The status must be one of: ${m[1]}.`],
+  [/^La sorte de facture doit être : (.+)\.$/, (m) => `The invoice kind must be one of: ${m[1]}.`],
+  [/^La date de l’encaissement (est requise|doit être une date au format AAAA-MM-JJ|ne peut pas être dans le futur)\.$/, (m) => ({
+    'est requise': 'The receipt date is required.',
+    'doit être une date au format AAAA-MM-JJ': 'The receipt date must be a date in YYYY-MM-DD format.',
+    'ne peut pas être dans le futur': 'The receipt date cannot be in the future.',
+  })[m[1]]],
+  [/^La (référence|note) ne doit pas dépasser (\d+) caractères\.$/, (m) => `The ${m[1] === 'note' ? 'note' : 'reference'} must not exceed ${m[2]} characters.`],
+  [/^Remboursement trop élevé : le client n’a que (.+) à recevoir\.$/, (m) => `Refund too high: the client is only owed ${m[1]}.`],
+  [/^Annulez d’abord la facture complémentaire (\S+) de ce dossier\.$/, (m) => `Cancel the supplementary invoice ${m[1]} of this file first.`],
+  [
+    /^(\d+) lignes? sans pièce justificative : (.+)\. Justifiez-les ou retirez-les du dossier\.$/,
+    (m) => `${m[1]} line${m[1] === '1' ? '' : 's'} without supporting document: ${m[2]}. Justify or remove them from the file.`,
+  ],
+  [
+    /^Identité légale du client incomplète : (NIU et RCCM|numéro de CNI) requis pour un client « (.+) » \(fiche du client (.+)\)\.$/,
+    (m) =>
+      `Incomplete legal identity of the client: ${m[1] === 'NIU et RCCM' ? 'tax number (NIU) and trade register (RCCM)' : 'ID card number'} required for a « ${m[2]} » client (record of client ${m[3]}).`,
+  ],
   [/^Le mode de paiement doit être : (.+)\.$/, (m) => `The payment mode must be one of: ${m[1]}.`],
   [/^La quantité doit être un nombre entier entre 1 et (\d+)\.$/, (m) => `The quantity must be a whole number between 1 and ${m[1]}.`],
   [/^Le booking #(\d+) n’existe pas ou a été supprimé\.$/, (m) => `Booking #${m[1]} does not exist or has been deleted.`],

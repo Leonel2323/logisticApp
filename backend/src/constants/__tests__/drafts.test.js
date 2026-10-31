@@ -5,7 +5,7 @@ const { PERMISSIONS } = require('../../config/permissions');
 
 const MIGRATION = fs.readFileSync(path.join(__dirname, '../../db/migrations/20261021000002_create_form_drafts.js'), 'utf8');
 // Dernière version de la liste des formulaires (contrainte form_drafts_resource_check remplacée).
-const LATEST_FORMS = require('../../db/migrations/20261101000001_billing_files');
+const LATEST_FORMS = require('../../db/migrations/20261105000001_remove_fuel');
 
 describe('draft constants', () => {
   it('cannot be modified at runtime', () => {

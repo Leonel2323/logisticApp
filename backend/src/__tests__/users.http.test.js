@@ -176,7 +176,7 @@ describe('PATCH /users/:id', () => {
     await request(app).get('/api/users').set('Authorization', asOperator);
 
     const res = await request(app).patch('/api/users/3').set('Authorization', asAdmin).send({ role: 'viewer' });
-    const after = await request(app).post('/api/fuel').set('Authorization', asOperator).send({});
+    const after = await request(app).post('/api/containers').set('Authorization', asOperator).send({});
 
     expect(res.status).toBe(200);
     expect(res.body.data.role).toBe('viewer');

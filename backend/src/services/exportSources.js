@@ -7,14 +7,15 @@ const containerModel = require('../models/containerModel');
 const clientModel = require('../models/clientModel');
 const vehicleModel = require('../models/vehicleModel');
 const driverModel = require('../models/driverModel');
-const fuelModel = require('../models/fuelModel');
+const billingFileModel = require('../models/billingFileModel');
+const invoiceModel = require('../models/invoiceModel');
 const bookingValidation = require('../validations/bookingValidation');
 const containerValidation = require('../validations/containerValidation');
 const clientValidation = require('../validations/clientValidation');
 const vehicleValidation = require('../validations/vehicleValidation');
 const driverValidation = require('../validations/driverValidation');
-const fuelValidation = require('../validations/fuelValidation');
-const { hasPermission } = require('../config/permissions');
+const billingFileValidation = require('../validations/billingFileValidation');
+const invoiceValidation = require('../validations/invoiceValidation');
 const { MAX_EXPORT_ROWS } = require('../constants/exports');
 
 /** Une seule page, au plafond : le total réel (pagination) dit s'il est dépassé. */
@@ -165,40 +166,48 @@ const SOURCES = {
     ],
   },
 
-  fuel: {
-    // Mêmes filtres que l'export CSV historique (période, véhicule, station, suspectes).
-    schema: fuelValidation.exportQuery,
-    filterValues: { suspicious: 'boolean' },
-    async load({ suspicious = false, ...filters }) {
-      const rows = await fuelModel.exportRows(filters, { suspiciousOnly: suspicious });
-      return { rows, total: rows.length };
+  // Facturation : mêmes lignes et mêmes cartes que les écrans (`counts` de la liste, sous les mêmes filtres).
+  billing_files: {
+    schema: billingFileValidation.list,
+    filterValues: { status: 'fileStatus' },
+    load: async (filters) => fromPage(await billingFileModel.findPaginated({ ...filters, ...PAGE })),
+    async summary(filters) {
+      const { counts } = await billingFileModel.findPaginated({ ...filters, page: 1, limit: 1 });
+      return [['total', counts.total], ['ouvert', counts.ouvert], ['facture', counts.facture], ['annule', counts.annule]];
     },
-    async summary({ suspicious, ...filters }, user) {
-      const stats = await fuelModel.getStats(filters);
-      const lines = [
-        ['count', stats.count],
-        ['total_liters', stats.total_liters],
-        ['total_amount', stats.total_amount],
-        ['cost_per_liter_avg', stats.cost_per_liter_avg],
-      ];
-      // Les anomalies (détection de fraude) : responsables seulement, comme l'écran.
-      if (hasPermission(user, 'fuel:anomalies')) lines.push(['anomalies_count', stats.anomalies_count]);
-      return lines;
+    columns: () => [
+      col('number', 1.1, 'mono', (row) => row.number),
+      col('client', 1.8, 'text', (row) => row.client_name),
+      col('booking', 1.1, 'mono', (row) => row.booking_number),
+      col('opened_on', 0.9, 'date', (row) => row.opened_on),
+      col('lines', 0.6, 'number', (row) => row.lines_count),
+      col('pending', 0.8, 'number', (row) => row.pending_count),
+      col('actual', 1.1, 'number', (row) => row.actual_total),
+      col('status', 0.8, 'text', (row, L) => pick(L.values.fileStatus, row.status)),
+      // Situation de paiement : calculée, vide tant que le dossier n'est pas facturé.
+      col('payment', 1.1, 'text', (row, L) => (row.payment?.status ? pick(L.values.paymentStatus, row.payment.status) : null)),
+      col('balance', 1.1, 'number', (row) => (row.payment?.status ? row.payment.balance : null)),
+    ],
+  },
+
+  invoices: {
+    schema: invoiceValidation.list,
+    filterValues: { status: 'invoiceStatus', kind: 'invoiceKind', specimen: 'specimenSeries' },
+    load: async (filters) => fromPage(await invoiceModel.findPaginated({ ...filters, ...PAGE })),
+    async summary(filters) {
+      const { counts } = await invoiceModel.findPaginated({ ...filters, page: 1, limit: 1 });
+      return [['total', counts.total], ['emise', counts.emise], ['annulee', counts.annulee]];
     },
-    columns: (user) => [
-      col('date', 0.8, 'date', (row) => row.transaction_date),
-      col('vehicle', 1, 'mono', (row) => row.vehicle?.plate_number ?? null),
-      col('quantity', 0.8, 'number', (row) => row.quantity_liters),
-      col('amount', 1, 'number', (row) => row.amount),
-      col('cost_per_liter', 0.9, 'number', (row) => row.cost_per_liter),
-      col('mileage', 0.9, 'number', (row) => row.mileage),
-      col('distance', 0.8, 'number', (row) => row.distance_km),
-      col('consumption', 0.9, 'number', (row) => row.consumption_l_per_100km),
-      col('station', 1, 'text', (row) => row.station),
-      col('recorded_by', 1, 'text', (row) => row.recorded_by),
-      ...(hasPermission(user, 'fuel:anomalies')
-        ? [col('anomalies', 1.2, 'text', (row, L) => (row.anomalies ?? []).map((anomaly) => pick(L.values.anomaly, anomaly.code)).join(', ') || null)]
-        : []),
+    columns: () => [
+      col('number', 1.1, 'mono', (row) => row.number),
+      col('kind', 1.1, 'text', (row, L) => pick(L.values.invoiceKind, row.kind)),
+      col('file', 1.1, 'mono', (row) => row.file_number),
+      col('client', 1.8, 'text', (row) => row.client_name),
+      col('issued_on', 0.9, 'date', (row) => row.issued_on),
+      col('gross', 1.1, 'number', (row) => row.gross_total),
+      col('net_to_pay', 1.1, 'number', (row) => row.net_to_pay),
+      col('status', 0.8, 'text', (row, L) => pick(L.values.invoiceStatus, row.status)),
+      col('specimen', 0.7, 'text', (row, L) => (row.is_specimen ? L.yes : L.no)),
     ],
   },
 };

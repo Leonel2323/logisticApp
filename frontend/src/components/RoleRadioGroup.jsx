@@ -5,7 +5,7 @@ import { roleLabel } from '../utils/access';
 export const ROLE_DESCRIPTIONS = {
   admin: 'Gère tout, y compris les comptes et les droits.',
   supervisor: 'Pilote l’exploitation : crée et modifie, ne supprime pas.',
-  operator: 'Saisit les conteneurs et le carburant, traite les conteneurs.',
+  operator: 'Saisit et traite les conteneurs, prépare les dossiers de facturation.',
   viewer: 'Consulte et exporte, ne modifie rien (comptable, auditeur, partenaire).',
 };
 const ORDER = ['admin', 'supervisor', 'operator', 'viewer'];

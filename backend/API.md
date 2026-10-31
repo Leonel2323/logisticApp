@@ -180,8 +180,6 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Terminer la mission d'un véhicule (`vehicles:end_mission`) | ✓ | ✓ | ✓ | — |
 | Chauffeurs (`drivers:*`) | CRUD | CRU | R | R |
 | Affecter / retirer un véhicule (`drivers:assign`) | ✓ | ✓ | — | — |
-| Carburant (`fuel:*`) | CRUD | CRU | CR | R |
-| Anomalies de carburant (`fuel:anomalies`) | ✓ | ✓ | — | — |
 | Ventes (`sales:*`) | CRUD | CRU | R | R |
 | Caisse (`cash:read`, `cash:create`) | CR | CR | — | R |
 | Contre-écriture de caisse (`cash:reverse`) | ✓ | ✓ | — | — |
@@ -191,8 +189,7 @@ C = créer, R = lire, U = modifier, D = supprimer, — = aucun accès.
 | Embeddings du chatbot (`embeddings:*`) | CRUD | R | R | R |
 
 \*\* Chaque bloc du tableau de bord exige en plus la permission de sa source : un rôle ne voit jamais
-ce qu'il ne pourrait pas lire ailleurs (caisse : pas d'`operator` ; anomalies de carburant :
-`admin` et `supervisor`). Voir [Tableau de bord](#tableau-de-bord).
+ce qu'il ne pourrait pas lire ailleurs (caisse : pas d'`operator`). Voir [Tableau de bord](#tableau-de-bord).
 
 \* L'`operator` ne modifie que les conteneurs **qu'il a créés** et qui ne sont **pas encore traités**
 (sinon **403**). Il peut en revanche marquer traité n'importe quel conteneur. Techniquement :
@@ -210,7 +207,7 @@ Plan comptable et embeddings ne s'écrivent pas depuis l'exploitation.
 | Méthode | Action | Exemple |
 |---|---|---|
 | `GET` | `read` | `GET /clients/:id` → `clients:read` |
-| `POST` | `create` | `POST /fuel` → `fuel:create` |
+| `POST` | `create` | `POST /containers` → `containers:create` |
 | `PUT`, `PATCH` | `update` | `PUT /bookings/:id` → `bookings:update` |
 | `DELETE` | `delete` | `DELETE /expenses/:id` → `expenses:delete` |
 
@@ -222,8 +219,7 @@ Exceptions : `POST /containers/:id/exit`, `/return`, `/mark-treated` → `contai
 `POST /vehicles/:id/end-mission` → `vehicles:end_mission` ;
 `POST /vehicles/:id/maintenance`, `/end-maintenance` et `/attach-to-tractor` → `vehicles:update` ;
 `POST /drivers/:id/assign-vehicle` et `POST /drivers/:id/unassign-vehicle` → `drivers:assign` ;
-`POST /drivers/:id/deactivate` et `POST /drivers/:id/reactivate` → `drivers:update` ;
-`GET /fuel/anomalies` → `fuel:anomalies`.
+`POST /drivers/:id/deactivate` et `POST /drivers/:id/reactivate` → `drivers:update`.
 
 Cette matrice est vérifiée automatiquement : un test envoie une requête réelle sur chaque route
 pour chaque profil (admin, supervisor avec et sans délégation, operator, viewer, sans token).
@@ -760,7 +756,6 @@ droit d'utiliser :
 | `clients` | `clients:create` |
 | `vehicles` | `vehicles:create` |
 | `drivers` | `drivers:create` |
-| `fuel` | `fuel:create` |
 
 ### `GET /drafts`
 
@@ -1407,8 +1402,8 @@ marque, modèle ou nom du chauffeur, sans tenir compte de la casse), `page`, `li
 
 Chaque ligne ajoute `driver` (`id`, `first_name`, `last_name`, `full_name`, `phone` au format
 E.164, jamais tronqué ; `null` sans chauffeur), `missions_count` (missions non annulées),
-`last_mission_at`, `open_mission_id` (la mission en cours, sinon `null`), `has_movements` et
-`has_fuel_transactions` (`true` : la suppression sera refusée).
+`last_mission_at`, `open_mission_id` (la mission en cours, sinon `null`) et `has_movements`
+(`true` : la suppression sera refusée).
 
 **200**
 
@@ -1436,7 +1431,6 @@ E.164, jamais tronqué ; `null` sans chauffeur), `missions_count` (missions non 
         "last_mission_at": "2026-10-01T08:00:00.000Z",
         "open_mission_id": null,
         "has_movements": true,
-        "has_fuel_transactions": false
       }
     ],
     "pagination": { "page": 1, "limit": 10, "total": 37, "totalPages": 4 }
@@ -1560,7 +1554,6 @@ Rôle : `admin`. Suppression logique (voir plus haut) ; le chauffeur est libér�
 **Erreurs**
 - **409** `"Ce véhicule est en mission : terminez la mission avant de le supprimer."`
 - **409** `"Impossible de supprimer ce véhicule : il figure dans 3 mouvement(s) de conteneur, dont l'historique doit être conservé."`
-- **409** `"Impossible de supprimer ce véhicule : il a 2 transaction(s) de carburant enregistrée(s)."`
 - **404** `"Véhicule introuvable."`
 
 ### `POST /vehicles/:id/assign-driver`
@@ -1840,125 +1833,6 @@ responsable (motif, précision et retour prévu effacés). **200** : le chauffeu
 - **404** `"Chauffeur introuvable."`
 - **409** `"Jean Mbarga est déjà en service."` ;
   `"Le permis de Jean Mbarga a expiré le 01/10/2026 : enregistrez d'abord le permis renouvelé (Modifier) avant de le remettre en service."`
-
-## Carburant
-
-Ravitaillements de la flotte : saisie, coûts calculés, KPIs de consommation et détection d'anomalies.
-Une transaction supprimée l'est **logiquement** : elle disparaît des listes, des KPIs et des contrôles,
-mais sa ligne reste (une dépense ne s'efface jamais).
-
-**Transaction** (liste, fiche, création, modification) :
-
-```json
-{
-  "id": 31,
-  "vehicle_id": 7,
-  "quantity_liters": 120,
-  "amount": 99600,
-  "mileage": 152300,
-  "station": "Total Bonabéri",
-  "transaction_date": "2026-10-12",
-  "created_at": "2026-10-12T09:00:00.000Z",
-  "updated_at": "2026-10-12T09:00:00.000Z",
-  "created_by": 2,
-  "previous_mileage": 151900,
-  "distance_km": 400,
-  "cost_per_liter": 830,
-  "cost_per_km": 249,
-  "consumption_l_per_100km": 30,
-  "vehicle": { "id": 7, "plate_number": "TRSRLT0018", "type": "TRACTEUR_SEMI", "brand": "Mercedes", "model": "Actros", "is_deleted": false },
-  "recorded_by": "Awa Ndiaye",
-  "anomalies": []
-}
-```
-
-- **Calculs** (méthode « plein à plein », recalculés à chaque lecture) : `cost_per_liter` = montant / litres ;
-  `distance_km` = kilométrage − kilométrage du plein précédent du même véhicule ; `cost_per_km` = montant /
-  distance ; `consumption_l_per_100km` = litres / distance × 100. Premier plein ou distance nulle :
-  `distance_km`, `cost_per_km` et `consumption_l_per_100km` valent `null`.
-- **Anomalies** : `consommation_elevee` (consommation > 2 × la moyenne pondérée des autres pleins du véhicule)
-  et `prix_litre_eleve` (prix du litre > 1,5 × la moyenne de la flotte sur les 90 jours précédents). Pas de
-  verdict sous 3 transactions de référence. Chaque anomalie : `{ code, message, value, reference, ratio }`.
-- **Confidentialité** : `anomalies` (transactions) et `anomalies_count` (KPIs) ne sont renvoyés qu'aux
-  détenteurs de `fuel:anomalies` (admin, supervisor) ; pour les autres, ces champs sont **absents**.
-- La fiche (`GET /fuel/:id`) ajoute `vehicle.mileage` (compteur) et `vehicle.driver` (chauffeur actuel,
-  téléphone complet).
-
-**Filtres** (liste, KPIs, anomalies) : `vehicle_id`, `station` (exacte, sans casse), `date_from`, `date_to`
-(AAAA-MM-JJ, bornes incluses), `search` (station ou plaque, espaces et tirets ignorés). Pagination :
-`page` (1), `limit` (10 par défaut, 100 au maximum). **400** `"La date de début ne peut pas être postérieure à la date de fin."`
-
-### `GET /fuel`
-
-**200** : `{ "transactions": [...], "pagination": {...} }`, plus récentes d'abord.
-
-### `GET /fuel/stats`
-
-KPIs sur les filtres (sans pagination), moyennes **pondérées** (Σ montants / Σ litres…) :
-`{ "count", "total_liters", "total_amount", "total_distance_km", "cost_per_liter_avg", "cost_per_km_avg",
-"consumption_l_per_100km_avg", "anomalies_count" }`. Une moyenne sans donnée vaut `null`.
-
-### `GET /fuel/stats/vehicle/:vehicleId`
-
-KPIs du véhicule, `vehicle`, `last_mileage`, `last_transaction_date` et `monthly` : une ligne par mois
-(`month` AAAA-MM et les mêmes KPIs) sur `months` mois (1 à 24, **12** par défaut), mois sans plein à zéro.
-**404** `"Véhicule introuvable."`
-
-### `GET /fuel/anomalies`
-
-`admin`, `supervisor`. Transactions suspectes de la flotte (filtres et pagination ci-dessus).
-**200** : `{ "transactions": [...], "pagination": {...} }`.
-
-### `GET /fuel/stations`
-
-Stations des transactions actives, les plus utilisées d'abord (200 au plus), regroupées sans tenir compte
-de la casse et nommées par leur orthographe la plus fréquente : `{ "stations": [{ "name": "Total Bonabéri", "count": 12 }] }`.
-Sert au filtre de la liste et aux suggestions du formulaire (une seule orthographe par station).
-
-### `GET /fuel/export`
-
-Export CSV de **toutes** les transactions filtrées (mêmes filtres que la liste, sans pagination), plus
-récentes d'abord ; `suspicious=true` : transactions suspectes seulement (**403** sans `fuel:anomalies`).
-Réponse `text/csv; charset=utf-8` en pièce jointe (`Content-Disposition`, exposé au frontend par CORS),
-nommée d'après la période (`carburant_2026-04-01_2026-04-30.csv`, sinon la date du jour à Douala).
-
-- Format Excel français : BOM UTF-8, séparateur `;`, virgule décimale, dates JJ/MM/AAAA.
-- Colonne `Anomalies` pour admin et supervisor seulement.
-- Une cellule commençant par `=`, `+`, `-` ou `@` est neutralisée (injection de formule).
-- 10 000 lignes au plus : **400** `"Trop de transactions à exporter (12 345) : affinez les filtres (période, véhicule) pour en exporter 10 000 au plus."`
-- Chaque export est tracé au journal d'audit (`fuel.export` : filtres, nombre de lignes).
-
-### `GET /fuel/:id`
-
-**404** `"Transaction de carburant introuvable."`
-
-### `POST /fuel`
-
-`admin`, `supervisor`, `operator`. L'auteur (`created_by`) est l'utilisateur connecté.
-
-| Champ | Règle |
-|---|---|
-| `vehicle_id` | requis ; véhicule existant (**404** `"Le véhicule #7 n'existe pas."`) |
-| `quantity_liters` | requis, > 0, ≤ 1 000, 2 décimales au plus |
-| `amount` | requis, > 0 (FCFA), 2 décimales au plus |
-| `mileage` | requis, entier ≥ 0 |
-| `station` | optionnel, 100 caractères au plus (vide → `null`) |
-| `transaction_date` | requis, AAAA-MM-JJ, pas dans le futur (heure de Douala) |
-
-**201** : la transaction calculée. **409** si le kilométrage ne s'insère pas dans l'historique du véhicule
-(un ticket antérieur doit se placer entre ses voisins) :
-`"Kilométrage incohérent : 152 300 km est inférieur au relevé du 05/10/2026 (152 800 km). Le compteur d'un véhicule ne peut pas reculer."`
-Le compteur de la fiche véhicule avance avec les pleins, sans jamais reculer.
-
-### `PUT /fuel/:id`
-
-`admin`, `supervisor`. Modification partielle, mêmes règles (le kilométrage est revérifié si le véhicule,
-la date ou le kilométrage change). **400** `"Aucune modification à enregistrer."` ; **404**. Le journal
-d'audit garde l'avant et l'après de chaque champ modifié.
-
-### `DELETE /fuel/:id`
-
-`admin`. Suppression logique. **204** ; **404**.
 
 ## Import Excel
 
@@ -2300,22 +2174,21 @@ synchroniser) ; chaque source n'est interrogée que pour qui a le droit de la vo
 | `permis_expire` | `critical` | chauffeurs actifs au permis échu | `drivers:update` |
 | `permis_expire_bientot` | `warning` | permis échéant dans les 30 jours | `drivers:update` |
 | `booking_retard` | `warning` | statut calculé « retard » | `bookings:read` |
-| `carburant_suspect` | `warning` | anomalies des 30 derniers jours | `fuel:anomalies` |
 | `compte` | `warning` / `info` | journal d'audit : mot de passe réinitialisé, rôle ou délégation modifiés **par un autre** | le titulaire |
 | `booking_modifie` | `info` | journal : booking modifié **par un autre compte** | son auteur (sans auteur connu : chaque compte), avec `bookings:read` |
-| `conteneur_modifie`, `client_modifie`, `vehicule_modifie`, `chauffeur_modifie`, `plein_modifie` | `info` | journal : enregistrement modifié **par un autre compte** (champ, ancienne → nouvelle valeur, auteur, date) | son auteur (sans auteur connu : chaque compte), avec la lecture du module |
-| `conteneur_supprime`, `client_supprime`, `vehicule_supprime`, `chauffeur_supprime`, `plein_supprime`, `booking_supprime` | `warning` | journal : enregistrement supprimé **par un autre compte** | son auteur (sans auteur connu : chaque compte), avec la lecture du module |
+| `conteneur_modifie`, `client_modifie`, `vehicule_modifie`, `chauffeur_modifie` | `info` | journal : enregistrement modifié **par un autre compte** (champ, ancienne → nouvelle valeur, auteur, date) | son auteur (sans auteur connu : chaque compte), avec la lecture du module |
+| `conteneur_supprime`, `client_supprime`, `vehicule_supprime`, `chauffeur_supprime`, `booking_supprime` | `warning` | journal : enregistrement supprimé **par un autre compte** | son auteur (sans auteur connu : chaque compte), avec la lecture du module |
 | `traitement_annule` | `warning` | journal : traitement d'un conteneur annulé par un autre compte (motif) | son auteur, avec `containers:read` |
 | `fichier_partage` | `info` | fichier d'import partagé avec le compte (30 derniers jours ; regroupés au-delà de 3) | le destinataire, avec `imports:create` |
 
 **Modifications par un autre compte.** L'auteur d'un enregistrement est sa colonne `created_by`
-(bookings, conteneurs, pleins) ou, pour les clients, véhicules et chauffeurs, l'auteur de son entrée
+(bookings, conteneurs) ou, pour les clients, véhicules et chauffeurs, l'auteur de son entrée
 `*.create` au journal. **Sans auteur connu** (enregistrement importé ou initial), chaque compte qui
 peut lire le module est prévenu, sauf celui qui a fait le changement ; le message ne dit alors pas
 « vous l'aviez enregistré », et un groupe s'intitule « 4 conteneurs ont été modifiés ». Une entrée
 du journal antérieure à ce suivi (sans `created_by`) n'est pas reprise. Chaque
 modification garde dans le journal (`details`) : `label` (numéro, plaque, nom), `created_by` et
-`diff` (`{ champ: { from, to } }` sur les champs importants seulement ; `changes` pour un plein).
+`diff` (`{ champ: { from, to } }` sur les champs importants seulement).
 Ses propres actions ne sont jamais signalées. Plusieurs modifications d'un même enregistrement font
 **une** notification (première valeur → dernière ; rien si tout est revenu) ; supprimé, il n'a plus
 que sa notification de suppression (qui mène à la liste). Les liens vers un autre enregistrement
@@ -2378,8 +2251,7 @@ contiennent **aucun libellé** : seulement des codes (`40FT`, `PLEIN`, `en_missi
 `AAAA-MM-JJ` et des nombres. L'écran les traduit, dans la langue de l'utilisateur.
 
 **Droits par bloc.** Chaque bloc exige la permission de sa source ; un bloc non autorisé n'est ni
-calculé ni renvoyé (la clé est absente). Un `operator` ne reçoit donc pas `cash` ; seuls `admin` et
-`supervisor` reçoivent `anomalies_carburant` (`fuel:anomalies`).
+calculé ni renvoyé (la clé est absente). Un `operator` ne reçoit donc pas `cash`.
 
 | Bloc | Permission |
 |---|---|
@@ -2388,8 +2260,6 @@ calculé ni renvoyé (la clé est absente). Un `operator` ne reçoit donc pas `c
 | `clients` | `clients:read` |
 | `vehicles`, `top5_vehicles_missions`, `vehicles_maintenance_7j` | `vehicles:read` |
 | `drivers`, `permis_expires`, `permis_expirant_30j` | `drivers:read` |
-| `fuel`, `consommation_carburant_par_vehicle`, `derniers_ravitaillements` | `fuel:read` |
-| `anomalies_carburant` | `fuel:anomalies` |
 | `sales`, `ca_evolution_30j`, `top5_clients_ca` | `sales:read` |
 | `cash` | `cash:read` (admin, supervisor, viewer) |
 | `mouvements_in_out_30j` | `movements:read` |
@@ -2413,7 +2283,7 @@ listes vides, jamais une erreur.
 ### `GET /dashboard/stats`
 
 Indicateurs. Les effectifs (`clients`, `vehicles`, `drivers`, `containers`, `bookings`) sont ceux
-**du moment** ; les flux (`fuel`, `sales`, `cash`, `crees_periode`, `traites_periode`) portent sur
+**du moment** ; les flux (`sales`, `cash`, `crees_periode`, `traites_periode`) portent sur
 la **période**, sauf `ca_jour` et `ca_mois`, qui suivent toujours le jour et le mois en cours.
 
 **200**
@@ -2442,7 +2312,6 @@ la **période**, sauf `ca_jour` et `ca_mois`, qui suivent toujours le jour et le
       "par_statut": { "disponible": 25, "en_mission": 0, "maintenance": 6 }
     },
     "drivers": { "total": 30, "actifs": 30, "inactifs": 0, "permis_expires": 0, "permis_expirant": 0, "permis_expirant_jours": 30, "sans_permis": 2 },
-    "fuel": { "ravitaillements": 3, "total_litres": 470.5, "total_montant": 390100, "cout_moyen_litre": 829.12 },
     "sales": { "total_ventes": 4, "ca_periode": 1200000, "ca_jour": 300000, "ca_mois": 800000.5 },
     "cash": { "solde_actuel": 1250000.5, "total_in": 500000, "total_out": 120000 }
   },
@@ -2459,8 +2328,6 @@ la **période**, sauf `ca_jour` et `ca_mois`, qui suivent toujours le jour et le
   seulement s'il en reste. `par_statut` compte les véhicules non supprimés.
 - `drivers` : les permis ne comptent que les chauffeurs **actifs** ; `permis_expirant` : échéance
   dans les `permis_expirant_jours` (30) jours, aujourd'hui compris.
-- `fuel.cout_moyen_litre` : montant total ÷ litres totaux (moyenne pondérée), `0` sans litre. Les
-  ravitaillements supprimés sont ignorés.
 - `sales.total_ventes` : nombre de ventes de la période ; `ca_*` : somme de `total_amount`.
 - `cash.solde_actuel` : solde du registre (dernière écriture). `total_in` / `total_out` : les
   écritures de la période **sans** les écritures corrigées ni leurs contre-écritures (elles
@@ -2469,8 +2336,8 @@ la **période**, sauf `ca_jour` et `ca_mois`, qui suivent toujours le jour et le
 
 ### `GET /dashboard/charts`
 
-Données prêtes pour **Chart.js** : `{ labels, datasets: [{ data }], unit }`. `unit` : `XAF` (montants),
-`L` (litres) ou `count` (nombre). Les séries par jour ont **un point par jour** de la période (zéro
+Données prêtes pour **Chart.js** : `{ labels, datasets: [{ data }], unit }`. `unit` : `XAF` (montants)
+ou `count` (nombre). Les séries par jour ont **un point par jour** de la période (zéro
 les jours sans donnée), jours triés. Les clés `ca_evolution_30j` et `mouvements_in_out_30j` gardent leur
 nom mais suivent la période demandée (30 jours par défaut).
 
@@ -2482,7 +2349,6 @@ nom mais suivent la période demandée (30 jours par défaut).
 | `mouvements_in_out_30j` | deux jeux de données `label: "IN"` et `label: "OUT"`, mouvements non annulés par jour de Douala |
 | `top5_clients_ca` | 5 meilleurs clients par chiffre d'affaires de la période (ventes sans client ignorées) |
 | `top5_vehicles_missions` | 5 véhicules ayant commencé le plus de missions (missions annulées exclues) |
-| `consommation_carburant_par_vehicle` | litres par véhicule, 10 plus gros consommateurs |
 
 **200**
 
@@ -2502,8 +2368,7 @@ nom mais suivent la période demandée (30 jours par défaut).
       "unit": "count"
     },
     "top5_clients_ca": { "labels": ["SOBRO TRANSIT"], "datasets": [{ "data": [900000] }], "unit": "XAF" },
-    "top5_vehicles_missions": { "labels": ["TRSRLT0018"], "datasets": [{ "data": [9] }], "unit": "count" },
-    "consommation_carburant_par_vehicle": { "labels": ["TRSRLT0018"], "datasets": [{ "data": [260.5] }], "unit": "L" }
+    "top5_vehicles_missions": { "labels": ["TRSRLT0018"], "datasets": [{ "data": [9] }], "unit": "count" }
   },
   "error": null
 }
@@ -2524,15 +2389,12 @@ de référence (Douala).
 | `permis_expires` | chauffeurs actifs au permis échu | `{ id, first_name, last_name, permit_expiry, days_overdue }` |
 | `permis_expirant_30j` | permis échéant dans les 30 jours | `{ id, first_name, last_name, permit_expiry, days_left }` |
 | `vehicles_maintenance_7j` | véhicules en maintenance **depuis 7 jours ou plus**, les plus longs d'abord | `{ id, plate_number, days_in_maintenance }` |
-| `anomalies_carburant` | pleins suspects des 30 derniers jours (`fuel:anomalies`) | `{ id, vehicle_plate, anomaly_type, anomaly_types, transaction_date }` |
 | `stock_containers_critique` | types dont les conteneurs **à traiter** dépassent le seuil | `{ type, count, threshold }` |
 
 - `days_late` : jours depuis la date de fin du booking (Douala).
 - `days_in_maintenance` : jours civils à Douala depuis la dernière mise en maintenance du journal
   d'audit (`vehicle.maintenance_start`) ; à défaut (changement fait autrement), depuis la dernière
   modification du véhicule.
-- `anomaly_type` : le premier code (`consommation_elevee`, `prix_litre_eleve`) ; `anomaly_types` les
-  contient tous. `counts.anomalies_carburant` compte les **pleins** suspects.
 - Seuil de stock critique : **100** conteneurs à traiter par type (`STOCK_ALERT_THRESHOLDS`, dans
   `constants/dashboard.js`) ; critique = strictement au-dessus.
 
@@ -2544,13 +2406,12 @@ de référence (Douala).
   "data": {
     "as_of": "2026-10-19",
     "last_updated": "2026-10-19T12:56:31.696Z",
-    "counts": { "bookings_en_retard": 45, "permis_expires": 0, "permis_expirant_30j": 0, "vehicles_maintenance_7j": 1, "anomalies_carburant": 0, "stock_containers_critique": 1 },
+    "counts": { "bookings_en_retard": 45, "permis_expires": 0, "permis_expirant_30j": 0, "vehicles_maintenance_7j": 1, "stock_containers_critique": 1 },
     "total": 47,
     "bookings_en_retard": [{ "id": 147, "booking_number": "LT1400047", "days_late": 488, "remaining": 1, "client_name": "MUNGO IMPORT EXPORT 17" }],
     "permis_expires": [],
     "permis_expirant_30j": [],
     "vehicles_maintenance_7j": [{ "id": 23, "plate_number": "CMSRNO0003", "days_in_maintenance": 13 }],
-    "anomalies_carburant": [],
     "stock_containers_critique": [{ "type": "20FT", "count": 111, "threshold": 100 }]
   },
   "error": null
@@ -2571,7 +2432,6 @@ Activité récente, **sans filtre** : les 10 derniers éléments de chaque liste
     "derniers_containers_traites": [
       { "id": 1024, "container_number": "MSX232323", "updated_at": "2026-10-17T23:42:14.676Z", "processed_at": "2026-10-17T23:42:14.676Z" }
     ],
-    "derniers_ravitaillements": [{ "id": 31, "vehicle_plate": "TRSRLT0018", "amount": 215800, "transaction_date": "2026-10-17" }],
     "derniers_bookings": [{ "id": 219, "booking_number": "ZUI232323", "created_at": "2026-10-17T23:37:18.285Z" }]
   },
   "error": null
@@ -2584,7 +2444,7 @@ de la fiche.
 ### Pilotage opérationnel
 
 Trois routes en lecture seule (`dashboard:read`, tous les rôles) qui alimentent l'écran « Tableau de
-bord » : clients, bookings, conteneurs et mouvements, sans carburant, ventes ni caisse. Mêmes
+bord » : clients, bookings, conteneurs et mouvements, sans ventes ni caisse. Mêmes
 principes que ci-dessus (codes sans libellé, droits par bloc, cache de 5 minutes, heure de Douala),
 avec deux différences :
 
@@ -2599,6 +2459,7 @@ avec deux différences :
 | `containers`, alertes `sorties_a_finaliser`, `conteneurs_sans_client` | `containers:read` |
 | `movements`, `derniers_mouvements` | `movements:read` |
 | `clients` | `clients:read` |
+| `facturation` et les alertes de facturation | `billing:read` |
 
 #### `GET /dashboard/operations`
 
@@ -2619,6 +2480,15 @@ précédente de même longueur** (`previous_period`). Les flux portent sur la p�
 | `movements.sejour_sorties` | séjour (première arrivée → dernière sortie) des conteneurs sortis dans la période et toujours dehors ; `reconstitues` = séjours dont une date vient de l'historique reconstitué (durée indicative) |
 | `clients.actifs` | clients dont au moins un conteneur est entré ou sorti dans la période |
 | `clients.top` | les 5 plus actifs (entrées + sorties), avec conteneurs sur le parc et bookings non clôturés / en retard |
+| `facturation.reste_a_encaisser` | somme, par dossier facturé, de factures émises − encaissé net (jamais négatif) ; maintenant |
+| `facturation.a_rembourser` | trop-perçu des dossiers facturés ou annulés ; maintenant |
+| `facturation.facture` / `recu` | factures émises (spécimens compris en mode test) / provisions et règlements non annulés, datés de la période ; les remboursements ne sont pas déduits du reçu |
+| `facturation.series` | facturé et reçu sur les mêmes pas que `movements.series` |
+| `facturation.debiteurs` | les 5 clients qui doivent le plus (`balance`, `files` = dossiers concernés) ; `count` = tous les clients débiteurs |
+| `facturation.specimens` | factures spécimens émises (mode test) : comptées dans le facturé |
+
+La facturation n'est **jamais mise en cache** (un encaissement ou une facture se voit aussitôt) ;
+les autres blocs le sont 5 minutes.
 
 **200** (extrait)
 
@@ -2634,7 +2504,8 @@ précédente de même longueur** (`previous_period`). Les flux portent sur la p�
     "bookings": { "total": 115, "actifs": 107, "par_statut": { "en_attente": 40, "en_cours": 20, "retard": 47, "cloture": 8 }, "conteneurs_restants": 330, "conteneurs_en_retard": 120, "crees": { "current": 12, "previous": 8 }, "clotures": { "current": 2, "previous": 0 } },
     "containers": { "total": 517, "par_statut": { "en_attente": 323, "en_cours": 0, "traite": 194 }, "sur_parc": { "total": 323, "par_type": { "40FT": { "PLEIN": 91, "VIDE": 17 } }, "sejour_moyen_jours": 106.8, "sejour_max_jours": 499 }, "plus_anciens": [] },
     "movements": { "entrees": { "current": 192, "previous": 40 }, "sorties": { "current": 12, "previous": 15 }, "annulations": { "current": 3, "previous": 0 }, "series": { "unit": "day", "buckets": [{ "key": "2026-09-25", "start": "2026-09-25", "end": "2026-09-25" }], "entrees": [2], "sorties": [0] }, "sejour_sorties": { "count": 12, "moyenne_jours": 22.1, "mediane_jours": 5.7, "reconstitues": 12 } },
-    "clients": { "total": 52, "actifs": { "current": 21, "previous": 18 }, "top": [] }
+    "clients": { "total": 52, "actifs": { "current": 21, "previous": 18 }, "top": [] },
+    "facturation": { "reste_a_encaisser": 1800000, "a_rembourser": 250000, "dossiers_factures": 4, "specimens": 0, "facture": { "current": 3000000, "previous": 1000000 }, "recu": { "current": 1200000, "previous": 900000 }, "series": { "unit": "day", "buckets": [{ "key": "2026-09-25", "start": "2026-09-25", "end": "2026-09-25" }], "facture": [0], "recu": [0] }, "debiteurs": { "items": [{ "client_id": 7, "name": "KREW", "code": "CLI0007", "balance": 800000, "files": 2 }], "count": 3 } }
   },
   "error": null
 }
@@ -2654,6 +2525,12 @@ Alertes du moment, de la plus urgente à la moins urgente ; chacune : `key`, `se
 | `bookings_sans_echeance` (medium) | conteneurs restants sans date de fin : ne passeront jamais en retard |
 | `bookings_surcharges` (medium) | plus de conteneurs rattachés que prévus |
 | `conteneurs_sans_client` (medium) | conteneurs sans client : hors du suivi par client |
+| `factures_impayees` (high) | dossiers facturés avec un solde dû, dont la plus ancienne facture émise date de plus de `days` jours (`unpaid_days`) ; `days_overdue`, `balance` |
+| `pieces_manquantes` (high) | dossiers ouverts ou facturés dont un débours ou une caution attend sa pièce depuis plus de `days` jours (`missing_receipt_days`) ; `missing_count`, `days_waiting` |
+| `cautions_a_recuperer` (medium) | cautions payées non récupérées depuis plus de `days` jours (`caution_days`) ; `days_held`, `amount` |
+
+Les trois alertes de facturation lisent leur seuil `days` dans les Paramètres (`alert_thresholds`) ;
+`id` est le dossier (la caution : sa ligne, `file_id` = son dossier). Elles ne sont jamais mises en cache.
 
 #### `GET /dashboard/operations/activity`
 
@@ -2665,15 +2542,14 @@ est exclu) et les 10 derniers bookings (`derniers_bookings` : client, compagnie,
 
 Exports **PDF** (A4 paysage, mis en page) ou **Excel** (.xlsx, valeurs exploitables : nombres et
 dates typés, en-tête figé, filtres automatiques, feuille « Informations ») d'un module :
-`bookings`, `containers`, `clients`, `vehicles`, `drivers`, `fuel`. Chaque compte ne voit et ne gère
+`bookings`, `containers`, `clients`, `vehicles`, `drivers`, `billing_files`, `invoices`. Chaque compte ne voit et ne gère
 que **ses** exports (authentification seule sur la route, comme les brouillons).
 
 - **Droits** : ceux de l'écran du module (`<module>:read`), vérifiés par le service à la création,
   au téléchargement et à la mise à jour. Un compte qui a perdu l'accès au module ne relit plus ses
   exports (**403**) ; il peut encore les renommer ou les supprimer. `available` le signale.
 - **Filtres** : ceux de la liste du module (mêmes clés, même validation Joi que `GET /<module>`,
-  pagination ignorée, clés inconnues retirées). Carburant : mêmes filtres que `GET /fuel/export`,
-  `suspicious` réservé à `fuel:anomalies` (**403**) ; la colonne et le compteur d'anomalies aussi.
+  pagination ignorée, clés inconnues retirées).
 - **Contenu** : en-tête (module, date, auteur), filtres en clair, synthèse du module (cartes de
   l'écran), puis toutes les lignes, dans l'ordre de la liste. Langue : celle du compte.
 - **Bornes** : 5 000 lignes par export (**400** « Trop d'enregistrements à exporter (n) : affinez
@@ -2761,7 +2637,7 @@ supprime plus : on le désactive.
 
 | Route | Description |
 |---|---|
-| `GET /billing-items?search=&nature=&active=&page=&limit=` | `{ billing_items, pagination }` (prestations, débours, cautions) |
+| `GET /billing-items?search=&nature=&active=&page=&limit=` | `{ billing_items, pagination, counts }` (prestations, débours, cautions) ; `counts` = `{ total, prestation, debours, caution }` sous les autres filtres (cartes de filtrage) |
 | `GET /billing-items/:id` | le libellé ; **404** `"Libellé introuvable."` |
 | `POST /billing-items` | `{ code, label, nature, account_number, allowed_receipt_types?, default_price?, active? }` → **201** |
 | `PUT /billing-items/:id` | modification partielle ; cohérence nature / compte / pièces vérifiée sur les valeurs finales |
@@ -2781,12 +2657,14 @@ change plus. Toute écriture est journalisée (`billing_file.*`) dans la même t
   jamais saisi. `legacy_ref` garde l'ancien numéro Excel d'un dossier repris (unique, sans casse).
 - **Rattachements** : client obligatoire ; booking facultatif (actif) ; conteneurs du booking choisi seulement, et
   absents de tout autre dossier non annulé (**409** sinon).
-- **Statut** : `ouvert` → `facture` (lot 3) · `annule`. Lignes et conteneurs ne changent que sur un dossier ouvert (**409**).
+- **Statut** : `ouvert` → `facture` (avec sa facture principale ; retour à `ouvert` si elle est annulée) · `annule`.
+  Un dossier facturé ne change plus, sauf l'ajout de débours et cautions pour une facture complémentaire (**409** sinon) ;
+  une ligne facturée est figée (seule `recovered_at` d'une caution change) et ne se retire plus.
 
 | Route | Description |
 |---|---|
-| `GET /billing-files?search=&status=&client_id=&booking_id=&page=&limit=` | `{ billing_files, pagination }` ; chaque dossier porte `client_name`, `booking_number`, `lines_count`, `actual_total` (réel justifié), `pending_count` (lignes sans justificatif) |
-| `GET /billing-files/:id` | fiche : dossier, `client`, `booking`, `containers`, `lines` (avec `justified`), `summary` (prévu, réel, écart, en attente, estimation TTC), `vat` en vigueur ; **404** `"Dossier introuvable."` |
+| `GET /billing-files?search=&status=&client_id=&booking_id=&page=&limit=` | `{ billing_files, pagination, counts }` ; `counts` = `{ total, ouvert, facture, annule }` sous les autres filtres (cartes de filtrage) ; chaque dossier porte `client_name`, `booking_number`, `lines_count`, `actual_total` (réel justifié), `pending_count` (lignes sans justificatif) |
+| `GET /billing-files/:id` | fiche : dossier, `client`, `booking`, `containers`, `invoices`, `lines` (avec `justified`, `invoice_id`, `invoice_number`), `summary` (prévu, réel, écart, en attente, estimation TTC), `vat` en vigueur ; **404** `"Dossier introuvable."` |
 | `POST /billing-files` | `{ client_id, booking_id?, container_ids?, legacy_ref?, customs_regime?, bl_number?, vessel?, shipping_agent?, goods_description?, clearance_place?, taxable_value?, repertoire_number?, ct_number? }` → **201** + fiche |
 | `PUT /billing-files/:id` | modification partielle ; `container_ids` remplace l'ensemble → fiche |
 | `POST /billing-files/:id/cancel` | `{ reason }` (5 à 500 caractères) → fiche annulée |
@@ -2805,6 +2683,67 @@ saisis) ; la première ligne verrouille le libellé. Montants en francs CFA enti
 
 Contrôles de suppression étendus : un client cité par un dossier (même annulé), un booking cité par un dossier non annulé
 et un conteneur cité par un dossier (même annulé) ne se suppriment plus (**409**).
+
+## Facturation : factures
+
+Permissions : `invoices:read` tous ; `invoices:issue` admin, supervisor ; `invoices:cancel` admin. Une facture est en
+**ajout seul** (trigger) : jamais modifiée ni supprimée, seulement annulée avec un motif (numéro conservé et visible).
+Émission et annulation sont journalisées (`invoice.issue`, `invoice.cancel`) dans la même transaction.
+
+- **Numéro** : `FAC` + année (2 chiffres) + 5 chiffres, compteur annuel sans trou consommé dans la transaction
+  d'émission. Avant la date de démarrage (`billing_start_date`), la facture est un **spécimen** (`is_specimen`) numéroté
+  `SPC…` (série distincte : la série FAC ne contient que de vraies factures) ; PDF « SPÉCIMEN — sans valeur ».
+- **Sorte** : `principale` (dossier ouvert : toutes ses lignes ; le dossier passe à `facture`) ou `complement_debours`
+  (dossier facturé : débours et cautions pas encore facturés ; sans TVA).
+- **Refus (409)** avant toute consommation de numéro : ligne sans pièce justificative (liste des lignes), aucune ligne,
+  identité légale du client incomplète (NIU + RCCM, ou CNI pour un particulier), dossier annulé. Une identité de SOBRO
+  encore d'exemple demande `confirm_example_identity: true` (avertissement, jamais un refus définitif).
+- **Figé** : montants (`prestations_ht`, `vat_amount`, `prestations_ttc`, `debours`, `cautions`, `gross_total`,
+  `provisions`, `net_to_pay`, formule vérifiée en base), taux de TVA, `snapshot` (identité de SOBRO, client, dossier,
+  booking, conteneurs), lignes (`invoice_lines`).
+- **Annulation** (admin) : les lignes redeviennent modifiables et facturables ; le dossier d'une facture principale
+  redevient ouvert. Les compléments s'annulent avant la principale (**409**).
+
+| Route | Description |
+|---|---|
+| `GET /billing-files/:id/invoice-preview` | aperçu (rien n'est consommé) : `kind`, `is_specimen`, `series`, `start_date`, `vat`, `lines`, `totals`, `blockers` (`no_lines`, `unjustified_lines` + `lines`, `client_identity`), `warnings` (`example_identity`) |
+| `POST /billing-files/:id/invoices` | `{ confirm_example_identity? }` → **201** + facture |
+| `GET /invoices?search=&status=&kind=&specimen=true|false&client_id=&file_id=&page=&limit=` | `{ invoices, pagination, counts }` (client, dossier, montants) ; `counts` = `{ total, emise, annulee }` sous les autres filtres |
+| `GET /invoices/:id` | facture, `lines`, `file`, `issued_by_name`, `cancelled_by_name` ; **404** `"Facture introuvable."` |
+| `GET /invoices/:id/pdf?lang=fr|en&download=0|1` | PDF (QR + code de vérification), jamais mis en cache |
+| `POST /invoices/:id/cancel` | `{ reason }` (5 à 500 caractères) → facture annulée |
+| `GET /public/invoices/verify/:number/:code` | **sans compte**, débit limité : `{ number, status, is_specimen, kind, issued_on, cancelled_at, issuer_name, client_name, file_number, gross_total, net_to_pay }` ; **404** même réponse pour un numéro inconnu et un mauvais code |
+
+## Facturation : encaissements et situation de paiement
+
+Permissions : lecture avec le dossier (`billing:read`, tous) ; `receipts:create` admin, supervisor ; `receipts:reverse`
+admin. Un encaissement est en **ajout seul** (trigger) : jamais modifié ni supprimé, seulement annulé avec un motif
+(il reste visible, barré). Saisie et annulation sont journalisées (`receipt.create`, `receipt.reverse`) dans la même
+transaction. **Rien n'est écrit dans la caisse** : un encaissement est un suivi de créance.
+
+- **Sortes** : `provision` (acompte, dossier ouvert ou facturé ; déduit du net à payer de la facture principale
+  émise ensuite), `reglement` (paie une facture, dossier facturé), `remboursement` (argent rendu ; au plus le
+  trop-perçu, **409** sinon). Montant entier de francs CFA > 0, date non future (Douala), mode `especes`, `virement`,
+  `cheque` ou `mobile_money` (référence obligatoire hors espèces).
+- **Situation de paiement** (calculée, jamais stockée, `payment`) : `invoiced` (factures émises) − `paid`
+  (provisions + règlements − remboursements, annulés exclus) = `balance`. `status` : `a_regler`, `partiel`, `solde`,
+  `a_rembourser` (avec `to_refund`) ; `null` pour un dossier ouvert (ses provisions se voient seulement) ou sans solde.
+- **Annulation** : une provision ou un règlement ne s'annule pas si des remboursements dépasseraient alors ce qui
+  reste encaissé (**409** : annuler d'abord ces remboursements).
+
+| Route | Description |
+|---|---|
+| `POST /billing-files/:id/receipts` | `{ kind, amount, received_on, method, reference?, note? }` → **201** `{ receipt, payment }` |
+| `POST /receipts/:id/reverse` | `{ reason }` (5 à 500 caractères) → `{ receipt, payment }` ; **404** `"Encaissement introuvable."`, **409** déjà annulé |
+
+La fiche `GET /billing-files/:id` renvoie aussi `receipts` (annulés compris, avec `created_by_name`, `reversed_by_name`)
+et `payment` ; la liste `GET /billing-files` ajoute `payment` à chaque dossier, et `balances`
+(`{ to_collect, to_refund }`) : ce que les dossiers filtrés doivent encore (dossiers facturés) ou se voient
+devoir (facturés ou annulés), toutes pages confondues — la fiche d'un client ou d'un booking l'affiche.
+La fiche `GET /invoices/:id` porte dans `file` le `booking` du dossier (`{ id, booking_number }` ou `null`)
+et sa situation `payment` (toutes ses factures), calculée à la lecture.
+
+Chiffres et alertes de facturation : [Tableau de bord](#tableau-de-bord) (`GET /dashboard/operations`).
 
 ## Récapitulatif des routes
 
@@ -2911,16 +2850,6 @@ et un conteneur cité par un dossier (même annulé) ne se suppriment plus (**40
 | POST | `/drivers/:id/unassign-vehicle` | admin, supervisor | 200 |
 | POST | `/drivers/:id/deactivate` | admin, supervisor | 200 |
 | POST | `/drivers/:id/reactivate` | admin, supervisor | 200 |
-| GET | `/fuel` | connecté | 200 |
-| GET | `/fuel/stats` | connecté | 200 |
-| GET | `/fuel/stats/vehicle/:vehicleId` | connecté | 200 |
-| GET | `/fuel/anomalies` | admin, supervisor | 200 |
-| GET | `/fuel/stations` | connecté | 200 |
-| GET | `/fuel/export` | connecté (suspectes : admin, supervisor) | 200 |
-| GET | `/fuel/:id` | connecté | 200 |
-| POST | `/fuel` | admin, supervisor, operator | 201 |
-| PUT | `/fuel/:id` | admin, supervisor | 200 |
-| DELETE | `/fuel/:id` | admin | 204 |
 | POST | `/imports/excel` | admin, supervisor délégué | 200 |
 | POST | `/imports/files` | admin, supervisor délégué | 201 |
 | GET | `/imports/files` | admin, supervisor délégué | 200 |

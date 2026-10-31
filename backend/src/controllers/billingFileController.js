@@ -10,8 +10,8 @@ const RESOURCE = 'billing_files';
 
 async function list(req, res, next) {
   try {
-    const { data, pagination } = await fileModel.findPaginated(req.query);
-    return success(res, { billing_files: data, pagination });
+    const { data, pagination, counts, balances } = await fileModel.findPaginated(req.query);
+    return success(res, { billing_files: data, pagination, counts, balances });
   } catch (err) {
     return next(err);
   }

@@ -11,6 +11,8 @@ const PUBLIC = [
   'GET /public/exit-documents/:token',
   'GET /public/exit-documents/:token/pdf',
   'GET /public/exit-documents/verify/:number/:code',
+  // Facture : vérification du QR (numéro + code de 12 caractères) ; débit limité par IP.
+  'GET /public/invoices/verify/:number/:code',
 ];
 // Routes ouvertes à tout utilisateur connecté, sans permission particulière.
 // Notifications : chaque source y est filtrée par sa propre permission (notificationService).

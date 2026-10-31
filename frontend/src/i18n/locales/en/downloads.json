@@ -36,7 +36,8 @@
     "clients": "Clients",
     "vehicles": "Vehicles",
     "drivers": "Drivers",
-    "fuel": "Fuel"
+    "billing_files": "Billing files",
+    "invoices": "Invoices"
   },
   "expiry": {
     "today": "Expires today",

@@ -45,7 +45,7 @@ describe('draftValidation — mise à jour et liste', () => {
   });
 
   it('filters the list by known form only', () => {
-    expect(list.validate({ resource: 'fuel' }).error).toBeUndefined();
-    expect(list.validate({ resource: 'cash' }).error).toBeDefined();
+    expect(list.validate({ resource: 'drivers' }).error).toBeUndefined();
+    expect(list.validate({ resource: 'fuel' }).error).toBeDefined();
   });
 });

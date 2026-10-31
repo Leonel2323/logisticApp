@@ -12,7 +12,7 @@ import {
 } from '../vehicleAccess';
 
 const can = (...permissions) => (permission) => permissions.includes(permission);
-const VEHICLE = { id: 7, status: 'disponible', driver_id: null, has_movements: false, has_fuel_transactions: false };
+const VEHICLE = { id: 7, status: 'disponible', driver_id: null, has_movements: false };
 
 describe('vehicleAccess', () => {
   it('opens edition and driver assignment to the matching permissions only', () => {
@@ -41,16 +41,12 @@ describe('vehicleAccess', () => {
     expect(deleteBlockedReason({ ...VEHICLE, has_movements: true })).toBe(
       "Ce véhicule figure dans l'historique des conteneurs, qui doit être conservé."
     );
-    expect(deleteBlockedReason({ ...VEHICLE, has_fuel_transactions: true })).toBe(
-      'Ce véhicule a des transactions de carburant enregistrées.'
-    );
   });
 
   it('summarizes the blocking reason for a tooltip', () => {
     expect(deleteBlockedHint(VEHICLE)).toBeNull();
     expect(deleteBlockedHint({ ...VEHICLE, status: 'en_mission' })).toBe('Suppression impossible : véhicule en mission');
     expect(deleteBlockedHint({ ...VEHICLE, has_movements: true })).toBe('Suppression impossible : historique de missions');
-    expect(deleteBlockedHint({ ...VEHICLE, has_fuel_transactions: true })).toBe('Suppression impossible : transactions de carburant');
   });
 
   it('offers deletion only with the permission and without blocking reason', () => {

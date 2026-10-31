@@ -1,4 +1,3 @@
-import { formatDate } from './date';
 
 /**
  * Brouillons de création : formulaires concernés (alignés sur le serveur, constants/drafts.js),
@@ -10,7 +9,6 @@ export const DRAFT_RESOURCES = {
   clients: { singular: 'client', plural: 'clients', newPath: '/clients/new', newTitle: 'Nouveau client' },
   vehicles: { singular: 'véhicule', plural: 'véhicules', newPath: '/vehicles/new', newTitle: 'Nouveau véhicule' },
   drivers: { singular: 'chauffeur', plural: 'chauffeurs', newPath: '/drivers/new', newTitle: 'Nouveau chauffeur' },
-  fuel: { singular: 'ravitaillement', plural: 'ravitaillements', newPath: '/fuel/new', newTitle: 'Nouveau ravitaillement' },
   billing_files: { singular: 'dossier', plural: 'dossiers', newPath: '/facturation/dossiers/nouveau', newTitle: 'Nouveau dossier' },
 };
 
@@ -32,7 +30,6 @@ const LABELS = {
   clients: (values) => text(values.name),
   vehicles: (values) => text(values.plate_number).toUpperCase(),
   drivers: (values) => [text(values.first_name), text(values.last_name)].filter(Boolean).join(' '),
-  fuel: (values) => (values.transaction_date ? `Plein du ${formatDate(values.transaction_date)}` : ''),
   billing_files: (values) => joined(text(values.legacy_ref).toUpperCase(), text(values.bl_number).toUpperCase()),
 };
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckIcon, ChevronDownIcon, XIcon } from './icons';
 
@@ -28,6 +28,56 @@ function Highlight({ text, query }) {
       {chars.slice(index + needle.length).join('')}
     </>
   );
+}
+
+// Liste dans une fenêtre : hauteur maximale, écart avec le champ et marge avec le bord de l'écran (px).
+const LIST_MAX_HEIGHT = 256;
+const LIST_GAP = 4;
+const SCREEN_MARGIN = 8;
+
+/**
+ * Dans une fenêtre (qui défile et couperait une liste posée en absolu), la liste flotte en position
+ * fixe sous le champ, ou au-dessus quand la place manque dessous ; elle reste dans la fenêtre (DOM),
+ * donc lue par les aides techniques malgré `aria-modal`. Hors fenêtre : null (liste dans le flux).
+ */
+function useDialogPlacement(open, anchorRef) {
+  const [inDialog, setInDialog] = useState(false);
+  const [placement, setPlacement] = useState(null);
+  useLayoutEffect(() => {
+    setInDialog(Boolean(anchorRef.current?.closest('[role="dialog"], [role="alertdialog"]')));
+  }, [anchorRef]);
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    if (!open || !inDialog) {
+      setPlacement(null);
+      return undefined;
+    }
+    function update() {
+      const rect = anchor.getBoundingClientRect();
+      const screenHeight = window.innerHeight;
+      const below = screenHeight - rect.bottom - LIST_GAP - SCREEN_MARGIN;
+      const above = rect.top - LIST_GAP - SCREEN_MARGIN;
+      const upwards = below < LIST_MAX_HEIGHT && above > below;
+      setPlacement({
+        position: 'fixed',
+        left: rect.left,
+        width: rect.width,
+        maxHeight: Math.max(0, Math.min(LIST_MAX_HEIGHT, upwards ? above : below)),
+        ...(upwards ? { bottom: screenHeight - rect.top + LIST_GAP } : { top: rect.bottom + LIST_GAP }),
+      });
+    }
+    update();
+    // La fenêtre ou la page défile, l'écran change de taille : la liste suit le champ.
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [open, inDialog, anchorRef]);
+  // Avant la première mesure, la liste est déjà hors du flux (invisible) : elle ne fait jamais
+  // apparaître la barre de défilement de la fenêtre, qui fausserait la largeur mesurée.
+  return inDialog ? (placement ?? { position: 'fixed', visibility: 'hidden' }) : null;
 }
 
 const VARIANTS = {
@@ -99,6 +149,8 @@ export default function Combobox({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
   const styles = VARIANTS[variant];
+  const anchorRef = useRef(null);
+  const placement = useDialogPlacement(open, anchorRef);
 
   const items = useMemo(() => {
     const needle = fold(query.trim()).join('');
@@ -236,7 +288,7 @@ export default function Combobox({
         {label}
         {required && <span className="text-red-600" aria-hidden="true"> *</span>}
       </label>
-      <div className="relative">
+      <div ref={anchorRef} className="relative">
         <input
           ref={inputRef}
           id={id}
@@ -307,7 +359,8 @@ export default function Combobox({
             id={listboxId}
             role="listbox"
             aria-label={label}
-            className="absolute z-30 mt-1 max-h-64 w-full min-w-56 overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+            style={placement ?? undefined}
+            className={`${placement ? 'z-60' : 'absolute z-30 mt-1 max-h-64 w-full min-w-56'} overflow-auto overscroll-contain rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5`}
           >
             {items.length === 0 ? (
               <li role="option" aria-disabled="true" aria-selected="false" className="px-3 py-2.5 text-sm text-slate-500">

@@ -1,13 +1,11 @@
 jest.mock('../../models/driverModel', () => ({ getExpiredPermits: jest.fn(), getExpiringPermits: jest.fn() }));
 jest.mock('../../models/bookingModel', () => ({ findLate: jest.fn() }));
-jest.mock('../../models/fuelModel', () => ({ detectAnomalies: jest.fn() }));
 jest.mock('../../models/auditLogModel', () => ({ findAccountEvents: jest.fn(), findBookingChanges: jest.fn(), findRecordEvents: jest.fn() }));
 jest.mock('../../models/importFileModel', () => ({ findSharedWith: jest.fn() }));
 jest.mock('../../models/notificationReadModel', () => ({ findReadAt: jest.fn(), markRead: jest.fn(), prune: jest.fn() }));
 
 const driverModel = require('../../models/driverModel');
 const bookingModel = require('../../models/bookingModel');
-const fuelModel = require('../../models/fuelModel');
 const auditLogModel = require('../../models/auditLogModel');
 const readModel = require('../../models/notificationReadModel');
 const importFileModel = require('../../models/importFileModel');
@@ -29,13 +27,6 @@ const driver = (id, expiry, daysLeft, extra = {}) => ({
   ...extra,
 });
 const booking = (id, endDate, extra = {}) => ({ id, booking_number: `BK${String(id).padStart(4, '0')}`, end_date: endDate, client_name: 'SOCAMAR', remaining: 2, ...extra });
-const refuel = (id, extra = {}) => ({
-  id,
-  transaction_date: '2026-10-10',
-  vehicle: { id: 22, plate_number: 'CMSRSW0002' },
-  anomalies: [{ code: 'consommation_elevee', message: 'Consommation de 65 L/100 km : 2,18 fois la moyenne de ce véhicule (29,88 L/100 km).' }],
-  ...extra,
-});
 
 const byType = (notifications, type) => notifications.filter((n) => n.type === type);
 
@@ -45,7 +36,6 @@ beforeEach(() => {
   driverModel.getExpiredPermits.mockResolvedValue([]);
   driverModel.getExpiringPermits.mockResolvedValue([]);
   bookingModel.findLate.mockResolvedValue([]);
-  fuelModel.detectAnomalies.mockResolvedValue({ data: [], pagination: { total: 0 } });
   auditLogModel.findAccountEvents.mockResolvedValue([]);
   auditLogModel.findBookingChanges.mockResolvedValue([]);
   auditLogModel.findRecordEvents.mockResolvedValue([]);
@@ -66,17 +56,15 @@ describe('sources selon les droits', () => {
     await listFor(OPERATOR);
 
     expect(driverModel.getExpiredPermits).not.toHaveBeenCalled();
-    expect(fuelModel.detectAnomalies).not.toHaveBeenCalled();
     expect(bookingModel.findLate).toHaveBeenCalled();
     expect(auditLogModel.findAccountEvents).toHaveBeenCalledWith(4, '2026-09-15');
   });
 
-  it('gives a manager the permits and the suspicious refuels of the last 30 days', async () => {
+  it('gives a manager the expired and expiring permits', async () => {
     await listFor(ADMIN);
 
     expect(driverModel.getExpiredPermits).toHaveBeenCalled();
     expect(driverModel.getExpiringPermits).toHaveBeenCalledWith(30);
-    expect(fuelModel.detectAnomalies).toHaveBeenCalledWith(null, { date_from: '2026-09-15', page: 1, limit: 100 });
   });
 
   it('returns an empty, complete list when everything is in order', async () => {
@@ -175,44 +163,6 @@ describe('bookings en retard', () => {
       link: { to: '/bookings?status=retard', label: 'Voir les bookings en retard' },
       count: 44,
       date: '2026-09-01',
-    });
-  });
-});
-
-describe('carburant (fraude : responsables seulement)', () => {
-  it('describes a suspicious refuel with its first anomaly', async () => {
-    fuelModel.detectAnomalies.mockResolvedValue({
-      data: [refuel(31, { anomalies: [...refuel(31).anomalies, { code: 'prix_litre_eleve', message: 'Prix…' }] })],
-      pagination: { total: 1 },
-    });
-
-    const [notification] = (await listFor(ADMIN)).notifications;
-
-    expect(notification).toEqual({
-      id: 'carburant_suspect:31',
-      type: 'carburant_suspect',
-      category: 'carburant',
-      severity: 'warning',
-      title: 'Plein suspect : CMSRSW0002',
-      message: 'Consommation de 65 L/100 km : 2,18 fois la moyenne de ce véhicule (29,88 L/100 km). Une autre anomalie sur ce plein.',
-      link: { to: '/fuel/31', label: 'Voir le plein' },
-      date: '2026-10-10',
-      count: 1,
-      read: false,
-      read_at: null,
-    });
-  });
-
-  it('groups the suspicious refuels of the period, counting all of them', async () => {
-    fuelModel.detectAnomalies.mockResolvedValue({ data: [31, 30, 29, 28].map((id) => refuel(id)), pagination: { total: 120 } });
-
-    const [group] = (await listFor(ADMIN)).notifications;
-
-    expect(group).toMatchObject({
-      title: '120 pleins suspects sur les 30 derniers jours',
-      message: 'Véhicules concernés : CMSRSW0002. Consommation ou prix du litre anormal par rapport aux moyennes.',
-      link: { to: '/fuel?suspectes=1&date_from=2026-09-15', label: 'Voir les pleins suspects' },
-      count: 120,
     });
   });
 });
@@ -589,11 +539,6 @@ describe('enregistrements modifiés, supprimés ou annulés par un autre compte'
       entry(81, 'client.update', 'clients', 12, { label: 'SOCAMAR', diff: { type: { from: 'imp_exp', to: 'hinterland' }, phone: { from: '+237699001122', to: '+237677001122' } } }),
       entry(82, 'vehicle.update', 'vehicles', 7, { label: 'TRSRLT0018', diff: { trailer_plate_number: { from: null, to: 'SRCE0122' }, mileage: { from: '250000', to: '252300' } } }),
       entry(83, 'driver.update', 'drivers', 3, { label: 'Jean Mbarga', diff: { permit_expiry: { from: '2026-12-01', to: '2027-12-01' }, status: { from: 'actif', to: 'inactif' } } }),
-      entry(84, 'fuel.update', 'fuel_transactions', 31, {
-        label: 'TRSRLT0018',
-        transaction_date: '2026-10-12',
-        changes: { amount: { from: 99600, to: 98000 }, quantity_liters: { from: 120, to: 118.5 }, vehicle_id: { from: 7, to: 8, from_plate_number: 'TRSRLT0018', to_plate_number: 'CMSRLT0005' } },
-      }),
     ]);
 
     const { notifications } = await listFor(ADMIN);
@@ -615,12 +560,6 @@ describe('enregistrements modifiés, supprimés ou annulés par un autre compte'
       title: 'Chauffeur Jean Mbarga modifié par Paul Superviseur',
       message: 'Expiration du permis : 01/12/2026 → 01/12/2027 · Statut : Actif → Inactif. Le 14/10/2026 à 10:30.',
       link: { to: '/drivers/3', label: 'Voir le chauffeur' },
-    });
-    expect(byType(notifications, 'plein_modifie')[0]).toMatchObject({
-      category: 'carburant',
-      title: 'Plein du 12/10/2026 (TRSRLT0018) modifié par Paul Superviseur',
-      message: 'Véhicule : TRSRLT0018 → CMSRLT0005 · Quantité : 120\u00a0L → 118,5\u00a0L · Montant : 99\u202f600\u00a0FCFA → 98\u202f000\u00a0FCFA. Le 14/10/2026 à 10:30.',
-      link: { to: '/fuel/31', label: 'Voir le plein' },
     });
   });
 
@@ -728,10 +667,10 @@ describe('enregistrements modifiés, supprimés ou annulés par un autre compte'
     });
 
     it('never shows them to an account that cannot read the module', async () => {
-      auditLogModel.findRecordEvents.mockResolvedValue([shared(84, 'fuel.delete', 'fuel_transactions', 31, { label: 'TRSRLT0018', transaction_date: '2026-10-12' })]);
+      auditLogModel.findRecordEvents.mockResolvedValue([shared(84, 'driver.delete', 'drivers', 3, { label: 'Jean Mbarga' })]);
 
-      expect(byType((await listFor({ id: 4, role: 'inconnu', is_active: true })).notifications, 'plein_supprime')).toEqual([]);
-      expect(byType((await listFor(VIEWER)).notifications, 'plein_supprime')).toHaveLength(1);
+      expect(byType((await listFor({ id: 4, role: 'inconnu', is_active: true })).notifications, 'chauffeur_supprime')).toEqual([]);
+      expect(byType((await listFor(VIEWER)).notifications, 'chauffeur_supprime')).toHaveLength(1);
     });
   });
 });

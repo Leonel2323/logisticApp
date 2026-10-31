@@ -7,7 +7,7 @@ describe('draftLabel', () => {
     expect(draftLabel('bookings', { booking_number: '', shipping_company: ' MSC ' })).toBe('MSC');
     expect(draftLabel('containers', { container_number: 'mscu1234567' })).toBe('MSCU1234567');
     expect(draftLabel('drivers', { first_name: 'Awa', last_name: 'Ngo' })).toBe('Awa Ngo');
-    expect(draftLabel('fuel', { transaction_date: '2026-10-16' })).toBe('Plein du 16/10/2026');
+    expect(draftLabel('fuel', { transaction_date: '2026-10-16' })).toBe('');
   });
 
   it('is empty when nothing identifies the entry yet (the server names it)', () => {

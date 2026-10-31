@@ -1,32 +1,37 @@
 # CLAUDE.md
 
-Guide pour Claude Code sur le dépôt **SOBRO Logistics Platform**.
+Guide pour Claude Code sur le dépôt de **FORTRANS** (nom de l'application ; SOBRO SARL est
+l'entreprise qui l'utilise). Le code garde ses noms existants (`sobro:*`, titres) : ne pas les
+renommer sans décision.
 
 ## Contexte métier
 
-Plateforme logistique portuaire pour SOBRO SARL (Douala, Cameroun) : gestion des
+Plateforme logistique portuaire FORTRANS pour SOBRO SARL (Douala, Cameroun) : gestion des
 réservations portuaires (bookings), conteneurs, clients/transitaires, flotte de
 véhicules, chauffeurs, bons de sortie et **facturation des dossiers (DEB/FAC) en
-cours de construction** (voir « Focus » plus bas), avec un service IA léger pour
-la prédiction de bookings.
+cours de construction** (voir « Focus » plus bas), avec un service IA léger (ChatBrain) pour
+l'assistant de consultation.
 
-Le module carburant (`fuel_transactions`, `/fuel`, détection d'anomalies de
-consommation) **est condamné** : retrait prévu en janvier 2027, avec la table
-`sales` remplacée par les factures. Ne plus l'étendre ; ne pas le retirer avant.
+Le module carburant **a été retiré** le 2026-10-28 (code, écrans, API, service IA et table
+`fuel_transactions`, migration `20261105000001`, sauvegarde faite avant) : ne pas le
+réintroduire sans décision. La table `sales` sera remplacée plus tard par les factures
+(décision à part).
 
 ## Stack
 
 - **Frontend** : React + Vite + Tailwind CSS, JavaScript pur (pas de TypeScript)
 - **Backend** : Node.js + Express, architecture MVC, Knex comme query builder
 - **Base de données** : PostgreSQL hébergé sur Supabase
-- **IA Lite** : FastAPI (Python) + Prophet (prévision) + Isolation Forest
-  (détection d'anomalies), déployé sur HuggingFace Spaces via Docker + Chatbot RAG (HuggingFace Spaces)
+- **IA Lite** : FastAPI (Python), Docker
+- **Chatbot** (construit le 2026-10-31, en attente d'une clé Gemini) : Gemini Flash (offre gratuite)
+  avec tool calling, via FastAPI ; Render gratuit pour développer, tester et valider (voir
+  « Assistant de consultation »)
 
 ## Structure du monorepo
 
 ```
 frontend/      SPA React (routes: login, dashboard, bookings, containers,
-                clients, vehicles, drivers, fuel [retrait janv. 2027])
+                clients, vehicles, drivers, facturation)
 backend/       API Express
   scripts/           import Excel, sauvegarde de la base (backupDb.js)
   src/config/        configuration (db, env)
@@ -38,9 +43,9 @@ backend/       API Express
   src/db/migrations/ migrations Knex
   src/db/seeds/      seeds Knex
 ai-service/    FastAPI
-  app/routers/       endpoints (/health, /predict, /detect)
+  app/routers/       endpoints (/health, /chat/health, /chat/step)
   app/schemas/       modèles Pydantic (requêtes/réponses)
-  app/services/      logique de prédiction / détection
+  app/services/      chat/ = ChatBrain (Gemini)
 ```
 
 ## Conventions de code
@@ -66,9 +71,55 @@ ai-service/    FastAPI
 - Auth : JWT Bearer, middleware authenticate + requirePermission('ressource:action')
 
 ## Module IA Lite
-- Prédiction épuisement booking (Prophet)
 - Alertes intelligentes (règles Node.js)
-- Chatbot assistant (LangChain + HuggingFace + pgvector)
+- Chatbot assistant : voir « Assistant de consultation » ci-dessous
+
+## Assistant de consultation (chatbot) — construit le 2026-10-31
+
+Conception complète : page « Assistant de consultation FORTRANS »
+(https://claude.ai/artifact/NQHv7aoKnN3ugGATtxSN6D). Décisions de l'utilisateur : **100 % gratuit**
+(Gemini Flash, offre gratuite ; Render gratuit pour développer, tester et valider, jamais en
+production) ; pas de LangChain, pgvector ni RAG ; historique conservé ; transfert de données
+hors du Cameroun accepté sous réserve d'un juriste (loi n° 2024/017).
+
+**État** : code, tests et migration faits. Reste : créer la clé gratuite dans Google AI Studio
+(`GEMINI_API_KEY` de `ai-service/.env`), essai réel des questions, puis Render. Sans clé, l'assistant
+affiche « Non configuré » et les questions rapides fonctionnent.
+
+- **Rôle** : répondre aux seules questions sur les données opérationnelles et commerciales de
+  FORTRANS, en **lecture seule**, avec les droits de la personne connectée ; hors sujet refusé.
+- **Parcours** : React (`components/assistant/`, `hooks/useAssistant.js`) → Express
+  (`/api/assistant/*`, permission `assistant:read`, tous les rôles ; `services/assistantService.js`,
+  `services/assistant/`) → FastAPI « ChatBrain » (`POST /chat/step`, `GET /chat/health`, en-tête
+  `x-assistant-secret` ; seul détenteur de `GEMINI_API_KEY`, sans état) → Gemini. FastAPI n'appelle
+  jamais Express et n'a ni JWT ni accès à la base.
+- **Une fonction métier = une route GET existante** (`services/assistant/catalog.js`, 13 fonctions),
+  exécutée en interne (boucle locale, `internalApi.js`) avec le JWT de l'utilisateur :
+  authentification, permission, Joi et calculs identiques à l'écran ; jamais de SQL à part, jamais de
+  route d'écriture. Les comparaisons de périodes (`evolution` : hausse / baisse / stable) sont
+  calculées par le serveur.
+- **Valeurs opaques** : les conditions de l'offre gratuite de Google interdisent d'y envoyer du
+  confidentiel. Gemini ne reçoit que des jetons (`[CLIENT_1]`, `[M1]`, `[D1]`…, `tokenMap.js`) et des
+  statuts ; seuls les champs déclarés partent (`projection.js`) ; téléphones et e-mails de la question
+  sont masqués (`questionMasker.js`). Express remet les valeurs réelles après la réponse.
+- **Aucun chiffre écrit par le modèle** : réponse obligatoirement par `rediger_reponse` (mode `ANY`) ;
+  un chiffre hors jeton ou un jeton inconnu est rejeté (`answerCheck.js`). Chaque réponse porte ses
+  sources et l'heure de consultation. Nom de client ambigu → choix proposé sans appel à Gemini.
+- **Quotas** (`constants/assistant.js`) : 3 appels Gemini au plus par question, 4 fonctions par étape,
+  `ASSISTANT_DAILY_LIMIT` questions par personne et par jour (40), `ASSISTANT_GLOBAL_DAILY_CALLS`
+  appels au total (400, mode réduit à 80 %), 20 requêtes par minute ; compteurs en base. Questions
+  rapides sans Gemini, non enregistrées. États de connexion visibles (réveil Render).
+- **Historique** : migration `20261106000001` (`assistant_conversations`, `assistant_messages`,
+  `assistant_usage`, RLS) ; 90 jours, lu par la personne seule, effaçable (une ou toutes).
+- **Variables** : `ai-service/.env` → `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.8-flash`),
+  `ASSISTANT_SHARED_SECRET` ; `backend/.env` → même `ASSISTANT_SHARED_SECRET`,
+  `ASSISTANT_BRAIN_URL` (sinon `AI_SERVICE_URL`), quotas facultatifs. Jamais de clé côté frontend.
+- **Tests** : Jest et Vitest comme ailleurs ; ChatBrain : `cd ai-service && ../.venv/Scripts/python -m pytest -q`.
+- **Avant tout déploiement** : changer les secrets de `backend/.env.example` et les retirer du dépôt ;
+  restreindre le `cors()` ouvert d'Express.
+- Restes du projet pgvector (`chat_embeddings`, `embeddings:*`) : à retirer, sur décision.
+- Prophet (`/predict/booking`, avec pandas et numpy) **retiré le 2026-10-31** (inutilisé et lourd) : ne pas
+  le réintroduire sans décision.
 
 ## Frontend — Conventions
 - React Router v6 pour le routing
@@ -111,7 +162,12 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
   module) ; modification réussie → fiche ; annulation / abandon → page déclencheur telle
   qu'on l'a quittée (filtres compris), sinon page par défaut du module. Le déclencheur
   passe `state: { returnTo: useHereAsReturn() }` ; le formulaire utilise `useReturnTo(défaut)`
-  (`hooks/useReturnTo.js`) — jamais l'URL (pas de redirection externe).
+  (`hooks/useReturnTo.js`) — jamais l'URL (pas de redirection externe). **Reprise** : un formulaire
+  ouvert pour compléter une opération en cours (le client depuis l'émission d'une facture) reçoit
+  `resume: true` ; enregistré, il revient au déclencheur, qui rouvre l'opération.
+- **Fiches liées** : chaque fiche montre ses entités liées et y mène, dans les deux sens (client ↔
+  bookings ↔ dossiers ↔ factures ↔ encaissements) ; ce qu'un client ou un booking doit encore est
+  affiché sur sa fiche.
 - **Suppression** : ConfirmDialog (focus sur « Annuler »). Si elle est impossible,
   le dire **avant** (bouton désactivé + raison écrite), le serveur restant juge.
 
@@ -173,7 +229,7 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 - Nature de ligne : `prestation` (TVA) | `debours` (sans TVA, justifié) | `caution`
 - Dossier DEB (`billing_files.status`) : ouvert → facture · annule ; situation de
   paiement **calculée** : à régler / partiellement réglé / soldé / à rembourser
-- Facture FAC (`invoices.status`) : brouillon → emise · annulee ; `kind` :
+- Facture FAC (`invoices.status`) : emise · annulee (pas de brouillon : l'aperçu est calculé, rien n'est stocké) ; `kind` :
   principale | complement_debours ; `is_specimen` si émise avant la date de démarrage
 - Encaissement (`client_receipts.kind`) : provision | reglement | remboursement
 
@@ -228,7 +284,7 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 - **Identité légale de SOBRO** : toujours modifiable par l'admin (Paramètres, version
   datée). Une identité encore « d'exemple » **n'empêche pas** d'émettre une facture :
   l'émission affiche un avertissement à confirmer, jamais un refus (lot 3).
-- Nouvelles migrations datées **après `20261101000001`** (dernière appliquée, lot 32 : dossiers DEB).
+- Nouvelles migrations datées **après `20261105000001`** (dernière : retrait du carburant).
 - Exports en **PDF et Excel** par « Mes téléchargements » (`user_exports`).
 
 ### Périmètre et lots
@@ -237,8 +293,8 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 | 0 | fait (27 oct.) | Branche, relevé de départ, sauvegarde |
 | 1 | fait (27 oct.) | `app_settings`, `document_counters`, champs légaux clients, comptes 47x/275, `billing_items`, `third_parties` ; Paramètres, catalogue, tiers |
 | 2 | fait (27 oct.) | `billing_files`, `billing_file_containers`, `billing_file_lines` ; dossiers (liste, fiche Prévu / Réel / Écart, formulaire, lignes) ; reste la saisie des dossiers en cours par SOBRO |
-| 3 | 16–24 nov. | `invoices`, `invoice_lines` ; émission, PDF, vérification publique ; série SPC des spécimens ; **puis démarrage** (date du jour) |
-| 4 | 25 nov.–1er déc. | `client_receipts` ; situation de paiement, tableau de bord, 3 alertes, exports |
+| 3 | fait (27 oct.) | `invoices`, `invoice_lines` ; émission, PDF, vérification publique ; série SPC des spécimens ; reste : vérification par SOBRO (spécimens), **puis démarrage** (date du jour) |
+| 4 | fait (28 oct.) | `client_receipts` ; situation de paiement, 3 alertes et chiffres de facturation dans le tableau de bord principal (plus de page à part), exports ; fiches liées (client, booking, facture ↔ dossiers) |
 
 **Reporté (v2)** : journal en partie double, avances au personnel, double validation
 des décaissements, forfait, rapprochement par facture / balance âgée, appel de
@@ -250,6 +306,7 @@ provision. Ne pas les réintroduire sans décision.
 - `invoices:issue`, `receipts:create`, `exports:accounting`, `third_parties:create|update`,
   `settings:read` : MANAGERS
 - `invoices:cancel`, `receipts:reverse`, `billing_items:manage`, `settings:update` : ADMIN
+- `assistant:read` (assistant de consultation : questions et son propre historique) : tous
 
 ### Économie de tokens
 - MCP Supabase pour vérifier les données

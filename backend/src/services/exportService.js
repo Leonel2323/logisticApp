@@ -10,7 +10,7 @@
 const exportModel = require('../models/exportModel');
 const audit = require('./auditService');
 const { SOURCES } = require('./exportSources');
-const { renderPdf, renderXlsx, formatDay } = require('./exportRenderService');
+const { renderPdf, renderXlsx } = require('./exportRenderService');
 const { formatDateTime } = require('./exitDocumentPdfService');
 const { EXPORT_LABELS } = require('../locales/exports');
 const { hasPermission } = require('../config/permissions');
@@ -59,16 +59,11 @@ function assertModuleAccess(user, module) {
  * Filtres de l'écran, validés par son schéma (valeurs inconnues retirées, pagination ignorée).
  * @returns {object} filtres nettoyés, sans valeur vide
  */
-function prepareFilters(module, user, raw = {}) {
+function prepareFilters(module, raw = {}) {
   const { error, value } = SOURCES[module].schema.validate(raw ?? {}, { ...joiPrefs, abortEarly: false, stripUnknown: true });
   if (error) throw httpError(400, formatJoiError(error));
   const { page, limit, ...filters } = value;
-  const cleaned = Object.fromEntries(Object.entries(filters).filter(([, item]) => item !== undefined && item !== null && item !== ''));
-  // Les transactions suspectes (détection de fraude) : responsables seulement, comme l'écran.
-  if (module === 'fuel' && cleaned.suspicious && !hasPermission(user, 'fuel:anomalies')) {
-    throw httpError(403, 'Accès refusé : seuls un administrateur ou un superviseur voient les anomalies.');
-  }
-  return cleaned;
+  return Object.fromEntries(Object.entries(filters).filter(([, item]) => item !== undefined && item !== null && item !== ''));
 }
 
 /** Filtres en clair pour l'en-tête du document : « Statut : En retard », « Client : ALPHA ». */
@@ -79,7 +74,6 @@ function describeFilters(module, filters, names, language) {
     let text;
     if (names[key]) text = names[key];
     else if (tables[key] === 'boolean' || typeof value === 'boolean') text = value ? L.yes : L.no;
-    else if (key === 'date_from' || key === 'date_to') text = formatDay(value) ?? String(value);
     else if (key === 'search') text = `« ${value} »`;
     else text = L.values[tables[key]]?.[value] ?? String(value);
     // Typographie : espace avant les deux-points en français seulement.
@@ -121,7 +115,7 @@ const present = (user) => (row) => (row ? { ...row, available: hasPermission(use
 async function create(req, { module, format, filters: raw }) {
   const { user } = req;
   assertModuleAccess(user, module);
-  const filters = prepareFilters(module, user, raw);
+  const filters = prepareFilters(module, raw);
 
   await exportModel.purgeExpired();
   if ((await exportModel.countOwn(user.id)) >= MAX_EXPORTS_PER_USER) {
@@ -210,7 +204,7 @@ async function refresh(req, id) {
   if (!row) return null;
   let filters;
   try {
-    filters = prepareFilters(row.module, user, row.filters);
+    filters = prepareFilters(row.module, row.filters);
   } catch (err) {
     if (err.status !== 400) throw err;
     throw httpError(409, 'Les filtres de ce téléchargement ne sont plus valables : créez un nouvel export depuis le module.');

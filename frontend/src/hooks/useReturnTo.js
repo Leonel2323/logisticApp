@@ -5,14 +5,17 @@ import { useLocation, useNavigate } from 'react-router-dom';
  * Navigation des formulaires (règle commune, CLAUDE.md) :
  * - création réussie → page propriétaire de ce qui a été créé ;
  * - modification réussie → fiche de l'élément ;
- * - annulation / abandon → page déclencheur, telle qu'on l'a quittée.
+ * - annulation / abandon → page déclencheur, telle qu'on l'a quittée ;
+ * - reprise (`resume: true` à côté de `returnTo`) : le formulaire complète une opération en cours
+ *   (ex. le client depuis l'émission d'une facture) ; enregistré, il revient au déclencheur, qui la
+ *   reprend (son état dit quoi rouvrir, ex. `resumeIssue`).
  *
  * La page déclencheur est transmise dans l'état de navigation (jamais dans
  * l'URL) : `navigate(cible, { state: { returnTo: useHereAsReturn() } })`.
  */
 
 /** Chemin interne sûr : « /… » mais pas « //hôte » (adresse externe). */
-function isInternalPath(value) {
+export function isInternalPath(value) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//');
 }
 
@@ -61,7 +64,6 @@ const DETAIL_LABELS = {
   clients: 'Retour au client',
   vehicles: 'Retour au véhicule',
   drivers: 'Retour au chauffeur',
-  fuel: 'Retour au ravitaillement',
 };
 
 const PAGE_LABELS = {
@@ -70,7 +72,6 @@ const PAGE_LABELS = {
   '/clients': 'Retour aux clients',
   '/vehicles': 'Retour aux véhicules',
   '/drivers': 'Retour aux chauffeurs',
-  '/fuel': 'Retour au carburant',
   '/notifications': 'Retour aux notifications',
   '/import': 'Retour à l’import',
   '/dashboard': 'Retour au tableau de bord',
@@ -78,6 +79,7 @@ const PAGE_LABELS = {
   '/admin/users': 'Retour aux comptes',
   '/profil': 'Retour au profil',
   '/facturation/dossiers': 'Retour aux dossiers',
+  '/facturation/factures': 'Retour aux factures',
 };
 
 /** Libellé du bouton de retour : il dit où il ramène. */
@@ -86,6 +88,7 @@ export function originLabel(to) {
   if (/^\/[a-z]+\/(new|\d+\/edit)$/.test(path)) return 'Retour au formulaire';
   if (/^\/facturation\/dossiers\/(nouveau|\d+\/modifier)$/.test(path)) return 'Retour au formulaire';
   if (/^\/facturation\/dossiers\/\d+$/.test(path)) return 'Retour au dossier';
+  if (/^\/facturation\/factures\/\d+$/.test(path)) return 'Retour à la facture';
   const detail = path.match(/^\/([a-z]+)\/\d+$/);
   if (detail && DETAIL_LABELS[detail[1]]) return DETAIL_LABELS[detail[1]];
   return PAGE_LABELS[path] ?? 'Retour';

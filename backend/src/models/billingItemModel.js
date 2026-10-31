@@ -2,6 +2,8 @@ const db = require('../config/db');
 const { pageOf, pagination, escapeLike } = require('../utils/pagination');
 const { textKey } = require('../utils/textKey');
 const { toAmount } = require('../services/billingMath');
+const { facetCounts } = require('../utils/facetCounts');
+const { NATURES } = require('../constants/billing');
 const { assertCoherent, assertUnlockedChange } = require('../services/billingItemRules');
 
 // Catalogue des libellés. La nature appartient au libellé, jamais à la ligne ; le compte suit la nature ;
@@ -46,17 +48,19 @@ function applyFilters(query, { search, nature, active } = {}) {
   return query;
 }
 
+/** Liste ; `counts` par nature, sous les autres filtres (cartes de filtrage). */
 async function findPaginated(filters = {}) {
   const { page, limit, offset } = pageOf(filters);
-  const [{ count }, rows] = await Promise.all([
+  const [{ count }, counts, rows] = await Promise.all([
     applyFilters(db(TABLE), filters).count({ count: '*' }).first(),
+    facetCounts(applyFilters(db(TABLE), { ...filters, nature: undefined }), 'nature', NATURES),
     applyFilters(db(TABLE), filters)
       .select(COLUMNS)
       .orderByRaw(`active DESC, ${NATURE_ORDER}, label`)
       .limit(limit)
       .offset(offset),
   ]);
-  return { data: rows.map(present), pagination: pagination(page, limit, count) };
+  return { data: rows.map(present), pagination: pagination(page, limit, count), counts };
 }
 
 const findById = async (id, trx = db) => present(await trx(TABLE).where({ id }).first(COLUMNS));

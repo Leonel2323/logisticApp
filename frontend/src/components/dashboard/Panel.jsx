@@ -7,7 +7,8 @@ export const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus
 export const LINK = `inline-block py-0.5 rounded font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-500 ${FOCUS_RING}`;
 
 /**
- * Section du tableau de bord : titre (h2), description de ce qui est mesuré, action à droite.
+ * Bloc d'une zone du tableau de bord : titre (h3, sous le h2 de sa zone), description de ce qui est
+ * mesuré, action à droite.
  * @param {{ title: string, description?: string, action?: import('react').ReactNode, children: import('react').ReactNode, className?: string }} props
  */
 export default function Panel({ title, description, action, children, className = '' }) {
@@ -16,9 +17,9 @@ export default function Panel({ title, description, action, children, className 
     <section aria-labelledby={titleId} className={`flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}>
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-slate-100 px-4 py-3 sm:px-5">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-semibold text-slate-900">
+          <h3 id={titleId} className="text-base font-semibold text-slate-900">
             {title}
-          </h2>
+          </h3>
           {description && <p className="mt-0.5 text-sm text-pretty text-slate-500">{description}</p>}
         </div>
         {action}

@@ -48,7 +48,7 @@ describe('login', () => {
     expect(payload.data.user).not.toHaveProperty('password_hash');
     expect(payload.data.user.id).toBe(1);
     // Permissions effectives : l'interface s'adapte dès la connexion.
-    expect(payload.data.user.permissions).toEqual(expect.arrayContaining(['bookings:read', 'fuel:create']));
+    expect(payload.data.user.permissions).toEqual(expect.arrayContaining(['bookings:read', 'containers:create']));
     expect(payload.data.user.permissions).not.toContain('cash:read');
   });
 

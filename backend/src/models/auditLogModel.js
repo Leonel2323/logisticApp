@@ -109,8 +109,6 @@ const RECORD_EVENTS = [
   'vehicle.delete',
   'driver.update',
   'driver.delete',
-  'fuel.update',
-  'fuel.delete',
   'booking.delete',
 ];
 const RECORD_EVENTS_LIMIT = 300;

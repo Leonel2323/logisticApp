@@ -8,7 +8,8 @@ export const EXPORT_MODULES = Object.freeze([
   { module: 'clients', path: '/clients', permission: 'clients:read' },
   { module: 'vehicles', path: '/vehicles', permission: 'vehicles:read' },
   { module: 'drivers', path: '/drivers', permission: 'drivers:read' },
-  { module: 'fuel', path: '/fuel', permission: 'fuel:read' },
+  { module: 'billing_files', path: '/facturation/dossiers', permission: 'billing:read' },
+  { module: 'invoices', path: '/facturation/factures', permission: 'invoices:read' },
 ]);
 
 // Formats de la liste (mêmes valeurs que le serveur).

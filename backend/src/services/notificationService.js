@@ -4,7 +4,6 @@
 // d'un appareil à l'autre.
 const driverModel = require('../models/driverModel');
 const bookingModel = require('../models/bookingModel');
-const fuelModel = require('../models/fuelModel');
 const auditLogModel = require('../models/auditLogModel');
 const readModel = require('../models/notificationReadModel');
 const importFileModel = require('../models/importFileModel');
@@ -17,7 +16,6 @@ const { NOTIFICATION_READ_RETENTION_DAYS } = require('../constants/notifications
 const GROUP_ABOVE = 3;
 const PREVIEW = 3;
 const WINDOW_DAYS = 30;
-const FUEL_LIMIT = 100;
 
 const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 };
 
@@ -174,41 +172,6 @@ function lateBookings(bookings, today) {
       date: all[0].end_date,
       count: total,
     }),
-  });
-}
-
-function suspiciousRefuels({ data, pagination }, since) {
-  const type = 'carburant_suspect';
-  return detailedOrGrouped(data, {
-    total: Math.max(Number(pagination?.total ?? 0), data.length),
-    single: (refuel) => {
-      const [first, ...others] = refuel.anomalies ?? [];
-      const more = others.length === 0 ? '' : others.length === 1 ? ' Une autre anomalie sur ce plein.' : ` ${others.length} autres anomalies sur ce plein.`;
-      return notification({
-        id: `${type}:${refuel.id}`,
-        type,
-        category: 'carburant',
-        severity: 'warning',
-        title: `Plein suspect : ${refuel.vehicle?.plate_number ?? 'véhicule inconnu'}`,
-        message: `${first?.message ?? 'Consommation ou prix du litre anormal.'}${more}`,
-        link: { to: `/fuel/${refuel.id}`, label: 'Voir le plein' },
-        date: refuel.transaction_date,
-      });
-    },
-    group: (all, total) => {
-      const plates = [...new Set(all.map((refuel) => refuel.vehicle?.plate_number).filter(Boolean))];
-      return {
-        id: `${type}:groupe:${fingerprint([...all.map((refuel) => refuel.id), `total:${total}`])}`,
-        type,
-        category: 'carburant',
-        severity: 'warning',
-        title: `${total} pleins suspects sur les ${WINDOW_DAYS} derniers jours`,
-        message: `Véhicules concernés : ${preview(plates)}. Consommation ou prix du litre anormal par rapport aux moyennes.`,
-        link: { to: `/fuel?suspectes=1&date_from=${since}`, label: 'Voir les pleins suspects' },
-        date: all[0]?.transaction_date ?? since,
-        count: total,
-      };
-    },
   });
 }
 
@@ -384,14 +347,6 @@ const RECORD_FIELDS = {
     field('permit_expiry', 'Expiration du permis', 'date', { feminine: true }),
     field('status', 'Statut', 'enum', { values: ENUMS.driverStatus }),
   ],
-  fuel_transactions: [
-    field('vehicle_id', 'Véhicule', 'plate'),
-    field('transaction_date', 'Date du plein', 'date', { feminine: true }),
-    field('quantity_liters', 'Quantité', 'l', { feminine: true }),
-    field('amount', 'Montant', 'fcfa'),
-    field('mileage', 'Kilométrage', 'km'),
-    field('station', 'Station', 'text', { feminine: true }),
-  ],
 };
 
 // Chaque sorte d'enregistrement : droit de lecture, catégorie, mots et chemins de l'écran.
@@ -400,7 +355,6 @@ const RECORDS = {
   clients: { permission: 'clients:read', category: 'clients', slug: 'client', noun: 'Client', plural: 'clients', path: '/clients' },
   vehicles: { permission: 'vehicles:read', category: 'vehicules', slug: 'vehicule', noun: 'Véhicule', plural: 'véhicules', path: '/vehicles' },
   drivers: { permission: 'drivers:read', category: 'chauffeurs', slug: 'chauffeur', noun: 'Chauffeur', plural: 'chauffeurs', path: '/drivers' },
-  fuel_transactions: { permission: 'fuel:read', category: 'carburant', slug: 'plein', noun: 'Plein', plural: 'pleins', path: '/fuel' },
   bookings: { permission: 'bookings:read', category: 'bookings', slug: 'booking', noun: 'Booking', plural: 'bookings', path: '/bookings' },
 };
 
@@ -416,8 +370,6 @@ function fieldValue(spec, value) {
       return spec.values[value] ?? String(value);
     case 'km':
       return withUnit(value, 'km');
-    case 'l':
-      return withUnit(value, 'L');
     case 'fcfa':
       return withUnit(value, 'FCFA');
     case 'phone':
@@ -430,22 +382,11 @@ function fieldValue(spec, value) {
 /** « Type : 20FT → 40HC », ou « Destinataire : changé » pour un lien vers un autre enregistrement. */
 function describeChange(spec, change) {
   if (spec.kind === 'ref') return `${spec.label} : changé`;
-  if (spec.kind === 'plate') {
-    const from = change.from_plate_number ?? (change.from == null ? null : 'un autre véhicule');
-    const to = change.to_plate_number ?? (change.to == null ? null : 'un autre véhicule');
-    return `${spec.label} : ${fieldValue(spec, from)} → ${fieldValue(spec, to)}`;
-  }
   return `${spec.label} : ${fieldValue(spec, change.from)} → ${fieldValue(spec, change.to)}`;
 }
 
-/** Ce qui nomme l'enregistrement : son numéro, sa plaque, son nom ; un plein par sa date. */
-function recordName(resource, details) {
-  if (resource === 'fuel_transactions') {
-    const plate = details.label ? ` (${details.label})` : '';
-    return details.transaction_date ? `du ${frDate(details.transaction_date)}${plate}` : plate.trim();
-  }
-  return details.label ?? '';
-}
+/** Ce qui nomme l'enregistrement : son numéro, sa plaque, son nom. */
+const recordName = (details) => details.label ?? '';
 
 const titled = (record, name, rest) => [record.noun, name, rest].filter(Boolean).join(' ');
 
@@ -475,7 +416,7 @@ function recordEvents(entries, can, userId) {
       unprocessed.push(entry);
       return;
     }
-    const diff = entry.resource === 'fuel_transactions' ? details.changes : details.diff;
+    const diff = details.diff;
     if (!diff || typeof diff !== 'object') return;
     const current = updates.get(key) ?? { entry, from: {}, to: {}, actors: [], count: 0, own: isOwn(entry) };
     Object.entries(diff).forEach(([name, change]) => {
@@ -495,14 +436,14 @@ function recordEvents(entries, can, userId) {
     const parts = (RECORD_FIELDS[entry.resource] ?? [])
       .filter((spec) => spec.key in to)
       .map((spec) => {
-        // Première valeur d'avant, dernière valeur d'après (mêmes clés pour la plaque d'un plein).
-        const change = { from: from[spec.key].from, to: to[spec.key].to, from_plate_number: from[spec.key].from_plate_number, to_plate_number: to[spec.key].to_plate_number };
+        // Première valeur d'avant, dernière valeur d'après.
+        const change = { from: from[spec.key].from, to: to[spec.key].to };
         return String(change.from ?? '') === String(change.to ?? '') ? null : describeChange(spec, change);
       })
       .filter(Boolean);
     if (parts.length === 0) return;
     const when = frDateTime(entry.created_at);
-    const name = recordName(entry.resource, entry.details ?? {});
+    const name = recordName(entry.details ?? {});
     (modified[entry.resource] ??= []).push({
       entry,
       name,
@@ -524,7 +465,7 @@ function recordEvents(entries, can, userId) {
   const deleted = {};
   deletions.forEach((entry) => {
     const record = RECORDS[entry.resource];
-    const name = recordName(entry.resource, entry.details ?? {});
+    const name = recordName(entry.details ?? {});
     const actor = entry.actor_name ?? 'un compte supprimé';
     const own = isOwn(entry);
     (deleted[entry.resource] ??= []).push({
@@ -657,9 +598,6 @@ async function computeFor(user) {
   if (can('imports:create')) {
     sources.push(() => importFileModel.findSharedWith(user.id, since).then(sharedFiles));
   }
-  if (can('fuel:anomalies')) {
-    sources.push(() => fuelModel.detectAnomalies(null, { date_from: since, page: 1, limit: FUEL_LIMIT }).then((page) => suspiciousRefuels(page, since)));
-  }
   sources.push(() => auditLogModel.findAccountEvents(user.id, since).then(accountEvents));
 
   const results = await Promise.allSettled(sources.map((source) => source()));
@@ -673,7 +611,7 @@ async function computeFor(user) {
     }
   });
 
-  // Tri stable : à gravité égale, l'ordre des sources (permis, bookings, carburant, compte).
+  // Tri stable : à gravité égale, l'ordre des sources (permis, bookings, enregistrements, fichiers, compte).
   notifications.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
   return { notifications, incomplete };
 }

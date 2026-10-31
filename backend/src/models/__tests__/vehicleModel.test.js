@@ -51,7 +51,6 @@ describe('findAll', () => {
     missions_count: 3,
     last_mission_at: '2026-10-01T08:00:00.000Z',
     has_movements: true,
-    has_fuel_transactions: false,
   };
 
   it('returns a page of active vehicles with their driver and counters', async () => {
@@ -66,7 +65,6 @@ describe('findAll', () => {
         plate_number: 'TRSRLT0018',
         missions_count: 3,
         has_movements: true,
-        has_fuel_transactions: false,
         driver: { id: 12, first_name: 'Jean', last_name: 'Mbarga', full_name: 'Jean Mbarga', phone: '+237699001122' },
       }),
     ]);
@@ -76,16 +74,6 @@ describe('findAll', () => {
     expect(data.sql).toMatch(/"v"\."deleted_at" is null/);
     // Tri stable : des véhicules importés ensemble partagent created_at.
     expect(data.sql).toMatch(/order by v\.created_at DESC NULLS LAST, v\.id DESC limit \$\d+$/);
-  });
-
-  it('ignores deleted fuel transactions in has_fuel_transactions', async () => {
-    db.fake.when(COUNT, [{ count: '0' }]);
-
-    await vehicleModel.findAll();
-
-    expect(db.fake.find(/^select "v"\.\*/)[0].sql).toMatch(
-      /EXISTS \(SELECT 1 FROM fuel_transactions f WHERE f\.vehicle_id = v\.id AND f\.deleted_at IS NULL\) AS has_fuel_transactions/
-    );
   });
 
   it('keeps the full phone number of the driver, never truncated', async () => {
@@ -198,7 +186,6 @@ describe('findById', () => {
           missions_count: 1,
           last_mission_at: '2026-10-01T08:00:00.000Z',
           has_movements: true,
-          has_fuel_transactions: false,
         },
       ])
       .when(/^select "vm"\."id"/, [
@@ -573,7 +560,7 @@ describe('remove', () => {
   });
 
   it('refuses to delete a vehicle with container movements (409)', async () => {
-    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(COUNTS, [{ movements: 3, fuel_transactions: 0 }]);
+    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(COUNTS, [{ movements: 3 }]);
 
     await expect(vehicleModel.remove(7)).rejects.toMatchObject({
       status: 409,
@@ -581,24 +568,11 @@ describe('remove', () => {
     });
   });
 
-  it('refuses to delete a vehicle with fuel transactions (409)', async () => {
-    db.fake.when(SELECT_VEHICLE, [VEHICLE]).when(COUNTS, [{ movements: 0, fuel_transactions: 2 }]);
-
-    await expect(vehicleModel.remove(7)).rejects.toMatchObject({
-      status: 409,
-      message: 'Impossible de supprimer ce véhicule : il a 2 transaction(s) de carburant enregistrée(s).',
-    });
-    // Une transaction de carburant supprimée (logiquement) ne bloque plus la suppression.
-    expect(db.fake.find(COUNTS)[0].sql).toMatch(
-      /SELECT count\(\*\)::int FROM fuel_transactions WHERE vehicle_id = \$\d+ AND deleted_at IS NULL/
-    );
-  });
-
   it('soft-deletes the vehicle, frees its driver and locks the row first', async () => {
     const deleted = { ...VEHICLE, driver_id: null, deleted_at: '2026-10-14T10:00:00.000Z' };
     db.fake
       .when(SELECT_VEHICLE, [{ ...VEHICLE, driver_id: 12 }])
-      .when(COUNTS, [{ movements: 0, fuel_transactions: 0 }])
+      .when(COUNTS, [{ movements: 0 }])
       .when(UPDATE_VEHICLE, [deleted]);
 
     const result = await vehicleModel.remove(7);

@@ -11,13 +11,13 @@ const DRAFTS = /"form_drafts"/;
 
 describe('draftModel', () => {
   it('lists the account drafts without their content, newest first', async () => {
-    await draftModel.listForUser(4, ['bookings', 'fuel']);
+    await draftModel.listForUser(4, ['bookings', 'drivers']);
 
     const { sql, bindings } = db.fake.find(DRAFTS)[0];
     expect(sql).toMatch(/where "user_id" = \$1 and "resource" in \(\$2, \$3\)/);
     expect(sql).not.toMatch(/"data"/);
     expect(sql).toMatch(/order by "updated_at" desc, "id" desc/);
-    expect(bindings.slice(0, 3)).toEqual([4, 'bookings', 'fuel']);
+    expect(bindings.slice(0, 3)).toEqual([4, 'bookings', 'drivers']);
   });
 
   it('does not query the database when no form is allowed', async () => {

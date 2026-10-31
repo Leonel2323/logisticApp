@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -12,19 +12,37 @@ import ReasonDialog from '../components/ReasonDialog';
 import IconAction from '../components/IconAction';
 import CardAction from '../components/CardAction';
 import BillingLineDialog from '../components/billing/BillingLineDialog';
-import { CodeChip, FileStatusBadge, FOCUS_RING, ListError, NatureBadge, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/billing/billingUi';
-import { AlertIcon, ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from '../components/icons';
+import IssueInvoiceDialog from '../components/billing/IssueInvoiceDialog';
+import ReceiptsSection from '../components/billing/ReceiptsSection';
+import {
+  CodeChip,
+  FileStatusBadge,
+  FOCUS_RING,
+  InvoiceStatusBadge,
+  ListError,
+  NatureBadge,
+  PRIMARY_BUTTON,
+  SECONDARY_BUTTON,
+  SpecimenBadge,
+} from '../components/billing/billingUi';
+import { AlertIcon, ArrowLeftIcon, CheckIcon, InfoIcon, LockIcon, PencilIcon, PlusIcon, ReceiptIcon, TrashIcon, XIcon } from '../components/icons';
 import { readId } from '../utils/listParams';
-import { FILES_PATH, formatAmount, lineVariance } from '../utils/billing';
+import { FILES_PATH, INVOICES_PATH, formatAmount, lineVariance } from '../utils/billing';
 import { formatDate, formatDateTime } from '../utils/date';
 
 const CANCEL_REASON_MIN = 5;
 
-/** Écart signé : au-dessus du prévu en ambre, en dessous en vert ; le signe dit le sens sans la couleur. */
+/** Une facture peut s'émettre : dossier ouvert, ou facturé avec des lignes en attente d'un complément. */
+function canIssueFile(file, can) {
+  const pendingComplement = file.status === 'facture' && file.lines.some((line) => !line.invoice_id);
+  return can('invoices:issue') && (file.status === 'ouvert' || pendingComplement);
+}
+
+/** Écart signé : dépassement (positif) en rouge, économie (négatif) en vert ; le signe dit le sens sans la couleur. */
 function Variance({ value }) {
   if (value === null || value === undefined) return <span className="text-slate-400">—</span>;
   if (value === 0) return <span className="tabular-nums text-slate-600">{formatAmount(0)}</span>;
-  const tone = value > 0 ? 'text-amber-800' : 'text-emerald-800';
+  const tone = value > 0 ? 'text-red-700' : 'text-emerald-700';
   return <span className={`tabular-nums ${tone}`}>{`${value > 0 ? '+' : '−'}${formatAmount(Math.abs(value))}`}</span>;
 }
 
@@ -70,10 +88,22 @@ function LineExtras({ line }) {
   return <p className="mt-0.5 text-xs text-slate-500">{parts.join(' · ')}</p>;
 }
 
-/** Une section de lignes : tableau sur grand écran, cartes sur mobile. */
-function LineSection({ title, hint, lines, outlays, canEdit, onAdd, addLabel, emptyLabel, onEdit, onRemove }) {
+/** Ligne facturée : figée, avec le numéro de sa facture (icône + texte). */
+function InvoicedMark({ line }) {
+  const { t } = useTranslation('billing');
+  return (
+    <span title={t('fileInvoices.lockedHint')} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-600">
+      <LockIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {t('fileInvoices.invoicedLine', { number: line.invoice_number })}
+    </span>
+  );
+}
+
+/** Une section de lignes : tableau sur grand écran, cartes sur mobile. Une ligne facturée n'a plus d'action. */
+function LineSection({ title, hint, notice, lines, outlays, canEdit, onAdd, addLabel, emptyLabel, onEdit, onRemove }) {
   const { t } = useTranslation('billing');
   const headingId = `section-${outlays ? 'debours' : 'prestations'}`;
+  const editable = (line) => canEdit && !line.invoice_id;
   const actions = (line, Action) => (
     <>
       <Action onClick={() => onEdit(line)} tone="edit" label={t('fileDetail.editLine', { label: line.label })} title={t('actions.edit')} text={t('actions.edit')} icon={<PencilIcon className="h-4 w-4" />}>
@@ -95,6 +125,12 @@ function LineSection({ title, hint, lines, outlays, canEdit, onAdd, addLabel, em
             {title} <span className="ml-1 text-sm font-normal tabular-nums text-slate-500">({lines.length})</span>
           </h2>
           <p className="mt-0.5 text-sm text-slate-500">{hint}</p>
+          {notice && (
+            <p className="mt-2 flex items-start gap-2 text-sm text-sky-900">
+              <InfoIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {notice}
+            </p>
+          )}
         </div>
         {canEdit && (
           <button type="button" onClick={onAdd} className={`${SECONDARY_BUTTON} w-full sm:w-auto`}>
@@ -129,6 +165,7 @@ function LineSection({ title, hint, lines, outlays, canEdit, onAdd, addLabel, em
                       {outlays && <p className="text-xs text-slate-600">{line.third_party_name}</p>}
                       {outlays && line.nature === 'caution' && <div className="mt-1"><NatureBadge nature="caution" /></div>}
                       <LineExtras line={line} />
+                      {line.invoice_id && <InvoicedMark line={line} />}
                     </td>
                     {!outlays && <td className="px-4 py-3 text-right tabular-nums text-slate-800">{line.quantity}</td>}
                     {!outlays && <td className="px-4 py-3 text-right"><Amount value={line.unit_price} /></td>}
@@ -138,7 +175,7 @@ function LineSection({ title, hint, lines, outlays, canEdit, onAdd, addLabel, em
                     {outlays && <td className="px-4 py-3"><Receipt line={line} /></td>}
                     {canEdit && (
                       <td className="px-2 py-2">
-                        <div className="flex items-center justify-end gap-1">{actions(line, IconAction)}</div>
+                        {editable(line) && <div className="flex items-center justify-end gap-1">{actions(line, IconAction)}</div>}
                       </td>
                     )}
                   </tr>
@@ -154,6 +191,7 @@ function LineSection({ title, hint, lines, outlays, canEdit, onAdd, addLabel, em
                     <p className="wrap-break-word font-medium text-slate-900">{line.label}</p>
                     {outlays && <p className="text-xs text-slate-600">{line.third_party_name}</p>}
                     <LineExtras line={line} />
+                    {line.invoice_id && <InvoicedMark line={line} />}
                   </div>
                   {outlays && line.nature === 'caution' && <NatureBadge nature="caution" />}
                 </div>
@@ -178,7 +216,7 @@ function LineSection({ title, hint, lines, outlays, canEdit, onAdd, addLabel, em
                     <Receipt line={line} />
                   </div>
                 )}
-                {canEdit && <div className="mt-3 grid grid-cols-2 gap-2">{actions(line, CardAction)}</div>}
+                {editable(line) && <div className="mt-3 grid grid-cols-2 gap-2">{actions(line, CardAction)}</div>}
               </li>
             ))}
           </ul>
@@ -239,6 +277,43 @@ function Summary({ file }) {
         <SummaryRow label={t('fileDetail.summary.gross')} value={totals.gross_total} strong />
       </dl>
       <p className="mt-3 text-xs text-slate-500">{t('fileDetail.summary.estimateNote')}</p>
+    </section>
+  );
+}
+
+/** Factures du dossier : principale et compléments, annulées comprises (numéro conservé). */
+function FileInvoices({ invoices }) {
+  const { t } = useTranslation('billing');
+  const fromHere = useFromHere();
+  return (
+    <section aria-labelledby="factures-dossier" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <h2 id="factures-dossier" className="text-base font-semibold text-slate-900">
+        {t('fileInvoices.title')} <span className="ml-1 text-sm font-normal tabular-nums text-slate-500">({invoices.length})</span>
+      </h2>
+      <ul className="mt-3 divide-y divide-slate-100">
+        {invoices.map((invoice) => (
+          <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2.5">
+            <div className="min-w-0">
+              <Link
+                to={`${INVOICES_PATH}/${invoice.id}`}
+                state={fromHere}
+                aria-label={t('fileInvoices.open', { number: invoice.number })}
+                className={`inline-flex min-h-6 items-center rounded font-mono text-sm font-semibold tracking-wide text-slate-900 underline-offset-2 hover:underline ${FOCUS_RING}`}
+              >
+                {invoice.number}
+              </Link>
+              <p className="text-xs text-slate-600">
+                {t(`invoiceKinds.${invoice.kind}`)} · {formatDate(invoice.issued_on)}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="whitespace-nowrap text-sm font-medium tabular-nums text-slate-900">{formatAmount(invoice.gross_total)}</span>
+              {invoice.is_specimen && <SpecimenBadge />}
+              <InvoiceStatusBadge status={invoice.status} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -333,10 +408,23 @@ export default function BillingFileDetail() {
   const cancelFile = useCancelBillingFile();
   const removeLine = useRemoveFileLine();
   const [lineDialog, setLineDialog] = useState({ open: false, line: null, group: 'prestation' });
+  const [issueOpen, setIssueOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [removeError, setRemoveError] = useState(null);
+
+  // Retour après avoir complété le client depuis l'émission : la fenêtre se rouvre (aperçu recalculé).
+  // La demande est consommée aussitôt : un rechargement ou un retour arrière ne la rouvre pas.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const resumeIssue = Boolean(location.state?.resumeIssue);
+  useEffect(() => {
+    if (!resumeIssue || !file) return;
+    const { resumeIssue: _consumed, ...rest } = location.state;
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: rest });
+    if (canIssueFile(file, can)) setIssueOpen(true);
+  }, [resumeIssue, file, can, location.state, location.pathname, location.search, navigate]);
 
   const backLink = (
     <Link to={origin.to} state={origin.state} className={SECONDARY_BUTTON}>
@@ -371,8 +459,13 @@ export default function BillingFileDetail() {
   }
 
   const open = file.status === 'ouvert';
+  const invoiced = file.status === 'facture';
   const canEdit = open && can('billing:update');
+  // Dossier facturé : seuls des débours et cautions s'ajoutent encore, pour une facture complémentaire.
+  const canEditOutlays = (open || invoiced) && can('billing:update');
   const canCancel = open && can('billing:cancel');
+  const canIssue = canIssueFile(file, can);
+  const invoices = file.invoices ?? [];
   const services = file.lines.filter((line) => line.nature === 'prestation');
   const outlays = file.lines.filter((line) => line.nature !== 'prestation');
 
@@ -441,10 +534,16 @@ export default function BillingFileDetail() {
             </button>
           )}
           {canEdit && (
-            <Link to={`${FILES_PATH}/${file.id}/modifier`} state={{ returnTo: returnHere }} className={PRIMARY_BUTTON}>
+            <Link to={`${FILES_PATH}/${file.id}/modifier`} state={{ returnTo: returnHere }} className={canIssue ? SECONDARY_BUTTON : PRIMARY_BUTTON}>
               <PencilIcon className="h-4 w-4" />
               {t('fileDetail.edit')}
             </Link>
+          )}
+          {canIssue && (
+            <button type="button" onClick={() => setIssueOpen(true)} className={PRIMARY_BUTTON}>
+              <ReceiptIcon className="h-4 w-4" />
+              {invoiced ? t('issue.buttonComplement') : t('issue.button')}
+            </button>
           )}
         </div>
       </header>
@@ -460,7 +559,14 @@ export default function BillingFileDetail() {
         <div className="lg:col-span-2">
           <Summary file={file} />
         </div>
-        <Info file={file} />
+        <div className="flex flex-col gap-4">
+          {invoices.length > 0 && <FileInvoices invoices={invoices} />}
+          <Info file={file} />
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <ReceiptsSection file={file} />
       </div>
 
       <div className="mt-4 flex flex-col gap-4">
@@ -483,7 +589,8 @@ export default function BillingFileDetail() {
           title={t('fileDetail.outlays')}
           hint={t('fileDetail.outlaysHint')}
           lines={outlays}
-          canEdit={canEdit}
+          canEdit={canEditOutlays}
+          notice={invoiced && canEditOutlays ? t('fileInvoices.complementHint') : null}
           addLabel={t('fileDetail.addOutlay')}
           emptyLabel={t('fileDetail.noOutlays')}
           onAdd={() => setLineDialog({ open: true, line: null, group: 'outlay' })}
@@ -502,6 +609,8 @@ export default function BillingFileDetail() {
         group={lineDialog.group}
         onClose={() => setLineDialog((current) => ({ ...current, open: false, line: null }))}
       />
+
+      {canIssue && <IssueInvoiceDialog open={issueOpen} file={file} onClose={() => setIssueOpen(false)} />}
 
       <ReasonDialog
         open={cancelOpen}

@@ -20,13 +20,13 @@
     "clients": "Clients",
     "vehicles": "Véhicules",
     "drivers": "Chauffeurs",
-    "fuel": "Carburant",
     "import": "Import de fichiers",
     "accounts": "Comptes",
     "billingItems": "Catalogue",
     "thirdParties": "Tiers payés",
     "billingSettings": "Paramètres",
-    "billingFiles": "Dossiers"
+    "billingFiles": "Dossiers",
+    "invoices": "Factures"
   },
   "breadcrumb": "Fil d'Ariane",
   "brandHome": "FORTRANS Logistics, tableau de bord",

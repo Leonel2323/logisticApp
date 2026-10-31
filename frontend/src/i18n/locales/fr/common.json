@@ -16,7 +16,6 @@
       "clients": "Clients",
       "vehicles": "Véhicules",
       "drivers": "Chauffeurs",
-      "fuel": "Carburant",
       "sales": "Ventes",
       "cash": "Caisse",
       "expenses": "Dépenses",
@@ -24,6 +23,7 @@
       "audit": "Journal d'audit",
       "movements": "Mouvements de conteneurs",
       "accounts": "Plan comptable",
+      "assistant": "Assistant de consultation",
       "embeddings": "Base du chatbot"
     },
     "actions": {
@@ -34,8 +34,7 @@
       "delete": "supprimer",
       "process": "marquer traité",
       "unprocess": "annuler un traitement",
-      "reverse": "contre-passer",
-      "anomalies": "voir les anomalies"
+      "reverse": "contre-passer"
     },
     "importAction": "importer"
   },

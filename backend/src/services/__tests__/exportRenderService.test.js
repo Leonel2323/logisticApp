@@ -20,7 +20,6 @@ const text = (buffer) =>
 const pageCount = (buffer) => (buffer.toString('latin1').match(/\/Type \/Page\n/g) ?? []).length;
 
 const ADMIN = { id: 1, role: 'admin', is_active: true };
-const OPERATOR = { id: 3, role: 'operator', is_active: true };
 
 // Lignes de la forme renvoyée par les listes (relevées en lecture seule sur la base).
 const CONTAINER = {
@@ -83,12 +82,6 @@ describe('module columns', () => {
       status: 'En maintenance',
       driver: 'Jean Mbarga',
     });
-  });
-
-  it('fuel: the anomalies column for managers only', () => {
-    const row = { anomalies: [{ code: 'consommation_elevee' }, { code: 'prix_litre_eleve' }] };
-    expect(values('fuel', row).anomalies).toBe('Surconsommation, Prix du litre élevé');
-    expect(values('fuel', row, OPERATOR)).not.toHaveProperty('anomalies');
   });
 
   it('every column has a label in both languages', () => {

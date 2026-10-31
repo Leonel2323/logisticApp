@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,18 +11,37 @@ const { useAuth, logout, useNotifications } = vi.hoisted(() => ({ useAuth: vi.fn
 vi.mock('../../context/AuthContext', () => ({ useAuth }));
 // Le compteur de notifications vient de son hook (React Query), simulé ici.
 vi.mock('../../hooks/useNotifications', () => ({ useNotifications }));
+// L'assistant ne joint jamais le serveur ici : son état est simulé.
+vi.mock('../../services/assistantService', () => ({
+  getAssistantStatus: vi.fn().mockResolvedValue({ brain: 'ok', quota: { used: 0, limit: 40, remaining: 40, reserve_reached: false }, quick: [] }),
+  getConversations: vi.fn().mockResolvedValue([]),
+  getConversation: vi.fn(),
+  askAssistant: vi.fn(),
+  askQuickQuestion: vi.fn(),
+  deleteConversation: vi.fn(),
+  deleteAllConversations: vi.fn(),
+}));
+
+// Le Layout lit l'état des chargements (barre de progression) : il vit sous un QueryClient, comme dans l'app.
+let queryClient;
+function withQueries(ui) {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>;
+}
 
 function renderLayout(path = '/bookings') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/bookings" element={<h1>Page bookings</h1>} />
-          <Route path="/containers" element={<h1>Page conteneurs</h1>} />
-          <Route path="/dashboard" element={<h1>Page tableau de bord</h1>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
+    withQueries(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/bookings" element={<h1>Page bookings</h1>} />
+            <Route path="/containers" element={<h1>Page conteneurs</h1>} />
+            <Route path="/dashboard" element={<h1>Page tableau de bord</h1>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    )
   );
 }
 
@@ -29,7 +49,7 @@ const menuButton = () => screen.getByRole('button', { name: 'Ouvrir le menu' });
 const drawer = () => screen.queryByRole('dialog', { name: 'Menu principal' });
 
 // Toutes les permissions de lecture + l'import : le menu complet.
-const ALL = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read', 'fuel:read', 'imports:create'];
+const ALL = ['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read', 'imports:create'];
 
 function asUser(permissions = ALL, user = { id: 1, role: 'admin', full_name: 'Awa Ndjock', email: 'admin@example.com' }) {
   useAuth.mockReturnValue({ user, logout, can: (permission) => permissions.includes(permission) });
@@ -74,7 +94,6 @@ describe('Layout — structure', () => {
       'Clients',
       'Véhicules',
       'Chauffeurs',
-      'Carburant',
       'Import de fichiers',
     ]);
   });
@@ -89,7 +108,7 @@ describe('Layout — structure', () => {
   });
 
   it('only lists the pages the user may open (permissions from the server, not the role)', () => {
-    // Superviseur sans délégation : pas d'import ; aucun droit sur le carburant.
+    // Superviseur sans délégation : pas d'import.
     asUser(['bookings:read', 'containers:read', 'clients:read', 'vehicles:read', 'drivers:read'], { id: 2, role: 'supervisor', full_name: 'Test Exemple' });
     renderLayout();
 
@@ -280,7 +299,7 @@ describe('Layout — langue', () => {
     renderLayout();
 
     expect(sidebar().getAllByRole('link').map((link) => link.textContent.replace(/, .*$/, '').replace(/\d+\+?$/, ''))).toEqual(
-      expect.arrayContaining(['Tableau de bord', 'Bookings', 'Conteneurs', 'Clients', 'Véhicules', 'Chauffeurs', 'Carburant', 'Import de fichiers'])
+      expect.arrayContaining(['Tableau de bord', 'Bookings', 'Conteneurs', 'Clients', 'Véhicules', 'Chauffeurs', 'Import de fichiers'])
     );
     // Barre latérale et barre du haut : le même lien aux deux endroits.
     expect(screen.getAllByRole('link', { name: 'Notifications, 3 non lues' })).toHaveLength(2);
@@ -305,7 +324,6 @@ describe('Layout — langue', () => {
     expect(nav.getByRole('link', { name: 'Containers' })).toHaveAttribute('href', '/containers');
     expect(nav.getByRole('link', { name: 'Vehicles' })).toBeInTheDocument();
     expect(nav.getByRole('link', { name: 'Drivers' })).toBeInTheDocument();
-    expect(nav.getByRole('link', { name: 'Fuel' })).toBeInTheDocument();
     expect(nav.getByRole('link', { name: 'File import' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Notifications, 3 unread' })).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#contenu');
@@ -357,7 +375,7 @@ describe('Layout — menu latéral premium', () => {
     renderLayout();
 
     const links = within(nav()).getAllByRole('link');
-    expect(links).toHaveLength(9);
+    expect(links).toHaveLength(8);
     links.forEach((link) => {
       const icon = link.querySelector('svg');
       expect(icon).toHaveAttribute('aria-hidden', 'true');
@@ -366,18 +384,80 @@ describe('Layout — menu latéral premium', () => {
     });
   });
 
-  it('groups the pages by trade, in lists named for screen readers only, the dashboard first and alone', () => {
+  it('groups the pages by trade, each group under a title that opens or closes it, the dashboard first and alone', () => {
     asUser([...ALL, 'users:read']);
     renderLayout();
 
     const lists = within(nav()).getAllByRole('list');
     expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual([null, 'Exploitation', 'Flotte', 'Administration']);
-    // Aucun titre de groupe visible : de simples séparateurs libèrent la place.
-    ['Exploitation', 'Flotte', 'Administration'].forEach((title) => expect(within(nav()).queryByText(title)).not.toBeInTheDocument());
+    // Chaque groupe a son titre : un bouton déroulant (ouvert par défaut) qui pilote sa liste.
+    ['Exploitation', 'Flotte', 'Administration'].forEach((title, index) => {
+      const toggle = within(nav()).getByRole('button', { name: title });
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(toggle).toHaveAttribute('aria-controls', lists[index + 1].id);
+    });
     expect(within(lists[0]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Tableau de bord']);
     expect(within(lists[1]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Bookings', 'Conteneurs', 'Clients']);
-    expect(within(lists[2]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Véhicules', 'Chauffeurs', 'Carburant']);
+    expect(within(lists[2]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Véhicules', 'Chauffeurs']);
     expect(within(lists[3]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Import de fichiers', 'Comptes']);
+  });
+
+  it('closes a group on demand, remembers it on this device, and never hides the group of the current page', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderLayout('/dashboard');
+
+    await user.click(within(nav()).getByRole('button', { name: 'Flotte' }));
+    expect(within(nav()).getByRole('button', { name: 'Flotte' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(nav()).queryByRole('link', { name: 'Véhicules' })).not.toBeInTheDocument();
+    expect(within(nav()).getByRole('link', { name: 'Bookings' })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('sobro:nav-closed-groups'))).toEqual(['fleet']);
+
+    await user.click(within(nav()).getByRole('button', { name: 'Exploitation' }));
+    unmount();
+    // Page courante dans un groupe fermé : il s'ouvre, pour que la page reste repérable.
+    renderLayout('/bookings');
+    expect(within(nav()).getByRole('button', { name: 'Flotte' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(nav()).getByRole('button', { name: 'Exploitation' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav()).getByRole('link', { name: 'Bookings' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('keeps every icon in the collapsed rail, whatever the groups closed', () => {
+    window.localStorage.setItem('sobro:sidebar-collapsed', '1');
+    window.localStorage.setItem('sobro:nav-closed-groups', JSON.stringify(['fleet']));
+    renderLayout('/dashboard');
+
+    expect(within(nav()).queryByRole('button', { name: 'Flotte' })).not.toBeInTheDocument();
+    expect(within(nav()).getByRole('link', { name: 'Véhicules' })).toBeInTheDocument();
+  });
+
+  it('opens and closes the groups in the mobile menu too', async () => {
+    const user = userEvent.setup();
+    renderLayout('/dashboard');
+    await user.click(menuButton());
+
+    const menu = within(drawer()).getByRole('navigation', { name: 'Menu de navigation' });
+    await user.click(within(menu).getByRole('button', { name: 'Flotte' }));
+    expect(within(menu).queryByRole('link', { name: 'Chauffeurs' })).not.toBeInTheDocument();
+  });
+
+  it('shows a thin progress bar while a page waits for its first data, never for a background refresh', async () => {
+    renderLayout();
+    expect(screen.queryByTestId('page-loading')).not.toBeInTheDocument();
+
+    let resolve;
+    act(() => {
+      queryClient.fetchQuery({ queryKey: ['demo'], queryFn: () => new Promise((done) => (resolve = done)) });
+    });
+    expect(await screen.findByTestId('page-loading')).toHaveAttribute('aria-hidden', 'true');
+
+    await act(async () => resolve({ ok: true }));
+    await waitFor(() => expect(screen.queryByTestId('page-loading')).not.toBeInTheDocument());
+
+    // Relecture en arrière-plan d'une donnée déjà affichée : pas de barre.
+    act(() => {
+      queryClient.refetchQueries({ queryKey: ['demo'] });
+    });
+    expect(screen.queryByTestId('page-loading')).not.toBeInTheDocument();
   });
 
   it('hides a group whose pages are all forbidden, separator included', () => {
@@ -428,6 +508,25 @@ describe('Layout — menu latéral premium', () => {
     expect(window.localStorage.getItem('sobro:sidebar-collapsed')).toBe('0');
   });
 
+  it('keeps the collapsed rail scrollable, its labels placed beside the hovered or focused icon', async () => {
+    window.localStorage.setItem('sobro:sidebar-collapsed', '1');
+    const user = userEvent.setup();
+    renderLayout();
+
+    expect(nav()).toHaveClass('overflow-y-auto');
+    expect(nav()).not.toHaveClass('overflow-visible');
+
+    const link = within(nav()).getByRole('link', { name: 'Bookings' });
+    link.getBoundingClientRect = () => ({ top: 200, height: 44, bottom: 244, left: 0, right: 72, width: 72 });
+    await user.hover(link);
+    expect(link.style.getPropertyValue('--rail-y')).toBe('222px');
+
+    const logout = within(sidebar()).getByRole('button', { name: 'Déconnexion' });
+    logout.getBoundingClientRect = () => ({ top: 900, height: 44, bottom: 944, left: 0, right: 72, width: 72 });
+    logout.focus();
+    expect(logout.style.getPropertyValue('--rail-y')).toBe('922px');
+  });
+
   it('goes back to the dashboard with the keys G then D', async () => {
     const user = userEvent.setup();
     renderLayout('/bookings');
@@ -439,14 +538,16 @@ describe('Layout — menu latéral premium', () => {
   it('ignores the shortcut while typing in a field, or with a modifier key', async () => {
     const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={['/bookings']}>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route path="/bookings" element={<input aria-label="Recherche" />} />
-            <Route path="/dashboard" element={<h1>Page tableau de bord</h1>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
+      withQueries(
+        <MemoryRouter initialEntries={['/bookings']}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/bookings" element={<input aria-label="Recherche" />} />
+              <Route path="/dashboard" element={<h1>Page tableau de bord</h1>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      )
     );
 
     await user.click(screen.getByRole('textbox', { name: 'Recherche' }));
@@ -464,5 +565,45 @@ describe('Layout — menu latéral premium', () => {
     // Dessiné en CSS (attribut) : le texte du lien reste « Tableau de bord ».
     const hint = within(nav()).getByRole('link', { name: 'Tableau de bord' }).querySelector('[data-shortcut="G D"]');
     expect(hint.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+describe('Layout — assistant', () => {
+  const assistantButtons = () => screen.queryAllByRole('button', { name: /^(Ouvrir l’assistant|Assistant FORTRANS)$/ });
+
+  it('hides the assistant without the permission', () => {
+    renderLayout();
+    expect(assistantButtons()).toHaveLength(0);
+  });
+
+  it('shows the assistant at the bottom of the sidebar and as an icon in the mobile top bar', () => {
+    asUser([...ALL, 'assistant:read']);
+    renderLayout();
+
+    const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
+    expect(within(sidebar).getByRole('button', { name: 'Assistant FORTRANS' })).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Ouvrir l’assistant' })).toBeInTheDocument();
+  });
+
+  it('opens the assistant panel next to the bell, then gives the focus back on close', async () => {
+    const user = userEvent.setup();
+    asUser([...ALL, 'assistant:read']);
+    renderLayout();
+
+    // Barre latérale (grand écran) et barre du haut (mobile).
+    expect(assistantButtons()).toHaveLength(2);
+    const [button] = assistantButtons();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+
+    expect(screen.getByRole('dialog', { name: 'Assistant FORTRANS' })).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: 'Assistant FORTRANS' })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    expect(document.body.style.overflow).toBe('');
   });
 });

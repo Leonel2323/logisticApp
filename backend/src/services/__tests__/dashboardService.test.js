@@ -6,31 +6,26 @@ jest.mock('../../models/dashboardModel', () => ({
   vehicleBreakdown: jest.fn(),
   countBookingsCreated: jest.fn(),
   countProcessedContainers: jest.fn(),
-  fuelTotals: jest.fn(),
   salesTotals: jest.fn(),
   cashTotals: jest.fn(),
   salesByDay: jest.fn(),
   movementsByDay: jest.fn(),
   topClientsByRevenue: jest.fn(),
   topVehiclesByMissions: jest.fn(),
-  fuelByVehicle: jest.fn(),
   pendingContainersByType: jest.fn(),
   vehiclesInMaintenance: jest.fn(),
   recentProcessedContainers: jest.fn(),
-  recentFuel: jest.fn(),
   recentBookings: jest.fn(),
 }));
 jest.mock('../../models/bookingModel', () => ({ getListStats: jest.fn(), findLate: jest.fn() }));
 jest.mock('../../models/clientModel', () => ({ getListStats: jest.fn() }));
 jest.mock('../../models/driverModel', () => ({ getStats: jest.fn(), getExpiredPermits: jest.fn(), getExpiringPermits: jest.fn() }));
-jest.mock('../../models/fuelModel', () => ({ detectAnomalies: jest.fn() }));
 jest.mock('../../models/cashTransactionModel', () => ({ getBalance: jest.fn() }));
 
 const dashboardModel = require('../../models/dashboardModel');
 const bookingModel = require('../../models/bookingModel');
 const clientModel = require('../../models/clientModel');
 const driverModel = require('../../models/driverModel');
-const fuelModel = require('../../models/fuelModel');
 const cashModel = require('../../models/cashTransactionModel');
 const service = require('../dashboardService');
 
@@ -73,17 +68,6 @@ function seedModels() {
   driverModel.getExpiringPermits.mockResolvedValue([
     { id: 4, first_name: 'Paul', last_name: 'Mbarga', permit_expiry: '2026-10-24', permit_days_left: 5, phone: '+237699001123' },
   ]);
-  fuelModel.detectAnomalies.mockResolvedValue({
-    data: [
-      {
-        id: 31,
-        transaction_date: '2026-10-17',
-        vehicle: { id: 7, plate_number: 'TRSRLT0018' },
-        anomalies: [{ code: 'consommation_elevee' }, { code: 'prix_litre_eleve' }],
-      },
-    ],
-    pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
-  });
   cashModel.getBalance.mockResolvedValue('1250000.50');
 
   dashboardModel.containerBreakdown.mockResolvedValue([
@@ -100,7 +84,6 @@ function seedModels() {
   ]);
   dashboardModel.countBookingsCreated.mockResolvedValue(7);
   dashboardModel.countProcessedContainers.mockResolvedValue(12);
-  dashboardModel.fuelTotals.mockResolvedValue({ count: 3, total_liters: 470.5, total_amount: 390100 });
   dashboardModel.salesTotals.mockResolvedValue({ count: 4, period_amount: 1200000, day_amount: 300000, month_amount: 800000.5 });
   dashboardModel.cashTotals.mockResolvedValue({ total_in: 500000, total_out: 120000 });
   dashboardModel.salesByDay.mockResolvedValue([
@@ -117,7 +100,6 @@ function seedModels() {
     { client_id: 6, name: 'AFRICA FREIGHT', amount: 300000 },
   ]);
   dashboardModel.topVehiclesByMissions.mockResolvedValue([{ vehicle_id: 7, plate_number: 'TRSRLT0018', count: 9 }]);
-  dashboardModel.fuelByVehicle.mockResolvedValue([{ vehicle_id: 7, plate_number: 'TRSRLT0018', liters: 260.5 }]);
   dashboardModel.pendingContainersByType.mockResolvedValue([
     { type: '40FT', count: 140 },
     { type: '20FT', count: 100 },
@@ -131,7 +113,6 @@ function seedModels() {
   dashboardModel.recentProcessedContainers.mockResolvedValue([
     { id: 501, container_number: 'MSKU1234567', updated_at: '2026-10-18T10:00:00.000Z', processed_at: '2026-10-18T09:00:00.000Z' },
   ]);
-  dashboardModel.recentFuel.mockResolvedValue([{ id: 31, vehicle_plate: 'TRSRLT0018', amount: 215800, transaction_date: '2026-10-17' }]);
   dashboardModel.recentBookings.mockResolvedValue([{ id: 103, booking_number: 'BK-103', created_at: '2026-10-17T23:37:18.285Z' }]);
 }
 
@@ -159,25 +140,21 @@ function seedEmptyModels() {
   });
   driverModel.getExpiredPermits.mockResolvedValue([]);
   driverModel.getExpiringPermits.mockResolvedValue([]);
-  fuelModel.detectAnomalies.mockResolvedValue({ data: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } });
   cashModel.getBalance.mockResolvedValue('0.00');
 
   dashboardModel.containerBreakdown.mockResolvedValue([]);
   dashboardModel.vehicleBreakdown.mockResolvedValue([]);
   dashboardModel.countBookingsCreated.mockResolvedValue(0);
   dashboardModel.countProcessedContainers.mockResolvedValue(0);
-  dashboardModel.fuelTotals.mockResolvedValue({ count: 0, total_liters: 0, total_amount: 0 });
   dashboardModel.salesTotals.mockResolvedValue({ count: 0, period_amount: 0, day_amount: 0, month_amount: 0 });
   dashboardModel.cashTotals.mockResolvedValue({ total_in: 0, total_out: 0 });
   dashboardModel.salesByDay.mockResolvedValue([]);
   dashboardModel.movementsByDay.mockResolvedValue([]);
   dashboardModel.topClientsByRevenue.mockResolvedValue([]);
   dashboardModel.topVehiclesByMissions.mockResolvedValue([]);
-  dashboardModel.fuelByVehicle.mockResolvedValue([]);
   dashboardModel.pendingContainersByType.mockResolvedValue([]);
   dashboardModel.vehiclesInMaintenance.mockResolvedValue([]);
   dashboardModel.recentProcessedContainers.mockResolvedValue([]);
-  dashboardModel.recentFuel.mockResolvedValue([]);
   dashboardModel.recentBookings.mockResolvedValue([]);
 }
 
@@ -309,7 +286,6 @@ describe('getGlobalStats', () => {
       sans_permis: 1,
     });
 
-    expect(stats.fuel).toEqual({ ravitaillements: 3, total_litres: 470.5, total_montant: 390100, cout_moyen_litre: 829.12 });
     expect(stats.sales).toEqual({ total_ventes: 4, ca_periode: 1200000, ca_jour: 300000, ca_mois: 800000.5 });
     expect(stats.cash).toEqual({ solde_actuel: 1250000.5, total_in: 500000, total_out: 120000 });
   });
@@ -318,7 +294,6 @@ describe('getGlobalStats', () => {
     await service.getGlobalStats({ date_from: '2026-10-01', date_to: '2026-10-10' }, ADMIN);
 
     const period = { date_from: '2026-10-01', date_to: '2026-10-10' };
-    expect(dashboardModel.fuelTotals).toHaveBeenCalledWith(period);
     expect(dashboardModel.cashTotals).toHaveBeenCalledWith(period);
     expect(dashboardModel.countBookingsCreated).toHaveBeenCalledWith(period);
     expect(dashboardModel.salesTotals).toHaveBeenCalledWith(period, { today: '2026-10-19', monthStart: '2026-10-01' });
@@ -350,7 +325,6 @@ describe('getGlobalStats', () => {
       par_type: { TRACTEUR_SEMI: 0, PORTEUR: 0 },
       par_statut: { disponible: 0, en_mission: 0, maintenance: 0 },
     });
-    expect(stats.fuel).toEqual({ ravitaillements: 0, total_litres: 0, total_montant: 0, cout_moyen_litre: 0 });
     expect(stats.sales).toEqual({ total_ventes: 0, ca_periode: 0, ca_jour: 0, ca_mois: 0 });
     expect(stats.cash).toEqual({ solde_actuel: 0, total_in: 0, total_out: 0 });
     expect(JSON.stringify(stats)).not.toMatch(/null|NaN|Infinity/);
@@ -359,7 +333,7 @@ describe('getGlobalStats', () => {
   it('shows the blocks each role may read, and only those', async () => {
     const supervisor = await service.getGlobalStats({}, SUPERVISOR);
     expect(Object.keys(supervisor)).toEqual(
-      expect.arrayContaining(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'fuel', 'sales', 'cash'])
+      expect.arrayContaining(['bookings', 'containers', 'clients', 'vehicles', 'drivers', 'sales', 'cash'])
     );
 
     const viewer = await service.getGlobalStats({}, VIEWER);
@@ -381,7 +355,7 @@ describe('getGlobalStats', () => {
       const stats = await service.getGlobalStats({}, user);
       expect(Object.keys(stats).sort()).toEqual(['currency', 'last_updated', 'period']);
     }
-    expect(dashboardModel.fuelTotals).not.toHaveBeenCalled();
+    expect(dashboardModel.cashTotals).not.toHaveBeenCalled();
     expect(bookingModel.getListStats).not.toHaveBeenCalled();
   });
 
@@ -398,7 +372,7 @@ describe('getGlobalStats', () => {
 
       expect(second).toEqual(first);
       expect(bookingModel.getListStats).toHaveBeenCalledTimes(1);
-      expect(dashboardModel.fuelTotals).toHaveBeenCalledTimes(1);
+      expect(dashboardModel.cashTotals).toHaveBeenCalledTimes(1);
       // last_updated est l'heure du calcul, pas celle de la requête.
       expect(second.last_updated).toBe(NOW.toISOString());
     });
@@ -416,7 +390,7 @@ describe('getGlobalStats', () => {
       await service.getGlobalStats({}, ADMIN);
       await service.getGlobalStats({ date_from: '2026-10-01', date_to: '2026-10-10' }, ADMIN);
 
-      expect(dashboardModel.fuelTotals).toHaveBeenCalledTimes(2);
+      expect(dashboardModel.cashTotals).toHaveBeenCalledTimes(2);
       // Clients, véhicules et chauffeurs sont des états du moment : un seul calcul.
       expect(clientModel.getListStats).toHaveBeenCalledTimes(1);
       expect(dashboardModel.vehicleBreakdown).toHaveBeenCalledTimes(1);
@@ -430,11 +404,11 @@ describe('getGlobalStats', () => {
     });
 
     it('does not cache a failure', async () => {
-      dashboardModel.fuelTotals.mockRejectedValueOnce(new Error('connexion perdue'));
+      dashboardModel.cashTotals.mockRejectedValueOnce(new Error('connexion perdue'));
       await expect(service.getGlobalStats({}, ADMIN)).rejects.toThrow('connexion perdue');
 
       const stats = await service.getGlobalStats({}, ADMIN);
-      expect(stats.fuel.total_litres).toBe(470.5);
+      expect(stats.cash.total_in).toBe(500000);
     });
 
     it('returns copies: changing an answer does not change the next one', async () => {
@@ -498,15 +472,13 @@ describe('getChartsData', () => {
     expect(dashboardModel.containerBreakdown).toHaveBeenCalledTimes(1);
   });
 
-  it('ranks clients, vehicles and fuel consumers with fixed limits', async () => {
+  it('ranks clients and vehicles with fixed limits', async () => {
     const charts = await service.getChartsData({}, ADMIN);
 
     expect(charts.top5_clients_ca).toEqual({ labels: ['SOBRO TRANSIT', 'AFRICA FREIGHT'], datasets: [{ data: [900000, 300000] }], unit: 'XAF' });
     expect(charts.top5_vehicles_missions).toEqual({ labels: ['TRSRLT0018'], datasets: [{ data: [9] }], unit: 'count' });
-    expect(charts.consommation_carburant_par_vehicle).toEqual({ labels: ['TRSRLT0018'], datasets: [{ data: [260.5] }], unit: 'L' });
     expect(dashboardModel.topClientsByRevenue).toHaveBeenCalledWith({ date_from: '2026-09-20', date_to: '2026-10-19' }, 5);
     expect(dashboardModel.topVehiclesByMissions).toHaveBeenCalledWith({ date_from: '2026-09-20', date_to: '2026-10-19' }, 5);
-    expect(dashboardModel.fuelByVehicle).toHaveBeenCalledWith({ date_from: '2026-09-20', date_to: '2026-10-19' }, 10);
   });
 
   it('returns empty but well-formed charts for an empty period', async () => {
@@ -515,7 +487,6 @@ describe('getChartsData', () => {
 
     expect(charts.top5_clients_ca).toEqual({ labels: [], datasets: [{ data: [] }], unit: 'XAF' });
     expect(charts.top5_vehicles_missions).toEqual({ labels: [], datasets: [{ data: [] }], unit: 'count' });
-    expect(charts.consommation_carburant_par_vehicle).toEqual({ labels: [], datasets: [{ data: [] }], unit: 'L' });
     expect(charts.containers_par_type.datasets[0].data).toEqual([0, 0, 0, 0]);
     expect(charts.ca_evolution_30j.datasets[0].data.every((value) => value === 0)).toBe(true);
     expect(charts.mouvements_in_out_30j.datasets[1].data.every((value) => value === 0)).toBe(true);
@@ -526,7 +497,6 @@ describe('getChartsData', () => {
     expect(Object.keys(operator).sort()).toEqual(
       [
         'ca_evolution_30j',
-        'consommation_carburant_par_vehicle',
         'containers_par_etat',
         'containers_par_type',
         'currency',
@@ -581,17 +551,6 @@ describe('getAlerts', () => {
     expect(alerts.permis_expirant_30j).toEqual([{ id: 4, first_name: 'Paul', last_name: 'Mbarga', permit_expiry: '2026-10-24', days_left: 5 }]);
     expect(driverModel.getExpiringPermits).toHaveBeenCalledWith(30);
 
-    expect(alerts.anomalies_carburant).toEqual([
-      {
-        id: 31,
-        vehicle_plate: 'TRSRLT0018',
-        anomaly_type: 'consommation_elevee',
-        anomaly_types: ['consommation_elevee', 'prix_litre_eleve'],
-        transaction_date: '2026-10-17',
-      },
-    ]);
-    expect(fuelModel.detectAnomalies).toHaveBeenCalledWith(null, { date_from: '2026-09-20', date_to: '2026-10-19', page: 1, limit: 50 });
-
     expect(alerts.stock_containers_critique).toEqual([{ type: '40FT', count: 140, threshold: 100 }]);
   });
 
@@ -625,22 +584,19 @@ describe('getAlerts', () => {
     }));
     bookingModel.findLate.mockResolvedValue(late);
     bookingModel.getListStats.mockResolvedValue({ total: 90, by_status: { en_cours: 5, retard: 85, cloture: 0 }, remaining_containers: 0, late_containers: 0 });
-    fuelModel.detectAnomalies.mockResolvedValue({ data: [], pagination: { page: 1, limit: 50, total: 120, totalPages: 3 } });
 
     const alerts = await service.getAlerts(ADMIN);
 
     expect(alerts.bookings_en_retard).toHaveLength(50);
     expect(alerts.counts.bookings_en_retard).toBe(85);
-    expect(alerts.counts.anomalies_carburant).toBe(120);
     expect(alerts.counts).toEqual({
       bookings_en_retard: 85,
       permis_expires: 1,
       permis_expirant_30j: 1,
       vehicles_maintenance_7j: 2,
-      anomalies_carburant: 120,
       stock_containers_critique: 1,
     });
-    expect(alerts.total).toBe(85 + 1 + 1 + 2 + 120 + 1);
+    expect(alerts.total).toBe(85 + 1 + 1 + 2 + 1);
   });
 
   it('is empty, not an error, when nothing is wrong', async () => {
@@ -651,7 +607,6 @@ describe('getAlerts', () => {
     expect(alerts.permis_expires).toEqual([]);
     expect(alerts.permis_expirant_30j).toEqual([]);
     expect(alerts.vehicles_maintenance_7j).toEqual([]);
-    expect(alerts.anomalies_carburant).toEqual([]);
     expect(alerts.stock_containers_critique).toEqual([]);
     expect(alerts.total).toBe(0);
   });
@@ -681,19 +636,6 @@ describe('getAlerts', () => {
     expect(stock).toEqual([]);
   });
 
-  it('hides fraud detection from those who may not see it (fuel:anomalies)', async () => {
-    const supervisor = await service.getAlerts(SUPERVISOR);
-    expect(supervisor.anomalies_carburant).toHaveLength(1);
-
-    service.clearCache();
-    fuelModel.detectAnomalies.mockClear();
-    const operator = await service.getAlerts(OPERATOR);
-    expect(operator.anomalies_carburant).toBeUndefined();
-    expect(operator.counts.anomalies_carburant).toBeUndefined();
-    expect(operator.bookings_en_retard).toBeDefined();
-    expect(fuelModel.detectAnomalies).not.toHaveBeenCalled();
-  });
-
   it('shows nothing without an active account', async () => {
     const alerts = await service.getAlerts(undefined);
     expect(alerts).toEqual({ as_of: '2026-10-19', last_updated: expect.any(String), counts: {}, total: 0 });
@@ -717,17 +659,15 @@ describe('getAlerts', () => {
 // ---------------------------------------------------------------------------
 
 describe('getRecentActivity', () => {
-  it('lists the latest processed containers, refuelings and bookings', async () => {
+  it('lists the latest processed containers and bookings', async () => {
     const activity = await service.getRecentActivity(ADMIN);
 
     expect(activity.last_updated).toBe(NOW.toISOString());
     expect(activity.derniers_containers_traites).toEqual([
       { id: 501, container_number: 'MSKU1234567', updated_at: '2026-10-18T10:00:00.000Z', processed_at: '2026-10-18T09:00:00.000Z' },
     ]);
-    expect(activity.derniers_ravitaillements).toEqual([{ id: 31, vehicle_plate: 'TRSRLT0018', amount: 215800, transaction_date: '2026-10-17' }]);
     expect(activity.derniers_bookings).toEqual([{ id: 103, booking_number: 'BK-103', created_at: '2026-10-17T23:37:18.285Z' }]);
     expect(dashboardModel.recentProcessedContainers).toHaveBeenCalledWith(10);
-    expect(dashboardModel.recentFuel).toHaveBeenCalledWith(10);
     expect(dashboardModel.recentBookings).toHaveBeenCalledWith(10);
   });
 
@@ -735,13 +675,12 @@ describe('getRecentActivity', () => {
     seedEmptyModels();
     const activity = await service.getRecentActivity(ADMIN);
     expect(activity.derniers_containers_traites).toEqual([]);
-    expect(activity.derniers_ravitaillements).toEqual([]);
     expect(activity.derniers_bookings).toEqual([]);
   });
 
   it('serves every role, each seeing only what it may read, and nothing without an account', async () => {
     expect(Object.keys(await service.getRecentActivity(OPERATOR))).toEqual(
-      expect.arrayContaining(['derniers_containers_traites', 'derniers_ravitaillements', 'derniers_bookings'])
+      expect.arrayContaining(['derniers_containers_traites', 'derniers_bookings'])
     );
     expect(await service.getRecentActivity(undefined)).toEqual({ last_updated: expect.any(String) });
   });

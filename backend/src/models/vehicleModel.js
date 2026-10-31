@@ -75,8 +75,6 @@ const counterColumns = () => [
   db.raw('(SELECT max(vm.started_at) FROM vehicle_missions vm WHERE vm.vehicle_id = v.id AND vm.cancelled_at IS NULL) AS last_mission_at'),
   db.raw('(SELECT vm.id FROM vehicle_missions vm WHERE vm.vehicle_id = v.id AND vm.ended_at IS NULL AND vm.cancelled_at IS NULL) AS open_mission_id'),
   db.raw('EXISTS (SELECT 1 FROM container_movements m WHERE m.vehicle_id = v.id) AS has_movements'),
-  // Une transaction de carburant supprimée (logiquement) ne compte plus.
-  db.raw('EXISTS (SELECT 1 FROM fuel_transactions f WHERE f.vehicle_id = v.id AND f.deleted_at IS NULL) AS has_fuel_transactions'),
 ];
 
 const DRIVER_COLUMNS = ['d.first_name as driver_first_name', 'd.last_name as driver_last_name', 'd.phone as driver_phone'];
@@ -508,8 +506,7 @@ function inTransaction(trx, work) {
 
 /**
  * Suppression logique : deleted_at renseigné et chauffeur libéré ; la ligne reste pour que
- * l'historique garde la plaque. Refusée (409) en mission, avec un historique de mouvements
- * ou des transactions de carburant.
+ * l'historique garde la plaque. Refusée (409) en mission ou avec un historique de mouvements.
  * @returns le véhicule supprimé avec `previous_driver_id`, ou null s'il n'existe pas.
  */
 async function remove(id, trx = null) {
@@ -520,22 +517,13 @@ async function remove(id, trx = null) {
       throw httpError(409, 'Ce véhicule est en mission : terminez la mission avant de le supprimer.');
     }
 
-    const counts = await t
-      .select(
-        t.raw('(SELECT count(*)::int FROM container_movements WHERE vehicle_id = ?) AS movements', [id]),
-        t.raw('(SELECT count(*)::int FROM fuel_transactions WHERE vehicle_id = ? AND deleted_at IS NULL) AS fuel_transactions', [id])
-      )
-      .first();
+    const counts = await t.select(t.raw('(SELECT count(*)::int FROM container_movements WHERE vehicle_id = ?) AS movements', [id])).first();
     const movements = Number(counts?.movements ?? 0);
-    const fuel = Number(counts?.fuel_transactions ?? 0);
     if (movements > 0) {
       throw httpError(
         409,
         `Impossible de supprimer ce véhicule : il figure dans ${movements} mouvement(s) de conteneur, dont l'historique doit être conservé.`
       );
-    }
-    if (fuel > 0) {
-      throw httpError(409, `Impossible de supprimer ce véhicule : il a ${fuel} transaction(s) de carburant enregistrée(s).`);
     }
 
     const [deleted] = await t(TABLE)

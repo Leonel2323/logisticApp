@@ -19,6 +19,7 @@ import { initials } from '../utils/initials';
 import { parseClientId } from '../utils/clientId';
 import { useHereAsReturn, useOrigin } from '../hooks/useReturnTo';
 import OriginLink from '../components/OriginLink';
+import RelatedFiles from '../components/billing/RelatedFiles';
 import { useListParams } from '../hooks/useListParams';
 
 const BOOKINGS_PAGE_SIZE = 10;
@@ -192,7 +193,16 @@ export default function ClientDetail() {
 
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-3">
         <ClientCard client={client} />
-        <ClientBookings clientId={validId} deletedCount={deletedBookings} canCreate={can('bookings:create')} returnTo={here} />
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <ClientBookings clientId={validId} deletedCount={deletedBookings} canCreate={can('bookings:create')} returnTo={here} />
+          {can('billing:read') && (
+            <RelatedFiles
+              filter={{ client_id: validId }}
+              newLink={can('billing:create') ? `/facturation/dossiers/nouveau?client_id=${validId}` : undefined}
+              emptyText="Aucun dossier de facturation pour ce client."
+            />
+          )}
+        </div>
       </div>
 
       <ConfirmDialog
@@ -355,7 +365,7 @@ function ClientBookings({ clientId, deletedCount, canCreate, returnTo }) {
   ];
 
   return (
-    <section aria-labelledby="client-bookings-title" className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+    <section aria-labelledby="client-bookings-title" className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h2 id="client-bookings-title" className="text-base font-semibold text-slate-900">

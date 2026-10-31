@@ -21,12 +21,8 @@ import Drivers from '../pages/Drivers';
 import DriverNew from '../pages/DriverNew';
 import DriverDetail from '../pages/DriverDetail';
 import DriverEdit from '../pages/DriverEdit';
-import Fuel from '../pages/Fuel';
 import Notifications from '../pages/Notifications';
 import Downloads from '../pages/Downloads';
-import FuelNew from '../pages/FuelNew';
-import FuelDetail from '../pages/FuelDetail';
-import FuelEdit from '../pages/FuelEdit';
 import ImportFiles from '../pages/ImportFiles';
 import BillingItems from '../pages/BillingItems';
 import ThirdParties from '../pages/ThirdParties';
@@ -35,6 +31,9 @@ import BillingFiles from '../pages/BillingFiles';
 import BillingFileNew from '../pages/BillingFileNew';
 import BillingFileDetail from '../pages/BillingFileDetail';
 import BillingFileEdit from '../pages/BillingFileEdit';
+import Invoices from '../pages/Invoices';
+import InvoiceDetail from '../pages/InvoiceDetail';
+import VerifyInvoice from '../pages/VerifyInvoice';
 import Profile from '../pages/Profile';
 import MyAccess from '../pages/profile/MyAccess';
 import PersonalInfo from '../pages/profile/PersonalInfo';
@@ -78,6 +77,7 @@ export function AppRoutes() {
       {/* Sans compte : lien de partage d'un bon de sortie et vérification de son QR (le serveur limite le débit). */}
       <Route path="/bon/:token" element={<SharedExitDocument />} />
       <Route path="/verification/:number/:code" element={<VerifyExitDocument />} />
+      <Route path="/verification/facture/:number/:code" element={<VerifyInvoice />} />
 
       <Route element={<PrivateRoute />}>
         {/* Écran plein, sans menu : rien d'autre n'est accessible avant le changement. */}
@@ -149,17 +149,6 @@ export function AppRoutes() {
           <Route element={<RequirePermission permission="drivers:update" />}>
             <Route path="/drivers/:id/edit" element={<DriverEdit />} />
           </Route>
-          <Route element={<RequirePermission permission="fuel:read" />}>
-            <Route path="/fuel" element={<Fuel />} />
-            <Route path="/fuel/:id" element={<FuelDetail />} />
-          </Route>
-          {/* Saisie d'un plein : admin, supervisor et operator ; modification : admin, supervisor. */}
-          <Route element={<RequirePermission permission="fuel:create" />}>
-            <Route path="/fuel/new" element={<FuelNew />} />
-          </Route>
-          <Route element={<RequirePermission permission="fuel:update" />}>
-            <Route path="/fuel/:id/edit" element={<FuelEdit />} />
-          </Route>
           {/* Facturation : catalogue et tiers lus par tous (choix d'une ligne), paramètres par les responsables. */}
           <Route element={<RequirePermission permission="billing_items:read" />}>
             <Route path="/facturation/catalogue" element={<BillingItems />} />
@@ -172,6 +161,7 @@ export function AppRoutes() {
           </Route>
           {/* Dossiers DEB : lecture pour tous ; ouverture et modification par le personnel. */}
           <Route element={<RequirePermission permission="billing:read" />}>
+            <Route path="/facturation/tableau-de-bord" element={<MovedTo to="/dashboard" />} />
             <Route path="/facturation/dossiers" element={<BillingFiles />} />
             <Route path="/facturation/dossiers/:id" element={<BillingFileDetail />} />
           </Route>
@@ -180,6 +170,11 @@ export function AppRoutes() {
           </Route>
           <Route element={<RequirePermission permission="billing:update" />}>
             <Route path="/facturation/dossiers/:id/modifier" element={<BillingFileEdit />} />
+          </Route>
+          {/* Factures : lecture pour tous ; émission depuis le dossier (responsables), annulation par l'admin. */}
+          <Route element={<RequirePermission permission="invoices:read" />}>
+            <Route path="/facturation/factures" element={<Invoices />} />
+            <Route path="/facturation/factures/:id" element={<InvoiceDetail />} />
           </Route>
           <Route element={<RequirePermission permission="imports:create" />}>
             <Route path="/import" element={<ImportFiles />} />

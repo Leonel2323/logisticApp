@@ -6,7 +6,6 @@ const vehicleRoutes = require('./vehicleRoutes');
 const driverRoutes = require('./driverRoutes');
 const containerRoutes = require('./containerRoutes');
 const bookingRoutes = require('./bookingRoutes');
-const fuelRoutes = require('./fuelRoutes');
 const containerMovementRoutes = require('./containerMovementRoutes');
 const saleRoutes = require('./saleRoutes');
 const cashTransactionRoutes = require('./cashTransactionRoutes');
@@ -22,10 +21,14 @@ const exportRoutes = require('./exportRoutes');
 const dashboardRoutes = require('./dashboardRoutes');
 const exitDocumentRoutes = require('./exitDocumentRoutes');
 const publicExitRoutes = require('./publicExitRoutes');
+const publicInvoiceRoutes = require('./publicInvoiceRoutes');
 const settingRoutes = require('./settingRoutes');
 const thirdPartyRoutes = require('./thirdPartyRoutes');
 const billingItemRoutes = require('./billingItemRoutes');
 const billingFileRoutes = require('./billingFileRoutes');
+const invoiceRoutes = require('./invoiceRoutes');
+const receiptRoutes = require('./receiptRoutes');
+const assistantRoutes = require('./assistantRoutes');
 
 const router = express.Router();
 
@@ -37,7 +40,6 @@ router.use('/vehicles', vehicleRoutes);
 router.use('/drivers', driverRoutes);
 router.use('/containers', containerRoutes);
 router.use('/bookings', bookingRoutes);
-router.use('/fuel', fuelRoutes);
 router.use('/container-movements', containerMovementRoutes);
 router.use('/sales', saleRoutes);
 router.use('/cash-transactions', cashTransactionRoutes);
@@ -56,7 +58,11 @@ router.use('/settings', settingRoutes);
 router.use('/third-parties', thirdPartyRoutes);
 router.use('/billing-items', billingItemRoutes);
 router.use('/billing-files', billingFileRoutes);
-// Sans compte : lien de partage d'un bon et vérification de son QR (débit limité).
+router.use('/invoices', invoiceRoutes);
+router.use('/receipts', receiptRoutes);
+router.use('/assistant', assistantRoutes);
+// Sans compte : lien de partage d'un bon, vérification du QR d'un bon ou d'une facture (débit limité).
 router.use('/public', publicExitRoutes);
+router.use('/public', publicInvoiceRoutes);
 
 module.exports = router;

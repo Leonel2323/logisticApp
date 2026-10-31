@@ -6,7 +6,12 @@
 //   · sur le parc          = conteneurs dont le dernier mouvement actif est une arrivée (IN) ;
 //   · séjour sur le parc   = depuis la première arrivée active (même règle que la fiche) ;
 //   · entrées / sorties    = mouvements IN / OUT actifs datés de la période (heure de Douala) ;
-//   · clients actifs       = clients dont au moins un conteneur est entré ou sorti dans la période.
+//   · clients actifs       = clients dont au moins un conteneur est entré ou sorti dans la période ;
+//   · reste à encaisser    = factures émises − encaissé net, par dossier facturé (jamais négatif) ;
+//   · à rembourser         = trop-perçu des dossiers facturés ou annulés ;
+//   · facturé / reçu       = factures émises (spécimens compris) / provisions et règlements non annulés,
+//                            datés de la période (heure de Douala) ; les remboursements ne sont pas déduits.
+// - La facturation n'est jamais mise en cache : un encaissement ou une facture se voit aussitôt.
 // - Chaque flux est comparé à la période précédente de même longueur ; les effectifs (parc,
 //   statuts) sont ceux du moment. Aucune valeur n'est estimée ni extrapolée.
 // - Réponses sans libellé (codes, nombres, jours AAAA-MM-JJ) : l'écran traduit.
@@ -14,6 +19,8 @@
 //   dans `unavailable` : le reste du tableau de bord reste servi.
 const bookingModel = require('../models/bookingModel');
 const clientModel = require('../models/clientModel');
+const billingModel = require('../models/billingDashboardModel');
+const settingsService = require('./settingsService');
 const dashboardModel = require('../models/dashboardModel');
 const model = require('../models/dashboardOperationsModel');
 const { resolvePeriod } = require('./dashboardPeriod');
@@ -176,6 +183,39 @@ async function loadMovements(period, previous) {
   };
 }
 
+/**
+ * Facturation : ce qui est dû maintenant (reste à encaisser, à rembourser) et les flux de la période
+ * (facturé = factures émises, spécimens compris en mode test ; reçu = provisions et règlements non annulés,
+ * remboursements non déduits), sur les mêmes pas que les mouvements ; clients qui doivent le plus.
+ */
+async function loadBilling(period, previous) {
+  const unit = seriesUnit(period.days);
+  const [balances, totals, totalsBefore, rows, debtors] = await Promise.all([
+    billingModel.balances(),
+    billingModel.flowTotals(bounds(period)),
+    billingModel.flowTotals(bounds(previous)),
+    billingModel.flowSeries(bounds(period), unit),
+    billingModel.topDebtors(TOP_CLIENTS_LIMIT),
+  ]);
+  const steps = buckets(period, unit);
+  const series = (kind) => {
+    const byKey = new Map(rows.filter((row) => row.kind === kind).map((row) => [row.bucket, row.amount]));
+    return steps.map(({ key }) => byKey.get(key) ?? 0);
+  };
+  return {
+    facturation: {
+      reste_a_encaisser: balances.to_collect,
+      a_rembourser: balances.to_refund,
+      dossiers_factures: balances.invoiced_files,
+      specimens: balances.specimens,
+      facture: compared(totals.facture, totalsBefore.facture),
+      recu: compared(totals.recu, totalsBefore.recu),
+      series: { unit, buckets: steps, facture: series('facture'), recu: series('recu') },
+      debiteurs: debtors,
+    },
+  };
+}
+
 async function loadClients(period, previous) {
   const [stats, active, activeBefore, top] = await Promise.all([
     clientModel.getListStats(),
@@ -201,6 +241,7 @@ async function getOverview(filters, user, { fresh = false } = {}) {
     block(['containers'], OPERATIONS_PERMISSIONS, { load: () => loadContainers(today) }),
     block(['movements'], OPERATIONS_PERMISSIONS, { periodic: true, load: () => loadMovements(period, previous) }),
     block(['clients'], OPERATIONS_PERMISSIONS, { periodic: true, load: () => loadClients(period, previous) }),
+    block(['facturation'], OPERATIONS_PERMISSIONS, { periodic: true, cached: false, load: () => loadBilling(period, previous) }),
   ];
   const { values, computedAt, failed } = await runBlocks(blocks, user, period, today, { namespace: NAMESPACE, fresh, tolerant: true });
   return {
@@ -237,7 +278,26 @@ const ALERT_LOADERS = {
   bookings_sans_echeance: () => model.undatedBookings(OPERATIONS_LIST_LIMIT),
   bookings_surcharges: () => model.overAttachedBookings(OPERATIONS_LIST_LIMIT),
   conteneurs_sans_client: () => model.containersWithoutClient(OPERATIONS_LIST_LIMIT),
+  // Facturation : `days` = seuil des Paramètres (dit dans la règle) ; chaque ligne ouvre son dossier.
+  async factures_impayees(today) {
+    const days = (await thresholds(today)).unpaid_days;
+    const { items, count } = await billingModel.findUnpaid(addDays(today, -days), OPERATIONS_LIST_LIMIT);
+    return { days, count, items: items.map((item) => ({ id: item.file_id, ...item, days_overdue: daysBetween(item.oldest_invoice_on, today) })) };
+  },
+  async pieces_manquantes(today) {
+    const days = (await thresholds(today)).missing_receipt_days;
+    const { items, count } = await billingModel.findMissingReceipts(addDays(today, -days), OPERATIONS_LIST_LIMIT);
+    return { days, count, items: items.map((item) => ({ id: item.file_id, ...item, days_waiting: daysBetween(item.since, today) })) };
+  },
+  async cautions_a_recuperer(today) {
+    const days = (await thresholds(today)).caution_days;
+    const { items, count } = await billingModel.findUnrecoveredCautions(addDays(today, -days), OPERATIONS_LIST_LIMIT);
+    return { days, count, items: items.map(({ line_id: lineId, ...item }) => ({ id: lineId, ...item, days_held: daysBetween(item.since, today) })) };
+  },
 };
+
+/** Seuils d'alerte de facturation en vigueur (Paramètres versionnés). */
+const thresholds = (today) => settingsService.getCurrent('alert_thresholds', today);
 
 const ALERT_PERMISSIONS = Object.fromEntries(OPERATIONS_ALERTS.map(({ key, permission }) => [key, permission]));
 
@@ -250,8 +310,8 @@ const ALERT_PERMISSIONS = Object.fromEntries(OPERATIONS_ALERTS.map(({ key, permi
  */
 async function getAlerts(user, { fresh = false } = {}) {
   const today = doualaToday();
-  const blocks = OPERATIONS_ALERTS.map(({ key }) =>
-    block([key], ALERT_PERMISSIONS, { load: async () => ({ [key]: await ALERT_LOADERS[key](today) }) })
+  const blocks = OPERATIONS_ALERTS.map(({ key, billing }) =>
+    block([key], ALERT_PERMISSIONS, { cached: !billing, load: async () => ({ [key]: await ALERT_LOADERS[key](today) }) })
   );
   const { values, computedAt, failed } = await runBlocks(blocks, user, { date_from: today, date_to: today }, today, {
     namespace: NAMESPACE,

@@ -127,6 +127,16 @@ describe('clés de cache — id texte (URL) ou nombre (API)', () => {
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client', '7'] });
   });
+
+  it('refreshes the billing that shows the client (files, invoice preview, invoices)', async () => {
+    clientService.updateClient.mockResolvedValue({ id: 7 });
+    const { result, invalidate } = setup(() => useUpdateClient());
+
+    await act(() => result.current.mutateAsync({ id: 7, data: { niu: 'M012345678901A' } }));
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['billing-files'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['invoices'] });
+  });
 });
 
 describe('mutations — invalidation du cache', () => {
@@ -153,14 +163,20 @@ describe('mutations — invalidation du cache', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it('update refreshes the lists and the detail of this client', async () => {
+  it('update refreshes the lists and the detail of this client, and the billing that shows it', async () => {
     clientService.updateClient.mockResolvedValue({ id: 7 });
     const { result, invalidate } = setup(() => useUpdateClient());
 
     await act(() => result.current.mutateAsync({ id: '7', data: { city: 'Douala' } }));
 
     expect(clientService.updateClient).toHaveBeenCalledWith('7', { city: 'Douala' });
-    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([['clients'], ['client-list-stats'], ['client', '7']]);
+    expect(invalidate.mock.calls.map(([arg]) => arg.queryKey)).toEqual([
+      ['clients'],
+      ['client-list-stats'],
+      ['client', '7'],
+      ['billing-files'],
+      ['invoices'],
+    ]);
   });
 
   it('delete refreshes the lists and forgets the deleted detail, and not on failure', async () => {

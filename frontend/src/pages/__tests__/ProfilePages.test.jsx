@@ -39,7 +39,7 @@ const ADMIN = {
   full_name: 'Administrateur',
   role: 'admin',
   can_import: false,
-  permissions: ['bookings:read', 'containers:read', 'imports:create', 'clients:read', 'vehicles:read', 'drivers:read', 'fuel:read', 'fuel:anomalies', 'sales:read', 'cash:read'],
+  permissions: ['bookings:read', 'containers:read', 'imports:create', 'clients:read', 'vehicles:read', 'drivers:read', 'sales:read', 'cash:read'],
 };
 
 function renderPage(Page, user = SUPERVISOR, url = '/') {
@@ -346,11 +346,11 @@ describe('Mes accès', () => {
     const modules = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
 
     expect(modules()).toEqual(['Bookings', 'Conteneurs', 'Import de fichiers', 'Clients']);
-    const more = screen.getByRole('button', { name: 'Voir les 5 autres accès' });
+    const more = screen.getByRole('button', { name: 'Voir les 4 autres accès' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     await user.click(more);
 
-    expect(modules()).toHaveLength(9);
+    expect(modules()).toHaveLength(8);
     const less = screen.getByRole('button', { name: 'Voir moins' });
     expect(less).toHaveFocus();
     await user.click(less);
@@ -361,7 +361,7 @@ describe('Mes accès', () => {
     window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     renderPage(MyAccess, ADMIN);
 
-    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(9);
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(8);
     expect(screen.queryByRole('button', { name: /Voir/ })).not.toBeInTheDocument();
   });
 });

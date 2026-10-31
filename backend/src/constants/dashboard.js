@@ -12,14 +12,11 @@ const CACHE_MAX_ENTRIES = 500;
 
 // Classements et listes : bornes fixes, la réponse ne grossit jamais avec les données.
 const TOP_LIMIT = 5;
-const FUEL_CHART_LIMIT = 10;
 const ALERT_LIST_LIMIT = 50;
 const ACTIVITY_LIMIT = 10;
 
-// Alertes. Un véhicule est signalé après 7 jours de maintenance ; les anomalies de carburant
-// sont celles des 30 derniers jours (même fenêtre que la période par défaut).
+// Alertes. Un véhicule est signalé après 7 jours de maintenance.
 const MAINTENANCE_ALERT_DAYS = 7;
-const FUEL_ANOMALY_DAYS = 30;
 
 // Conteneurs sur le parc par type : au-dessus du seuil, le stock est dit critique (immobilisation
 // au port). Seuils de départ à ajuster avec l'exploitation, un par type de conteneur.
@@ -36,7 +33,6 @@ const STATS_PERMISSIONS = Object.freeze({
   clients: 'clients:read',
   vehicles: 'vehicles:read',
   drivers: 'drivers:read',
-  fuel: 'fuel:read',
   sales: 'sales:read',
   cash: 'cash:read',
 });
@@ -48,7 +44,6 @@ const CHART_PERMISSIONS = Object.freeze({
   mouvements_in_out_30j: 'movements:read',
   top5_clients_ca: 'sales:read',
   top5_vehicles_missions: 'vehicles:read',
-  consommation_carburant_par_vehicle: 'fuel:read',
 });
 
 const ALERT_PERMISSIONS = Object.freeze({
@@ -56,13 +51,11 @@ const ALERT_PERMISSIONS = Object.freeze({
   permis_expires: 'drivers:read',
   permis_expirant_30j: 'drivers:read',
   vehicles_maintenance_7j: 'vehicles:read',
-  anomalies_carburant: 'fuel:anomalies',
   stock_containers_critique: 'containers:read',
 });
 
 const ACTIVITY_PERMISSIONS = Object.freeze({
   derniers_containers_traites: 'containers:read',
-  derniers_ravitaillements: 'fuel:read',
   derniers_bookings: 'bookings:read',
 });
 
@@ -92,9 +85,13 @@ const OPERATIONS_ALERTS = Object.freeze([
   { key: 'bookings_en_retard', severity: 'critical', permission: 'bookings:read' },
   { key: 'bookings_echeance_proche', severity: 'high', permission: 'bookings:read' },
   { key: 'sorties_a_finaliser', severity: 'high', permission: 'containers:read' },
+  // Facturation : seuils (jours) lus dans les Paramètres (`alert_thresholds`).
+  { key: 'factures_impayees', severity: 'high', permission: 'billing:read', billing: true },
+  { key: 'pieces_manquantes', severity: 'high', permission: 'billing:read', billing: true },
   { key: 'bookings_sans_echeance', severity: 'medium', permission: 'bookings:read' },
   { key: 'bookings_surcharges', severity: 'medium', permission: 'bookings:read' },
   { key: 'conteneurs_sans_client', severity: 'medium', permission: 'containers:read' },
+  { key: 'cautions_a_recuperer', severity: 'medium', permission: 'billing:read', billing: true },
 ]);
 
 const OPERATIONS_PERMISSIONS = Object.freeze({
@@ -102,6 +99,7 @@ const OPERATIONS_PERMISSIONS = Object.freeze({
   containers: 'containers:read',
   movements: 'movements:read',
   clients: 'clients:read',
+  facturation: 'billing:read',
 });
 
 const OPERATIONS_ACTIVITY_PERMISSIONS = Object.freeze({
@@ -124,11 +122,9 @@ module.exports = {
   CACHE_TTL_MS,
   CACHE_MAX_ENTRIES,
   TOP_LIMIT,
-  FUEL_CHART_LIMIT,
   ALERT_LIST_LIMIT,
   ACTIVITY_LIMIT,
   MAINTENANCE_ALERT_DAYS,
-  FUEL_ANOMALY_DAYS,
   STOCK_ALERT_THRESHOLDS,
   CURRENCY,
   STATS_PERMISSIONS,

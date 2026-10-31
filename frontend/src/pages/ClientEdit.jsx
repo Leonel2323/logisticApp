@@ -5,7 +5,7 @@ import Loader from '../components/Loader';
 import { ArrowLeftIcon } from '../components/icons';
 import { useClient, useUpdateClient } from '../hooks/useClients';
 import { useToast } from '../context/ToastContext';
-import { useOrigin, useReturnTo } from '../hooks/useReturnTo';
+import { isInternalPath, useOrigin, useReturnTo } from '../hooks/useReturnTo';
 import { parseClientId } from '../utils/clientId';
 import { formatPhone } from '../utils/phone';
 
@@ -42,6 +42,9 @@ export default function ClientEdit() {
   const originState = { from: location.state?.from, fromState: location.state?.fromState };
   const showDetail = () => navigate(detailHref, { state: originState });
   const { goBack } = useReturnTo(detailHref);
+  // Venu compléter le client au milieu d'une opération (émission d'une facture) : une fois
+  // enregistré, on reprend cette opération là où on l'a laissée.
+  const resumes = Boolean(location.state?.resume) && isInternalPath(location.state?.returnTo?.to);
   // Fil d'Ariane : la liste du module (filtres gardés si l'on vient d'elle), jamais une autre fiche.
   const { listHref } = useOrigin('/clients');
 
@@ -98,7 +101,8 @@ export default function ClientEdit() {
       save={(changes) => updateClient.mutateAsync({ id: client.id, data: changes })}
       onSaved={(updated) => {
         if (updated) showToast(`Client « ${updated.name} » modifié.`);
-        showDetail();
+        if (resumes) goBack();
+        else showDetail();
       }}
       onLeave={goBack}
     />

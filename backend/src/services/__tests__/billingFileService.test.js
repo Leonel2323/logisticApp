@@ -3,6 +3,8 @@ jest.mock('../../config/db', () => jest.fn());
 jest.mock('../../models/billingFileModel');
 jest.mock('../../models/billingItemModel');
 jest.mock('../../models/thirdPartyModel');
+jest.mock('../../models/invoiceModel');
+jest.mock('../../models/receiptModel');
 jest.mock('../counterService');
 jest.mock('../settingsService');
 jest.mock('../../validations/dates', () => ({ ...jest.requireActual('../../validations/dates'), todayInDouala: () => '2026-11-10' }));
@@ -10,6 +12,8 @@ jest.mock('../../validations/dates', () => ({ ...jest.requireActual('../../valid
 const fileModel = require('../../models/billingFileModel');
 const billingItemModel = require('../../models/billingItemModel');
 const thirdPartyModel = require('../../models/thirdPartyModel');
+const invoiceModel = require('../../models/invoiceModel');
+const receiptModel = require('../../models/receiptModel');
 const counter = require('../counterService');
 const settingsService = require('../settingsService');
 const service = require('../billingFileService');
@@ -160,6 +164,14 @@ describe('cancel', () => {
     );
   });
 
+  it('asks to cancel the invoice of an invoiced file first', async () => {
+    fileModel.lockById.mockResolvedValue({ ...OPEN_FILE, status: 'facture' });
+    await expect(service.cancel(ACTOR, 12, 'Erreur de client', TRX)).rejects.toMatchObject({
+      status: 409,
+      message: 'Dossier facturé : annulez d’abord sa facture.',
+    });
+  });
+
   it('refuses to cancel a file twice', async () => {
     fileModel.lockById.mockResolvedValue({ ...OPEN_FILE, status: 'annule' });
     await expect(service.cancel(ACTOR, 12, 'Encore une fois', TRX)).rejects.toMatchObject({
@@ -228,6 +240,43 @@ describe('lines', () => {
     await expect(service.removeLine(ACTOR, 12, 31, TRX)).rejects.toMatchObject({ status: 404, message: 'Ligne introuvable.' });
   });
 
+  it('adds a disbursement or a deposit to an invoiced file (complementary invoice), never a service', async () => {
+    fileModel.lockById.mockResolvedValue({ ...OPEN_FILE, status: 'facture' });
+    await service.addLine(ACTOR, 12, { item_id: 2, third_party_id: 7 }, TRX);
+    expect(fileModel.insertLine).toHaveBeenCalled();
+
+    billingItemModel.findById.mockResolvedValue({ id: 1, label: 'Liquidation', nature: 'prestation', allowed_receipt_types: [], active: true });
+    await expect(service.addLine(ACTOR, 12, { item_id: 1, unit_price: 1000 }, TRX)).rejects.toMatchObject({
+      status: 409,
+      message: 'Dossier facturé : seuls un débours ou une caution s’ajoutent, pour une facture complémentaire.',
+    });
+  });
+
+  it('freezes an invoiced line, except the recovery date of a deposit', async () => {
+    const invoiced = { id: 30, file_id: 12, item_id: 3, nature: 'caution', third_party_id: 7, quantity: 1, actual_amount: 500, receipt_type: 'recu_armateur', receipt_ref: 'C1', invoice_id: 40 };
+    fileModel.lockById.mockResolvedValue({ ...OPEN_FILE, status: 'facture' });
+    fileModel.findLine.mockResolvedValue(invoiced);
+    billingItemModel.findById.mockResolvedValue({ id: 3, label: 'Caution conteneur', nature: 'caution', allowed_receipt_types: ['recu_armateur'], active: true });
+
+    await expect(service.updateLine(ACTOR, 12, 30, { actual_amount: 600 }, TRX)).rejects.toMatchObject({
+      status: 409,
+      message: 'Ligne facturée : elle ne change plus (seule la date de récupération d’une caution s’enregistre encore).',
+    });
+    await service.updateLine(ACTOR, 12, 30, { recovered_at: '2026-12-01' }, TRX);
+    expect(fileModel.updateLine).toHaveBeenCalledWith(12, 30, { recovered_at: '2026-12-01' }, TRX);
+
+    await expect(service.removeLine(ACTOR, 12, 30, TRX)).rejects.toMatchObject({ status: 409, message: 'Ligne facturée : elle ne se retire plus.' });
+    expect(fileModel.deleteLine).not.toHaveBeenCalled();
+  });
+
+  it('records a recovery date only on a paid deposit, even invoiced', async () => {
+    fileModel.findLine.mockResolvedValue({ id: 30, file_id: 12, item_id: 2, nature: 'debours', third_party_id: 7, quantity: 1, actual_amount: 500, receipt_type: 'quittance_tresor', receipt_ref: 'Q', invoice_id: 40 });
+    await expect(service.updateLine(ACTOR, 12, 30, { recovered_at: '2026-12-01' }, TRX)).rejects.toMatchObject({
+      status: 400,
+      message: 'Seule une caution payée se récupère.',
+    });
+  });
+
   it('removes a line of an open file', async () => {
     fileModel.findLine.mockResolvedValue({ id: 30, file_id: 12, label: 'Droits de douane' });
     await expect(service.removeLine(ACTOR, 12, 30, TRX)).resolves.toMatchObject({ id: 30, label: 'Droits de douane' });
@@ -245,7 +294,13 @@ describe('detail', () => {
         { id: 2, nature: 'debours', actual_amount: 5000, estimated_amount: 6000, receipt_type: null, receipt_ref: null },
       ],
     });
+    invoiceModel.findByFile.mockResolvedValue([{ id: 40, number: 'SPC2600001', kind: 'principale', status: 'emise' }]);
+    receiptModel.findByFile.mockResolvedValue([{ id: 5, kind: 'provision', amount: 300000 }]);
+    receiptModel.totalsForFile.mockResolvedValue({ invoiced: 1000000, provisions: 300000, settlements: 0, refunds: 0 });
     const detail = await service.detail(12);
+    expect(detail.invoices).toEqual([{ id: 40, number: 'SPC2600001', kind: 'principale', status: 'emise' }]);
+    expect(detail.receipts).toEqual([{ id: 5, kind: 'provision', amount: 300000 }]);
+    expect(detail.payment).toMatchObject({ status: null, invoiced: 1000000, provisions: 300000, balance: 700000 });
     expect(detail.lines.map((line) => line.justified)).toEqual([true, false]);
     expect(detail.summary.actual.total).toBe(100000);
     expect(detail.summary.totals.vat_amount).toBe(19250);

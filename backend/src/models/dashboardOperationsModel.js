@@ -26,6 +26,10 @@ const FIRST_IN_SQL = `(SELECT "m"."movement_datetime" FROM ${MOVEMENTS} AS "m"
 const LAST_ACTIVE_SQL = `(SELECT "l"."movement_datetime" FROM ${MOVEMENTS} AS "l"
   WHERE "l"."container_id" = "x"."id" AND "l"."cancelled_at" IS NULL
   ORDER BY "l"."seq" DESC LIMIT 1)`;
+// Client effectif du conteneur `alias`, comme la liste des conteneurs (filtre « client ») : le sien,
+// sinon celui de son booking (le formulaire ne demande un client que s'il diffère du booking).
+const effectiveClient = (alias) =>
+  `COALESCE("${alias}"."client_id", (SELECT "eb"."client_id" FROM ${BOOKINGS} AS "eb" WHERE "eb"."id" = "${alias}"."booking_id"))`;
 // Jours (décimaux) depuis la première arrivée.
 const DAYS_ON_YARD_SQL = `EXTRACT(EPOCH FROM (now() - ${FIRST_IN_SQL})) / 86400`;
 
@@ -135,7 +139,7 @@ async function yardBreakdown() {
 /** Les plus anciens sur le parc (première arrivée la plus lointaine). */
 async function oldestOnYard(limit) {
   return db(`${CONTAINERS} as x`)
-    .leftJoin(`${CLIENTS} as c`, 'c.id', 'x.client_id')
+    .leftJoin(`${CLIENTS} as c`, 'c.id', db.raw(effectiveClient('x')))
     .leftJoin(`${BOOKINGS} as b`, 'b.id', 'x.booking_id')
     .where('x.last_movement_type', 'IN')
     .select(
@@ -143,7 +147,7 @@ async function oldestOnYard(limit) {
       'x.container_number',
       'x.type',
       'x.state',
-      'x.client_id',
+      'c.id as client_id',
       'c.name as client_name',
       'x.booking_id',
       'b.booking_number',
@@ -188,10 +192,10 @@ async function exitDwell(period) {
 // Clients
 // ---------------------------------------------------------------------------
 
-/** Mouvements actifs de la période sur des conteneurs rattachés à un client. */
+/** Mouvements actifs de la période sur des conteneurs rattachés à un client (client effectif). */
 function clientMovements(period) {
   return withinPeriod(
-    db(`${MOVEMENTS} as m`).join(`${CONTAINERS} as x`, 'x.id', 'm.container_id').whereNull('m.cancelled_at').whereNotNull('x.client_id'),
+    db(`${MOVEMENTS} as m`).join(`${CONTAINERS} as x`, 'x.id', 'm.container_id').whereNull('m.cancelled_at').whereRaw(`${effectiveClient('x')} IS NOT NULL`),
     '"m"."movement_datetime"',
     period
   );
@@ -199,7 +203,7 @@ function clientMovements(period) {
 
 /** Clients actifs : au moins un conteneur entré ou sorti pendant la période. */
 async function countActiveClients(period) {
-  const row = await clientMovements(period).select(db.raw('count(distinct "x"."client_id")::int AS count')).first();
+  const row = await clientMovements(period).select(db.raw(`count(distinct ${effectiveClient('x')})::int AS count`)).first();
   return toCount(row);
 }
 
@@ -209,9 +213,9 @@ async function countActiveClients(period) {
  */
 async function topClients(period, limit) {
   const activity = clientMovements(period)
-    .groupBy('x.client_id')
+    .groupByRaw(effectiveClient('x'))
     .select(
-      'x.client_id',
+      db.raw(`${effectiveClient('x')} AS client_id`),
       db.raw(`count(*) FILTER (WHERE "m"."movement_type" = 'IN')::int AS entrees`),
       db.raw(`count(*) FILTER (WHERE "m"."movement_type" = 'OUT')::int AS sorties`)
     )
@@ -226,7 +230,7 @@ async function topClients(period, limit) {
       'c.type',
       'a.entrees',
       'a.sorties',
-      db.raw(`(SELECT count(*) FROM ${CONTAINERS} AS "y" WHERE "y"."client_id" = "c"."id" AND "y"."last_movement_type" = 'IN')::int AS sur_parc`),
+      db.raw(`(SELECT count(*) FROM ${CONTAINERS} AS "y" WHERE ${effectiveClient('y')} = "c"."id" AND "y"."last_movement_type" = 'IN')::int AS sur_parc`),
       db.raw(`${bookingsWith("<> 'cloture'")} AS bookings_actifs`),
       db.raw(`${bookingsWith("= 'retard'")} AS bookings_retard`)
     )
@@ -302,7 +306,7 @@ async function overAttachedBookings(limit) {
 /** Conteneurs sortis dont le traitement n'est pas terminé (statut « en cours ») : la sortie la plus ancienne d'abord. */
 async function pendingExits(limit) {
   const rows = await db(`${CONTAINERS} as x`)
-    .leftJoin(`${CLIENTS} as c`, 'c.id', 'x.client_id')
+    .leftJoin(`${CLIENTS} as c`, 'c.id', db.raw(effectiveClient('x')))
     .where('x.status', 'en_cours')
     .select('x.id', 'x.container_number', 'x.type', 'x.state', 'c.name as client_name', db.raw(`${LAST_ACTIVE_SQL} AS exited_at`), TOTAL())
     .orderByRaw('"exited_at" asc nulls last, "x"."id" asc')
@@ -310,11 +314,11 @@ async function pendingExits(limit) {
   return listed(rows);
 }
 
-/** Conteneurs sans client : ils échappent au suivi par client. */
+/** Conteneurs sans client (ni le leur, ni celui de leur booking) : ils échappent au suivi par client. */
 async function containersWithoutClient(limit) {
   const rows = await db(`${CONTAINERS} as x`)
     .leftJoin(`${BOOKINGS} as b`, 'b.id', 'x.booking_id')
-    .whereNull('x.client_id')
+    .whereRaw(`${effectiveClient('x')} IS NULL`)
     .select('x.id', 'x.container_number', 'x.booking_id', 'b.booking_number', 'x.created_at', TOTAL())
     .orderBy([
       { column: 'x.created_at', order: 'asc' },
@@ -336,7 +340,7 @@ async function recentMovements(limit) {
   return db(`${MOVEMENTS} as m`)
     .join(`${CONTAINERS} as x`, 'x.id', 'm.container_id')
     .leftJoin('users as u', 'u.id', 'm.user_id')
-    .leftJoin(`${CLIENTS} as c`, 'c.id', 'x.client_id')
+    .leftJoin(`${CLIENTS} as c`, 'c.id', db.raw(effectiveClient('x')))
     .leftJoin('exit_documents as ed', 'ed.movement_id', 'm.id')
     .whereNot('m.source', 'migration')
     .select(

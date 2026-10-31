@@ -125,6 +125,13 @@
       "priceInvalid": "Le prix doit être un nombre entier de francs, positif ou nul.",
       "natureRequired": "Choisissez une nature.",
       "accountRequired": "Choisissez un compte de la classe attendue."
+    },
+    "cards": {
+      "label": "Filtrer le catalogue par nature",
+      "all": "Tous",
+      "prestation": "Prestations",
+      "debours": "Débours",
+      "caution": "Cautions"
     }
   },
   "thirdParties": {
@@ -282,8 +289,6 @@
     "emptyReadOnly": "Aucun dossier n’a encore été ouvert.",
     "createLabel": "Ouvrir un dossier",
     "filters": {
-      "status": "Statut",
-      "allStatuses": "Tous les statuts",
       "client": "Client"
     },
     "columns": {
@@ -293,7 +298,8 @@
       "openedOn": "Ouvert le",
       "lines": "Lignes",
       "actual": "Réel justifié",
-      "status": "Statut"
+      "status": "Statut",
+      "payment": "Paiement"
     },
     "pending_one": "{{count}} pièce manquante",
     "pending_other": "{{count}} pièces manquantes",
@@ -301,7 +307,14 @@
     "noLine": "Aucune ligne",
     "legacy": "Ancien n° {{ref}}",
     "noBooking": "Sans booking",
-    "openLabel": "Ouvrir le dossier {{number}}"
+    "openLabel": "Ouvrir le dossier {{number}}",
+    "cards": {
+      "label": "Filtrer les dossiers par statut",
+      "all": "Tous",
+      "ouvert": "Ouverts",
+      "facture": "Facturés",
+      "annule": "Annulés"
+    }
   },
   "fileDetail": {
     "notFound": "Dossier introuvable",
@@ -482,5 +495,271 @@
   "bookingFile": {
     "open": "Ouvrir un dossier",
     "openHint": "Dossier de facturation DEB rattaché à ce booking"
+  },
+  "invoiceStatuses": {
+    "emise": "Émise",
+    "annulee": "Annulée"
+  },
+  "invoiceKinds": {
+    "principale": "Facture",
+    "complement_debours": "Complément de débours"
+  },
+  "specimen": "Spécimen",
+  "invoices": {
+    "title": "Factures",
+    "subtitle": "Factures émises sur les dossiers DEB ; spécimens SPC avant le démarrage de la facturation.",
+    "count_one": "{{count}} facture",
+    "count_other": "{{count}} factures",
+    "searchPlaceholder": "N° de facture, n° DEB, client…",
+    "listLabel": "Liste des factures",
+    "loading": "Chargement des factures",
+    "empty": "Aucune facture",
+    "emptyFiltered": "Aucune facture ne correspond à ces filtres.",
+    "emptyText": "Aucune facture n’a encore été émise. Une facture s’émet depuis la fiche d’un dossier.",
+    "filters": {
+      "kind": "Sorte",
+      "allKinds": "Toutes les sortes",
+      "series": "Série",
+      "allSeries": "Toutes les séries",
+      "real": "Factures réelles (FAC)",
+      "specimens": "Spécimens (SPC)"
+    },
+    "columns": {
+      "number": "N° de facture",
+      "client": "Client",
+      "file": "Dossier",
+      "issuedOn": "Émise le",
+      "total": "Total",
+      "net": "Net à payer",
+      "status": "Statut"
+    },
+    "openLabel": "Ouvrir la facture {{number}}",
+    "cards": {
+      "label": "Filtrer les factures par statut",
+      "all": "Toutes",
+      "emise": "Émises",
+      "annulee": "Annulées"
+    }
+  },
+  "invoiceDetail": {
+    "notFound": "Facture introuvable",
+    "notFoundText": "Cette facture n’existe pas ou l’adresse est incorrecte.",
+    "backToList": "Retour à la liste",
+    "loading": "Chargement de la facture",
+    "issuedOn": "Émise le {{date}}",
+    "issuedBy": "par {{name}}",
+    "file": "Dossier {{number}}",
+    "specimenBanner": "Spécimen — sans valeur",
+    "specimenText": "Facture d’essai émise avant le démarrage de la facturation ({{date}}). Elle a sa propre série de numéros (SPC) et n’a aucune valeur.",
+    "exampleIdentity": "Émise avec l’identité légale d’exemple de SOBRO (valeurs à compléter dans les Paramètres).",
+    "cancelledBanner": "Facture annulée le {{date}}",
+    "cancelledBy": "par {{name}}",
+    "download": "Télécharger le PDF",
+    "downloading": "Téléchargement…",
+    "print": "Imprimer",
+    "printing": "Préparation…",
+    "downloadAria": "Télécharger la facture {{number}} en PDF",
+    "printAria": "Imprimer la facture {{number}}",
+    "cancel": "Annuler la facture",
+    "cancelTitle": "Annuler la facture {{number}} ?",
+    "cancelText": "L’annulation est définitive : le numéro reste attribué et visible. Les lignes facturées redeviennent modifiables et facturables ; le dossier d’une facture principale redevient ouvert.",
+    "cancelReason": "Motif d’annulation",
+    "cancelled": "Facture {{number}} annulée.",
+    "client": "Client",
+    "clientCode": "Code client",
+    "niu": "NIU",
+    "rccm": "RCCM",
+    "cni": "N° de CNI",
+    "services": "Prestations",
+    "outlays": "Débours",
+    "cautions": "Cautions",
+    "columns": {
+      "label": "Désignation",
+      "quantity": "Qté",
+      "unitPrice": "Prix unitaire HT",
+      "amount": "Montant",
+      "thirdParty": "Tiers payé",
+      "receipt": "Pièce justificative"
+    },
+    "totals": {
+      "title": "Montants",
+      "servicesHt": "Prestations HT",
+      "vat": "TVA {{rate}} %",
+      "servicesTtc": "Prestations TTC",
+      "outlays": "Débours",
+      "cautions": "Cautions",
+      "gross": "Total de la facture",
+      "provisions": "Provisions reçues",
+      "net": "Net à payer",
+      "refund": "À rembourser au client"
+    },
+    "frozenNote": "Montants, taux de TVA et identités figés à l’émission : la facture ne change plus.",
+    "settlement": {
+      "title": "Règlement du dossier",
+      "scope": "Toutes les factures du dossier {{number}}.",
+      "booking": "Booking",
+      "noBooking": "Sans booking",
+      "invoiced": "Facturé",
+      "received": "Encaissé",
+      "balance": "Reste à régler",
+      "refundDue": "À rembourser au client",
+      "nothing": "Rien à régler.",
+      "open": "Voir les encaissements du dossier"
+    }
+  },
+  "issue": {
+    "button": "Émettre la facture",
+    "buttonComplement": "Émettre un complément",
+    "title": "Émettre la facture du dossier {{number}}",
+    "titleComplement": "Facture complémentaire de débours — {{number}}",
+    "loading": "Préparation de l’aperçu",
+    "specimen": "Mode test : ce sera un spécimen (série SPC), sans valeur, jusqu’au démarrage de la facturation le {{date}}.",
+    "real": "Facture réelle (série FAC) : son numéro est définitif ; une erreur se corrige par une annulation motivée.",
+    "client": "Adressée à {{name}}",
+    "linesCount_one": "{{count}} ligne facturée",
+    "linesCount_other": "{{count}} lignes facturées",
+    "blockersTitle": "Émission impossible pour l’instant",
+    "unjustified_one": "{{count}} ligne sans pièce justificative :",
+    "unjustified_other": "{{count}} lignes sans pièce justificative :",
+    "unjustifiedHint": "Justifiez-les ou retirez-les du dossier.",
+    "noLines": "Aucune ligne à facturer.",
+    "noLinesComplement": "Aucun débours ni caution à facturer en complément : ajoutez-les au dossier d’abord.",
+    "clientIdentity": "Identité légale du client incomplète : {{required}} requis pour un client « {{category}} ».",
+    "requiredCompany": "NIU et RCCM",
+    "requiredPerson": "numéro de CNI",
+    "completeClient": "Compléter la fiche du client",
+    "exampleTitle": "Identité légale de SOBRO encore d’exemple",
+    "exampleText": "Le NIU, le RCCM et la banque de SOBRO sont encore des valeurs d’exemple : ils figureront tels quels sur la facture. Un administrateur peut les saisir dans les Paramètres.",
+    "exampleConfirm": "J’ai compris : émettre quand même avec ces valeurs",
+    "exampleRequired": "Cochez la case pour confirmer l’émission.",
+    "confirm": "Émettre la facture",
+    "confirmSpecimen": "Émettre le spécimen",
+    "issuing": "Émission…",
+    "close": "Fermer",
+    "retry": "Réessayer",
+    "issued": "Facture {{number}} émise."
+  },
+  "fileInvoices": {
+    "title": "Factures du dossier",
+    "none": "Aucune facture émise pour ce dossier.",
+    "open": "Ouvrir la facture {{number}}",
+    "invoicedLine": "Facturée · {{number}}",
+    "complementHint": "Dossier facturé : ajoutez ici les débours et cautions arrivés après la facture, puis émettez une facture complémentaire.",
+    "lockedHint": "Ligne facturée : elle ne change plus."
+  },
+  "verifyInvoice": {
+    "loading": "Vérification en cours",
+    "validTitle": "Facture authentique",
+    "validText": "Cette facture a bien été émise par {{issuer}} et reste valable.",
+    "specimenTitle": "Spécimen sans valeur",
+    "specimenText": "Ce document est une facture d’essai émise avant le démarrage de la facturation : il n’a aucune valeur.",
+    "cancelledTitle": "Facture annulée",
+    "cancelledText": "Cette facture a été émise puis annulée : elle n’est plus valable.",
+    "invalidTitle": "Facture introuvable",
+    "invalidText": "Aucune facture ne correspond à ce numéro et à ce code. Le document est peut-être falsifié.",
+    "networkTitle": "Vérification impossible",
+    "networkText": "Le service ne répond pas. Réessayez dans un instant.",
+    "retry": "Réessayer",
+    "number": "N° de facture",
+    "kind": "Sorte",
+    "client": "Client",
+    "file": "Dossier",
+    "issued": "Émise le",
+    "cancelledOn": "Annulée le",
+    "total": "Total de la facture",
+    "net": "Net à payer",
+    "footer": "Seuls le numéro et le code imprimés sur la facture permettent cette vérification."
+  },
+  "filterCards": {
+    "name": "{{label}} : {{count}}",
+    "nameShare": "{{label}} : {{count}} ({{hint}})",
+    "share": "{{percent}} % du total",
+    "loading": "{{label}} : chargement…",
+    "unavailable": "{{label}} : indisponible"
+  },
+  "paymentStatuses": {
+    "a_regler": "À régler",
+    "partiel": "Partiellement réglé",
+    "solde": "Soldé",
+    "a_rembourser": "À rembourser"
+  },
+  "receiptKinds": {
+    "provision": "Provision",
+    "reglement": "Règlement",
+    "remboursement": "Remboursement"
+  },
+  "paymentMethods": {
+    "especes": "Espèces",
+    "virement": "Virement",
+    "cheque": "Chèque",
+    "mobile_money": "Mobile money"
+  },
+  "receipts": {
+    "title": "Encaissements",
+    "hint": "L’argent reçu du client pour ce dossier. Rien n’est écrit dans la caisse : c’est un suivi de créance.",
+    "add": "Enregistrer un encaissement",
+    "empty": "Aucun encaissement pour ce dossier.",
+    "by": "saisi par {{name}}",
+    "summary": {
+      "invoiced": "Facturé",
+      "received": "Encaissé",
+      "balance": "Reste à régler",
+      "refundDue": "À rembourser au client",
+      "notInvoiced": "Ce dossier n’est pas encore facturé : sa situation de paiement apparaîtra avec la facture.",
+      "openWithProvisions": "Ce dossier n’est pas encore facturé. Provisions reçues : {{amount}}, déduites de la facture à l’émission."
+    },
+    "reversedBadge": "Annulé",
+    "reversedOn": "Annulé le {{date}} par {{name}} : {{reason}}",
+    "reverse": "Annuler",
+    "reverseLabel": "Annuler le {{kind}} de {{amount}} du {{date}}",
+    "reverseTitle": "Annuler cet encaissement ?",
+    "reverseText": "L’encaissement reste visible, barré, avec son motif. La situation de paiement du dossier est recalculée. Cette action est définitive.",
+    "reverseReason": "Motif de l’annulation",
+    "reversed": "Encaissement annulé.",
+    "dialog": {
+      "title": "Enregistrer un encaissement",
+      "description": "Dossier {{number}} · {{client}}.",
+      "kind": "Type",
+      "kindRequired": "Choisissez le type d’encaissement.",
+      "kindHint": {
+        "provision": "Acompte reçu : il se déduit de la facture principale émise ensuite.",
+        "reglement": "Paiement d’une facture émise.",
+        "remboursement": "Argent rendu au client, au plus le trop-perçu ({{max}})."
+      },
+      "amount": "Montant (FCFA)",
+      "amountInvalid": "Saisissez un montant entier de francs CFA, supérieur à zéro.",
+      "amountMax": "Le remboursement ne peut dépasser {{max}}.",
+      "date": "Date de l’encaissement",
+      "dateRequired": "La date de l’encaissement est requise.",
+      "dateFuture": "La date ne peut pas être dans le futur.",
+      "method": "Mode de paiement",
+      "methodPlaceholder": "Choisir…",
+      "methodRequired": "Choisissez le mode de paiement.",
+      "reference": "Référence",
+      "referenceHint": "N° de virement, de chèque ou de transaction. Facultatif en espèces.",
+      "referenceRequired": "La référence est requise hors espèces.",
+      "note": "Note",
+      "save": "Enregistrer",
+      "saved": "{{kind}} de {{amount}} enregistré."
+    }
+  },
+  "related": {
+    "title": "Dossiers de facturation",
+    "loading": "Chargement des dossiers",
+    "opened_one": "{{count}} ouvert",
+    "opened_other": "{{count}} ouverts",
+    "invoiced_one": "{{count}} facturé",
+    "invoiced_other": "{{count}} facturés",
+    "cancelled_one": "{{count}} annulé",
+    "cancelled_other": "{{count}} annulés",
+    "toCollect": "Reste à encaisser",
+    "toRefund": "À rembourser",
+    "figureName": "{{label}} : {{value}}",
+    "openedOn": "Ouvert le {{date}}",
+    "booking": "Booking {{number}}",
+    "seeAll_one": "Voir le dossier",
+    "seeAll_other": "Voir les {{count}} dossiers",
+    "new": "Nouveau dossier",
+    "emptyBooking": "Aucun dossier de facturation pour ce booking."
   }
 }
