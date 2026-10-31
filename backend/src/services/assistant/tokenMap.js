@@ -23,6 +23,8 @@ const ENTITY_PAGES = {
 };
 
 const TOKEN_PATTERN = /\[[A-Z]+_?\d+\]/g;
+// Un montant rendu porte déjà « FCFA » : l'unité que le modèle écrit après le jeton est retirée.
+const CURRENCY_AFTER = /\s*(?:F\s?CFA|XAF|francs?\s+CFA)\b/iy;
 
 function formatEntry(entry, lang) {
   const locale = LOCALES[lang] || LOCALES.fr;
@@ -114,6 +116,10 @@ class TokenMap {
       if (page && entry.id != null) part.href = `${page}${entry.id}`;
       parts.push(part);
       last = match.index + match[0].length;
+      if (entry.kind === 'M') {
+        CURRENCY_AFTER.lastIndex = last;
+        if (CURRENCY_AFTER.test(text)) last = CURRENCY_AFTER.lastIndex;
+      }
     }
     if (last < text.length) parts.push({ type: 'text', text: text.slice(last) });
     return parts;

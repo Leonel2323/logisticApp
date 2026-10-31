@@ -222,6 +222,12 @@ describe('catalogue des fonctions', () => {
     expect(result.stats).toBeUndefined();
   });
 
+  it('accepts a token the model wrote without its brackets', async () => {
+    const { call, calls } = fakeCall();
+    await runTool('bookings', { statut: 'retard', client: 'CLIENT_1' }, { user: user('operator'), call, tm: knownEntities(), today: TODAY });
+    expect(calls[0].query.client_id).toBe(308);
+  });
+
   it('gives a container the client of its booking when it has none of its own', async () => {
     const { call } = fakeCall();
     const tm = knownEntities();

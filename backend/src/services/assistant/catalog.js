@@ -18,7 +18,13 @@ const { ToolError } = require('./internalApi');
 
 // ─── Paramètres ───
 
-const tokenOf = (kind) => Joi.string().pattern(new RegExp(`^\\[${kind}_\\d+\\]$`)).messages({ 'string.pattern.base': `Référence ${kind} attendue.` });
+// Le modèle oublie parfois les crochets (« CLIENT_1 ») : le jeton est rétabli avant le contrôle.
+const tokenOf = (kind) =>
+  Joi.string()
+    .trim()
+    .replace(new RegExp(`^${kind}_(\\d+)$`), `[${kind}_$1]`)
+    .pattern(new RegExp(`^\\[${kind}_\\d+\\]$`))
+    .messages({ 'string.pattern.base': `Référence ${kind} attendue.` });
 const day = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/);
 
 const tokenParam = (kind, description) => ({ type: 'string', description: `${description} Jeton [${kind}_n] de la question, jamais un nom.` });

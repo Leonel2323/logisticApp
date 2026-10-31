@@ -3,6 +3,10 @@ méthode `step` : ni Express ni l'interface ne changent.
 
 Le tour du modèle (`provider_turn`) est renvoyé à Express tel quel, puis réinjecté sans modification à l'étape
 suivante : il porte les signatures de raisonnement que Gemini exige de retrouver intactes.
+
+L'offre gratuite sature souvent (503 « forte demande », réponses de près d'une minute) : un modèle saturé, à
+quota épuisé ou trop lent cède la place au modèle de secours. Une requête refusée (clé, modèle, contenu) ne
+change pas de modèle : l'erreur viendrait aussi du second.
 """
 
 from typing import Any
@@ -20,6 +24,10 @@ class ProviderQuotaError(Exception):
 
 class ProviderUnavailableError(Exception):
     """Fournisseur injoignable, clé ou modèle refusés, réponse inexploitable."""
+
+
+class ProviderSaturatedError(ProviderUnavailableError):
+    """Modèle surchargé ou trop lent : le modèle de secours peut répondre."""
 
 
 def _declaration(tool) -> dict[str, Any]:
@@ -70,25 +78,42 @@ def parse_response(body: dict[str, Any]) -> dict[str, Any]:
 
 
 class GeminiProvider:
-    def __init__(self, api_key: str, model: str, timeout_seconds: float, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        timeout_seconds: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+        fallback: str | None = None,
+    ):
         self._api_key = api_key
-        self._model = model
+        self._models = [model] + ([fallback] if fallback and fallback != model else [])
         self._timeout = timeout_seconds
         self._transport = transport
 
     async def step(self, request: StepRequest, system: str) -> dict[str, Any]:
         payload = build_request(request, system)
+        for model in self._models[:-1]:
+            try:
+                return await self._generate(model, payload)
+            except (ProviderQuotaError, ProviderSaturatedError):
+                continue
+        return await self._generate(self._models[-1], payload)
+
+    async def _generate(self, model: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
                 response = await client.post(
-                    API_URL.format(model=self._model),
+                    API_URL.format(model=model),
                     headers={"x-goog-api-key": self._api_key, "content-type": "application/json"},
                     json=payload,
                 )
         except httpx.HTTPError as err:
-            raise ProviderUnavailableError(type(err).__name__) from err
+            raise ProviderSaturatedError(type(err).__name__) from err
         if response.status_code == 429:
             raise ProviderQuotaError()
+        if response.status_code >= 500:
+            raise ProviderSaturatedError(f"Gemini : HTTP {response.status_code}")
         if response.status_code >= 400:
             # Jamais le corps de la requête dans les journaux : seulement le code.
             raise ProviderUnavailableError(f"Gemini : HTTP {response.status_code}")

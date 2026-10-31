@@ -27,6 +27,7 @@ def environment(monkeypatch):
     monkeypatch.setenv("ASSISTANT_SHARED_SECRET", SECRET)
     monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
     yield
     app.dependency_overrides.clear()
 
@@ -67,7 +68,7 @@ def test_refuses_everything_when_the_server_has_no_secret(monkeypatch):
 
 def test_health_reports_the_configuration_without_calling_gemini(monkeypatch):
     body = client.get("/chat/health", headers=HEADERS).json()
-    assert body == {"status": "ok", "model": "gemini-3.8-flash"}
+    assert body == {"status": "ok", "model": "gemini-3.5-flash-lite", "fallback": "gemini-3.1-flash-lite"}
     monkeypatch.delenv("GEMINI_API_KEY")
     assert client.get("/chat/health", headers=HEADERS).json()["status"] == "non_configure"
 
@@ -202,3 +203,69 @@ async def test_network_failure_is_unavailable():
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+# ─── Modèle de secours ───
+
+
+def gemini_with_fallback(handler):
+    return GeminiProvider("cle-de-test", "modele-principal", 5, transport=httpx.MockTransport(handler), fallback="modele-secours")
+
+
+def answer_with(text):
+    content = {"role": "model", "parts": [{"functionCall": {"name": "rediger_reponse", "args": {"texte": text}}}]}
+    return httpx.Response(200, json={"candidates": [{"content": content}]})
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failure", [httpx.Response(503, json={}), httpx.Response(429, json={}), httpx.ReadTimeout("lent")])
+async def test_switches_to_the_fallback_model_when_the_first_is_saturated(failure):
+    models = []
+
+    def handler(request):
+        models.append(request.url.path.split("/")[-1].split(":")[0])
+        if models[-1] == "modele-principal":
+            if isinstance(failure, Exception):
+                raise failure
+            return failure
+        return answer_with("[N1]")
+
+    out = await gemini_with_fallback(handler).step(full_request(), "S")
+    assert models == ["modele-principal", "modele-secours"]
+    assert out["calls"][0]["args"] == {"texte": "[N1]"}
+
+
+@pytest.mark.anyio
+async def test_does_not_switch_model_for_a_rejected_request():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(400, json={})
+
+    with pytest.raises(ProviderUnavailableError):
+        await gemini_with_fallback(handler).step(full_request(), "S")
+    assert len(calls) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("last, error", [(503, ProviderUnavailableError), (429, ProviderQuotaError)])
+async def test_reports_the_fallback_failure_when_both_models_fail(last, error):
+    statuses = iter([503, last])
+
+    with pytest.raises(error):
+        await gemini_with_fallback(lambda request: httpx.Response(next(statuses), json={})).step(full_request(), "S")
+
+
+def test_fast_flash_lite_models_by_default_and_both_can_be_changed(monkeypatch):
+    from app.services.chat.settings import get_settings
+
+    defaults = get_settings()
+    assert (defaults.model, defaults.fallback_model) == ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+    # Deux tentatives tiennent dans le délai d'Express (30 s).
+    assert defaults.timeout_seconds * 2 < 30
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "")
+    custom = get_settings()
+    assert (custom.model, custom.fallback_model) == ("gemini-3.8-flash", None)
+    assert client.get("/chat/health", headers=HEADERS).json() == {"status": "ok", "model": "gemini-3.8-flash", "fallback": None}

@@ -46,6 +46,14 @@ describe('TokenMap', () => {
     expect(plain(en)).toBe('35,400 FCFA · 1,234 · 31/10/2026 · 30/10/2026 at 13:24');
   });
 
+  it('writes the currency once, even when the model repeats it after an amount', () => {
+    const tm = new TokenMap();
+    tm.value('M', 35400);
+    const text = (lang) => plain(tm.render('Reste : [M1] FCFA, soit [M1] F CFA ou [M1] xaf ; [M1].', lang).map((p) => p.text).join(''));
+    expect(text('fr')).toBe('Reste : 35 400 FCFA, soit 35 400 FCFA ou 35 400 FCFA ; 35 400 FCFA.');
+    expect(text('en')).toBe('Reste : 35,400 FCFA, soit 35,400 FCFA ou 35,400 FCFA ; 35,400 FCFA.');
+  });
+
   it('links an entity to its page when its id is known', () => {
     const tm = new TokenMap();
     tm.entity('CLIENT', 308, 'Hauts Plateaux Agro SARL');

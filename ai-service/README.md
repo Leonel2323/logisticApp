@@ -31,7 +31,8 @@ Variables (`ai-service/.env`, jamais commité) :
 | Variable | Rôle |
 |---|---|
 | `GEMINI_API_KEY` | clé gratuite créée dans Google AI Studio |
-| `GEMINI_MODEL` | `gemini-3.8-flash` par défaut |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` par défaut (rapide sur l'offre gratuite) |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.1-flash-lite` par défaut, essayé si le premier est saturé (503, 429, délai de 12 s) ; vide = aucun |
 | `ASSISTANT_SHARED_SECRET` | même valeur que dans `backend/.env` |
 
 Tests : `../.venv/Scripts/python -m pytest -q` (depuis `ai-service/`).

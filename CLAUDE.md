@@ -82,8 +82,8 @@ Conception complète : page « Assistant de consultation FORTRANS »
 production) ; pas de LangChain, pgvector ni RAG ; historique conservé ; transfert de données
 hors du Cameroun accepté sous réserve d'un juriste (loi n° 2024/017).
 
-**État** : code, tests et migration faits. Reste : créer la clé gratuite dans Google AI Studio
-(`GEMINI_API_KEY` de `ai-service/.env`), essai réel des questions, puis Render. Sans clé, l'assistant
+**État** : code, tests et migration faits ; clé créée et essai réel fait le 2026-10-31 (9 questions : données,
+refus hors sujet et écriture, anglais). Reste : Render. Sans clé, l'assistant
 affiche « Non configuré » et les questions rapides fonctionnent.
 
 - **Accès** : mascotte robot flottante en bas à droite (`AssistantLauncher`), qui s'agite à l'approche du pointeur ; plus d'entrée dans le menu.
@@ -112,7 +112,8 @@ affiche « Non configuré » et les questions rapides fonctionnent.
   rapides sans Gemini, non enregistrées. États de connexion visibles (réveil Render).
 - **Historique** : migration `20261106000001` (`assistant_conversations`, `assistant_messages`,
   `assistant_usage`, RLS) ; 90 jours, lu par la personne seule, effaçable (une ou toutes).
-- **Variables** : `ai-service/.env` → `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.8-flash`),
+- **Variables** : `ai-service/.env` → `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.5-flash-lite`), `GEMINI_FALLBACK_MODEL` (`gemini-3.1-flash-lite`, essayé si le premier
+  est saturé : 503, 429 ou 12 s sans réponse ; le 2026-10-31, `gemini-3.8-flash` gratuit mettait jusqu'à 60 s ou refusait),
   `ASSISTANT_SHARED_SECRET` ; `backend/.env` → même `ASSISTANT_SHARED_SECRET`,
   `ASSISTANT_BRAIN_URL` (sinon `AI_SERVICE_URL`), quotas facultatifs. Jamais de clé côté frontend.
 - **Tests** : Jest et Vitest comme ailleurs ; ChatBrain : `cd ai-service && ../.venv/Scripts/python -m pytest -q`.

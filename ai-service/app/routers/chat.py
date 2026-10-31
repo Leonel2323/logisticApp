@@ -32,13 +32,13 @@ def require_secret(
 def get_provider(settings: Settings = Depends(require_secret)):
     if not settings.configured:
         return None
-    return GeminiProvider(settings.api_key, settings.model, settings.timeout_seconds)
+    return GeminiProvider(settings.api_key, settings.model, settings.timeout_seconds, fallback=settings.fallback_model)
 
 
 @router.get("/health")
 async def health(settings: Settings = Depends(require_secret)):
     # Aucun appel à Gemini ici : l'état ne consomme pas le quota.
-    return {"status": "ok" if settings.configured else "non_configure", "model": settings.model}
+    return {"status": "ok" if settings.configured else "non_configure", "model": settings.model, "fallback": settings.fallback_model}
 
 
 @router.post("/step", response_model=StepResponse)
