@@ -12,6 +12,9 @@ export const DASHBOARD_KEY = ['dashboard'];
 
 export function createQueryClient() {
   const queryClient = new QueryClient({
+    // Une page déjà vue s'affiche aussitôt depuis le cache (30 s) au lieu de rechargement systématique ; les écritures
+    // invalident ce qu'elles touchent, et chaque requête peut fixer sa propre fraîcheur.
+    defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
     mutationCache: new MutationCache({
       onSuccess: (_data, _variables, _context, mutation) => {
         // État de lecture des notifications (déjà à jour) ou action sans écriture métier (export).

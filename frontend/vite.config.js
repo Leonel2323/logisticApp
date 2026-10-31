@@ -3,6 +3,20 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Bibliothèques rarement modifiées dans leur propre fichier : elles restent en cache entre deux livraisons.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[/](react|react-dom|react-router|react-router-dom|scheduler)[/]/, priority: 20 },
+            { name: 'query', test: /node_modules[/]@tanstack[/]/, priority: 15 },
+            { name: 'vendor', test: /node_modules/, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
   },

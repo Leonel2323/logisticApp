@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { initials, roleLabel } from '../utils/access';
 import ErrorBoundary from './ErrorBoundary';
+import Loader from './Loader';
+import AssistantLauncher from './assistant/AssistantLauncher';
 import AssistantPanel from './assistant/AssistantPanel';
 import {
-  AssistantIcon,
   BellIcon,
   BuildingIcon,
   CalendarIcon,
@@ -171,40 +172,6 @@ function NotificationBell({ unreadCount }) {
   );
 }
 
-// Assistant de consultation : bouton-icône dans la barre du haut (mobile), élément du bas de la barre latérale
-// (grand écran, infobulle quand le rail est réduit). Le nom visible reste le nom accessible.
-function AssistantButton({ open, onOpen, sidebar = false, collapsed = false }) {
-  const { t } = useTranslation('assistant');
-  if (sidebar) {
-    return (
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={onOpen}
-        className={`group relative flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg text-left text-sm font-medium text-slate-200 transition-colors hover:bg-white/5 hover:text-white ${
-          collapsed ? 'justify-center' : 'px-3'
-        } ${FOCUS_RING}`}
-      >
-        <AssistantIcon className="h-5 w-5" />
-        <ItemLabel collapsed={collapsed}>{t('title')}</ItemLabel>
-      </button>
-    );
-  }
-  return (
-    <button
-      type="button"
-      aria-label={t('open')}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={onOpen}
-      className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${FOCUS_RING}`}
-    >
-      <AssistantIcon className="h-5 w-5" />
-    </button>
-  );
-}
-
 /** Survol ou focus dans le rail : place l'infobulle à la hauteur du milieu de l'élément visé. */
 function placeRailTooltip(event) {
   const item = event.target.closest?.('.group');
@@ -330,8 +297,7 @@ function PageLoadingBar() {
 }
 
 /** Nom de l'application : ramène au tableau de bord (avec la période choisie). */
-// `short` : barre du haut sur petit écran, « Logistics » laisse la place aux boutons (assistant, cloche, profil).
-function Brand({ collapsed = false, compact = false, short = false }) {
+function Brand({ collapsed = false, compact = false }) {
   const { t } = useTranslation('nav');
   return (
     <Link
@@ -347,7 +313,7 @@ function Brand({ collapsed = false, compact = false, short = false }) {
       </span>
       {!collapsed && (
         <span className={`min-w-0 truncate font-semibold tracking-tight ${compact ? 'text-base' : 'text-[15px]'}`}>
-          FORTRANS <span className={`font-normal text-slate-400 ${short ? 'max-sm:hidden' : ''}`}>Logistics</span>
+          FORTRANS <span className={`font-normal text-slate-400`}>Logistics</span>
         </span>
       )}
     </Link>
@@ -575,7 +541,6 @@ export default function Layout() {
           <NavGroups groups={visibleGroups} collapsed={collapsed} closedGroups={closedGroups} onToggleGroup={toggleGroup} />
         </nav>
         <div className="space-y-1 border-t border-white/10 p-2">
-          {canAsk && <AssistantButton sidebar collapsed={collapsed} open={assistantOpen} onOpen={openAssistant} />}
           <button
             type="button"
             onClick={toggleCollapsed}
@@ -608,9 +573,8 @@ export default function Layout() {
             <MenuIcon />
           </button>
           <div className="min-w-0 flex-1">
-            <Brand compact short={canAsk} />
+            <Brand compact />
           </div>
-          {canAsk && <AssistantButton open={assistantOpen} onOpen={openAssistant} />}
           <NotificationBell unreadCount={unreadCount} />
           <NavLink
             to="/profil"
@@ -630,11 +594,13 @@ export default function Layout() {
           id={MAIN_ID}
           ref={mainRef}
           tabIndex={-1}
-          className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
+          className={`min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8 ${canAsk ? 'pb-24 lg:pb-24' : ''}`}
         >
           {/* Une erreur de rendu reste dans la page ; changer de page la réinitialise. */}
           <ErrorBoundary resetKey={location.pathname}>
-            <Outlet />
+            <Suspense fallback={<Loader inline />}>
+              <Outlet />
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>
@@ -678,6 +644,7 @@ export default function Layout() {
         </div>
       )}
 
+      {canAsk && <AssistantLauncher open={assistantOpen} onOpen={openAssistant} />}
       {canAsk && <AssistantPanel open={assistantOpen} onClose={closeAssistant} />}
     </div>
   );

@@ -65,7 +65,8 @@ function renderAt(path) {
   );
 }
 
-const pageTitle = () => screen.getByRole('heading', { level: 1 }).textContent;
+// Les pages sont chargées à la demande : le titre apparaît après le chargement du morceau.
+const pageTitle = async () => (await screen.findByRole('heading', { level: 1 })).textContent;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -86,137 +87,137 @@ describe('aiguillage et gardes', () => {
     ['/profil', 'Mon profil'],
     ['/notifications', 'Notifications'],
     ['/dashboard', 'Tableau de bord'],
-  ])('le lecteur ouvre %s', (path, title) => {
+  ])('le lecteur ouvre %s', async (path, title) => {
     renderAt(path);
 
-    expect(pageTitle()).toBe(title);
+    expect(await pageTitle()).toBe(title);
   });
 
   it.each([['/bookings/new'], ['/bookings/103/edit'], ['/containers/new'], ['/containers/501/edit'], ['/vehicles/new'], ['/vehicles/7/edit'], ['/drivers/new'], ['/drivers/4/edit'], ['/import'], ['/admin/users']])(
     'le lecteur reçoit « Accès refusé » sur %s',
-    (path) => {
+    async (path) => {
       renderAt(path);
 
-      expect(pageTitle()).toBe('Accès refusé');
+      expect(await pageTitle()).toBe('Accès refusé');
     }
   );
 
-  it('« /containers/new » ouvre la création, jamais la fiche d’un conteneur « new »', () => {
+  it('« /containers/new » ouvre la création, jamais la fiche d’un conteneur « new »', async () => {
     asUser([...VIEWER, 'containers:create']);
     renderAt('/containers/new');
 
-    expect(pageTitle()).toBe('Nouveau conteneur');
+    expect(await pageTitle()).toBe('Nouveau conteneur');
   });
 
-  it('un opérateur ouvre la modification d’un conteneur (la page vérifie ensuite la propriété)', () => {
+  it('un opérateur ouvre la modification d’un conteneur (la page vérifie ensuite la propriété)', async () => {
     asUser([...VIEWER, 'containers:update']);
     renderAt('/containers/501/edit');
 
-    expect(pageTitle()).toBe('Modifier conteneur');
+    expect(await pageTitle()).toBe('Modifier conteneur');
   });
 
-  it('« /vehicles/new » ouvre la création, jamais la fiche d’un véhicule « new »', () => {
+  it('« /vehicles/new » ouvre la création, jamais la fiche d’un véhicule « new »', async () => {
     asUser([...VIEWER, 'vehicles:create']);
     renderAt('/vehicles/new');
 
-    expect(pageTitle()).toBe('Nouveau véhicule');
+    expect(await pageTitle()).toBe('Nouveau véhicule');
   });
 
-  it('la modification d’un véhicule exige vehicles:update', () => {
+  it('la modification d’un véhicule exige vehicles:update', async () => {
     asUser([...VIEWER, 'vehicles:update']);
     renderAt('/vehicles/7/edit');
 
-    expect(pageTitle()).toBe('Modifier véhicule');
+    expect(await pageTitle()).toBe('Modifier véhicule');
   });
 
-  it('« /drivers/new » ouvre la création, jamais la fiche d’un chauffeur « new »', () => {
+  it('« /drivers/new » ouvre la création, jamais la fiche d’un chauffeur « new »', async () => {
     asUser([...VIEWER, 'drivers:create']);
     renderAt('/drivers/new');
 
-    expect(pageTitle()).toBe('Nouveau chauffeur');
+    expect(await pageTitle()).toBe('Nouveau chauffeur');
   });
 
-  it.each([['/fuel'], ['/fuel/31'], ['/fuel/new'], ['/fuel/31/edit']])('module carburant retiré : %s ramène au tableau de bord', (path) => {
+  it.each([['/fuel'], ['/fuel/31'], ['/fuel/new'], ['/fuel/31/edit']])('module carburant retiré : %s ramène au tableau de bord', async (path) => {
     renderAt(path);
 
-    expect(pageTitle()).toBe('Tableau de bord');
+    expect(await pageTitle()).toBe('Tableau de bord');
   });
 
-  it('la modification d’un chauffeur exige drivers:update', () => {
+  it('la modification d’un chauffeur exige drivers:update', async () => {
     asUser([...VIEWER, 'drivers:update']);
     renderAt('/drivers/4/edit');
 
-    expect(pageTitle()).toBe('Modifier chauffeur');
+    expect(await pageTitle()).toBe('Modifier chauffeur');
   });
 
-  it('un superviseur ouvre la liste des comptes (lecture)', () => {
+  it('un superviseur ouvre la liste des comptes (lecture)', async () => {
     asUser([...VIEWER, 'users:read']);
     renderAt('/admin/users');
 
-    expect(pageTitle()).toBe('Comptes utilisateurs');
+    expect(await pageTitle()).toBe('Comptes utilisateurs');
   });
 
-  it('un superviseur délégué ouvre l\'import', () => {
+  it('un superviseur délégué ouvre l\'import', async () => {
     asUser([...VIEWER, 'imports:create']);
     renderAt('/import');
 
-    expect(pageTitle()).toBe('Import de fichiers');
+    expect(await pageTitle()).toBe('Import de fichiers');
   });
 
-  it('la facturation : catalogue et tiers pour qui les lit, paramètres pour les responsables seulement', () => {
+  it('la facturation : catalogue et tiers pour qui les lit, paramètres pour les responsables seulement', async () => {
     asUser([...VIEWER, 'billing_items:read', 'third_parties:read']);
     const { unmount } = renderAt('/facturation/catalogue');
-    expect(pageTitle()).toBe('Catalogue des libellés');
+    expect(await pageTitle()).toBe('Catalogue des libellés');
     unmount();
 
     renderAt('/facturation/parametres');
-    expect(pageTitle()).not.toBe('Paramètres de facturation');
+    expect(await pageTitle()).not.toBe('Paramètres de facturation');
   });
 
-  it('un responsable ouvre les paramètres de facturation et les tiers', () => {
+  it('un responsable ouvre les paramètres de facturation et les tiers', async () => {
     asUser([...VIEWER, 'settings:read', 'third_parties:read']);
     const { unmount } = renderAt('/facturation/parametres');
-    expect(pageTitle()).toBe('Paramètres de facturation');
+    expect(await pageTitle()).toBe('Paramètres de facturation');
     unmount();
 
     renderAt('/facturation/tiers');
-    expect(pageTitle()).toBe('Tiers payés');
+    expect(await pageTitle()).toBe('Tiers payés');
   });
 
-  it('un visiteur non connecté est envoyé vers la connexion', () => {
+  it('un visiteur non connecté est envoyé vers la connexion', async () => {
     asUser([], { isAuthenticated: false, user: null });
     renderAt('/bookings');
 
-    expect(pageTitle()).toBe('Connexion');
+    expect(await pageTitle()).toBe('Connexion');
   });
 
-  it('un mot de passe temporaire mène à l\'écran de changement, sans le menu', () => {
+  it('un mot de passe temporaire mène à l\'écran de changement, sans le menu', async () => {
     asUser(VIEWER, { mustChangePassword: true });
     renderAt('/bookings');
 
-    expect(pageTitle()).toBe('Choisissez votre mot de passe');
+    expect(await pageTitle()).toBe('Choisissez votre mot de passe');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
-  it('une adresse inconnue renvoie au tableau de bord', () => {
+  it('une adresse inconnue renvoie au tableau de bord', async () => {
     renderAt('/nimporte-quoi');
 
-    expect(pageTitle()).toBe('Tableau de bord');
+    expect(await pageTitle()).toBe('Tableau de bord');
   });
 });
 
 describe('racine « / »', () => {
-  it('mène au tableau de bord une fois connecté, à la connexion sinon', () => {
+  it('mène au tableau de bord une fois connecté, à la connexion sinon', async () => {
     const { unmount } = renderAt('/');
-    expect(pageTitle()).toBe('Tableau de bord');
+    expect(await pageTitle()).toBe('Tableau de bord');
     unmount();
 
     asUser([], { isAuthenticated: false, user: null });
     renderAt('/');
-    expect(pageTitle()).toBe('Connexion');
+    expect(await pageTitle()).toBe('Connexion');
   });
 
-  it('attend la vérification de session avant de décider', () => {
+  it('attend la vérification de session avant de décider', async () => {
     asUser([], { isAuthenticated: false, loading: true, user: null });
     renderAt('/');
 
@@ -224,11 +225,11 @@ describe('racine « / »', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
-  it("l'application complète (BrowserRouter) démarre sur la page de l'adresse courante", () => {
+  it("l'application complète (BrowserRouter) démarre sur la page de l'adresse courante", async () => {
     window.history.pushState({}, '', '/profil');
     render(withQueries(<AppRouter />));
 
-    expect(pageTitle()).toBe('Mon profil');
+    expect(await pageTitle()).toBe('Mon profil');
     window.history.pushState({}, '', '/');
   });
 });

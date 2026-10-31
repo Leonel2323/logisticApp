@@ -86,6 +86,7 @@ hors du Cameroun accepté sous réserve d'un juriste (loi n° 2024/017).
 (`GEMINI_API_KEY` de `ai-service/.env`), essai réel des questions, puis Render. Sans clé, l'assistant
 affiche « Non configuré » et les questions rapides fonctionnent.
 
+- **Accès** : mascotte robot flottante en bas à droite (`AssistantLauncher`), qui s'agite à l'approche du pointeur ; plus d'entrée dans le menu.
 - **Rôle** : répondre aux seules questions sur les données opérationnelles et commerciales de
   FORTRANS, en **lecture seule**, avec les droits de la personne connectée ; hors sujet refusé.
 - **Parcours** : React (`components/assistant/`, `hooks/useAssistant.js`) → Express

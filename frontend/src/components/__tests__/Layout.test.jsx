@@ -576,22 +576,22 @@ describe('Layout — assistant', () => {
     expect(assistantButtons()).toHaveLength(0);
   });
 
-  it('shows the assistant at the bottom of the sidebar and as an icon in the mobile top bar', () => {
+  it('shows the assistant as one floating button, not in the menu or the top bar', () => {
     asUser([...ALL, 'assistant:read']);
     renderLayout();
 
     const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
-    expect(within(sidebar).getByRole('button', { name: 'Assistant FORTRANS' })).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Ouvrir l’assistant' })).toBeInTheDocument();
+    expect(within(sidebar).queryByRole('button', { name: /assistant/i })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: /assistant/i })).not.toBeInTheDocument();
+    expect(assistantButtons()).toHaveLength(1);
+    expect(assistantButtons()[0].parentElement).toHaveClass('fixed', 'bottom-4', 'right-4');
   });
 
-  it('opens the assistant panel next to the bell, then gives the focus back on close', async () => {
+  it('opens the assistant panel, then gives the focus back on close', async () => {
     const user = userEvent.setup();
     asUser([...ALL, 'assistant:read']);
     renderLayout();
 
-    // Barre latérale (grand écran) et barre du haut (mobile).
-    expect(assistantButtons()).toHaveLength(2);
     const [button] = assistantButtons();
     expect(button).toHaveAttribute('aria-expanded', 'false');
     await user.click(button);
