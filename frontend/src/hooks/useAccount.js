@@ -41,12 +41,14 @@ export function useUpdateLanguage() {
 
 /** Changement de mot de passe par l'utilisateur : relit le compte (fin du mot de passe temporaire). */
 export function useChangePassword() {
-  const { refreshUser } = useAuth();
+  const { refreshUser, replaceToken } = useAuth();
   const { showToast } = useToast();
 
   return useMutation({
     mutationFn: (data) => unwrapResponse(authService.changePassword(data)),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      // Le serveur ferme les autres sessions ; celle-ci continue avec le jeton qu'il vient d'émettre.
+      if (result?.token) replaceToken(result.token);
       await refreshUser();
       showToast(i18n.t('auth:passwordForm.toast'), 'success');
     },

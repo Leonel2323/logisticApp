@@ -55,9 +55,18 @@ async function runBlocks(blocks, user, period, today, { namespace = '', fresh = 
 /** Heure du plus ancien calcul ; à défaut de bloc (aucun droit), maintenant. */
 const oldest = (times) => (times.length === 0 ? new Date().toISOString() : times.reduce((a, b) => (a < b ? a : b)));
 
+/**
+ * Valeur partagée par plusieurs blocs (ex. seuils des Paramètres), gardée dans le même cache, avec la même
+ * durée et le même « Actualiser » (`fresh`) que les blocs. Des appels simultanés partagent un seul calcul.
+ */
+async function cachedValue(key, load, { fresh = false } = {}) {
+  const { value } = await cache.get(`valeur:${key}`, load, { fresh });
+  return value;
+}
+
 /** Vide le cache (tests, et toute évolution qui devrait être visible tout de suite). */
 function clearCache() {
   cache.clear();
 }
 
-module.exports = { block, runBlocks, oldest, clearCache };
+module.exports = { block, runBlocks, oldest, cachedValue, clearCache };

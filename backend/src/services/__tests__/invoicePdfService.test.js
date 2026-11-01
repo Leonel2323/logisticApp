@@ -3,6 +3,10 @@ const { execFile } = require('child_process');
 const { renderInvoice, buildParties, buildTotals, formatAmount, formatDay, verificationUrl, pdfFileName } = require('../invoicePdfService');
 const { INVOICE_LABELS } = require('../../locales/invoiceDocuments');
 
+// Chaque test rend un PDF puis le relit dans un processus à part : plus de 5 s quand toutes les suites
+// tournent ensemble (faux échecs), sans rapport avec la justesse du rendu.
+jest.setTimeout(30_000);
+
 const line = (position, extra) => ({ id: position, position, quantity: 1, unit_price: null, third_party_name: null, receipt_type: null, receipt_ref: null, receipt_date: null, ...extra });
 
 const INVOICE = {

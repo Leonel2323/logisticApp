@@ -125,6 +125,12 @@ export function AuthProvider({ children }) {
   /** Remplace le compte par une réponse du serveur (ex. PATCH /auth/me). */
   const updateUser = useCallback((fresh) => setUser(fresh), []);
 
+  /** Nouveau jeton de la même session (après un changement de mot de passe, les anciens sont refusés). */
+  const replaceToken = useCallback((fresh) => {
+    localStorage.setItem('token', fresh);
+    setToken(fresh);
+  }, []);
+
   const clearSessionNotice = useCallback(() => setSessionNotice(null), []);
 
   const permissions = user?.permissions ?? NO_PERMISSIONS;
@@ -147,8 +153,9 @@ export function AuthProvider({ children }) {
       logout,
       refreshUser,
       updateUser,
+      replaceToken,
     }),
-    [user, token, loading, permissions, can, sessionNotice, clearSessionNotice, sessionUnavailable, checkSession, login, logout, refreshUser, updateUser]
+    [user, token, loading, permissions, can, sessionNotice, clearSessionNotice, sessionUnavailable, checkSession, login, logout, refreshUser, updateUser, replaceToken]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

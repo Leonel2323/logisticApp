@@ -527,7 +527,8 @@ describe('ExitContainerDialog — envoi', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Valider la sortie' }));
     expect(h.mutate.mock.calls[0][0].data).not.toHaveProperty('assign_driver');
-  });
+    // Quatre listes déroulantes manipulées : plus de 5 s quand toutes les suites tournent ensemble.
+  }, 30_000);
 
   it('confirms the assignment on the success screen', async () => {
     h.mutate.mockImplementation((_variables, { onSuccess }) =>

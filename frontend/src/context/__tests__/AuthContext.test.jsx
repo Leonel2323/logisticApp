@@ -185,6 +185,19 @@ describe('AuthContext — permissions', () => {
     act(() => auth.updateUser({ ...VIEWER, full_name: 'Nouveau Nom' }));
     expect(auth.user.full_name).toBe('Nouveau Nom');
   });
+
+  it('replaceToken keeps the session with the token issued after a password change', async () => {
+    localStorage.setItem('token', 'ancien-jeton');
+    authService.me.mockResolvedValue({ data: { data: VIEWER } });
+    renderProvider();
+    await screen.findByText('connecté : lecteur@example.com');
+
+    act(() => auth.replaceToken('nouveau-jeton'));
+
+    expect(localStorage.getItem('token')).toBe('nouveau-jeton');
+    expect(auth.token).toBe('nouveau-jeton');
+    expect(auth.user).toEqual(VIEWER);
+  });
 });
 
 describe('AuthContext — connexion / déconnexion', () => {

@@ -16,13 +16,14 @@ jest.mock('../../models/userModel', () => ({
 jest.mock('../authService', () => ({
   hashPassword: jest.fn(async (password) => `hash(${password})`),
   comparePassword: jest.fn(),
+  generateToken: jest.fn((account) => `jeton(${account.id},${account.password_hash})`),
 }));
 jest.mock('../currentUserService', () => ({ invalidateUser: jest.fn() }));
 jest.mock('../auditService', () => ({ log: jest.fn() }));
 
 const db = require('../../config/db');
 const userModel = require('../../models/userModel');
-const { comparePassword } = require('../authService');
+const { comparePassword, generateToken } = require('../authService');
 const { invalidateUser } = require('../currentUserService');
 const audit = require('../auditService');
 const userService = require('../userService');
@@ -307,12 +308,17 @@ describe('changePassword', () => {
     comparePassword.mockResolvedValue(true);
     userModel.update.mockResolvedValue(user(4, 'operator', { must_change_password: false }));
 
-    await userService.changePassword(user(4, 'operator'), 'Ancien-mot-2026', 'Nouveau-mot-2026');
+    const result = await userService.changePassword(user(4, 'operator'), 'Ancien-mot-2026', 'Nouveau-mot-2026');
 
     expect(comparePassword).toHaveBeenCalledWith('Ancien-mot-2026', 'hash-actuel');
     expect(userModel.update).toHaveBeenCalledWith(4, { password_hash: 'hash(Nouveau-mot-2026)', must_change_password: false }, 'trx');
     expect(audit.log).toHaveBeenCalledWith({ userId: 4, action: 'user.password_change', resource: 'users', resourceId: 4 }, 'trx');
     expect(invalidateUser).toHaveBeenCalledWith(4);
+    // Les autres sessions tombent ; celle qui vient de changer le mot de passe reçoit un jeton à jour.
+    expect(result.token).toBe('jeton(4,hash(Nouveau-mot-2026))');
+    expect(result.user).toMatchObject({ id: 4 });
+    expect(result.user).not.toHaveProperty('password_hash');
+    expect(generateToken).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a wrong current password (400), without changing anything', async () => {

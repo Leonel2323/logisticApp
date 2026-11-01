@@ -10,6 +10,10 @@ describe('English messages of the DEB files (values kept)', () => {
     );
     expect(en('Le conteneur MSCU1234565 figure déjà dans le dossier DEB2600001.')).toBe('Container MSCU1234565 is already in file DEB2600001.');
     expect(en("Le client #99 n'existe pas.")).toBe('Client #99 does not exist.');
+    expect(en('Le dossier doit être au nom du client du booking ZU1400003.')).toBe('The file must be in the name of the client of booking ZU1400003.');
+    expect(en('Impossible de changer le client de cette réservation : 2 dossier(s) de facturation non annulé(s) sont au nom d’un autre client.')).toBe(
+      'Cannot change the client of this booking: 2 billing file(s) not cancelled are in the name of another client.'
+    );
     expect(en('Impossible de supprimer cette réservation : 2 dossier(s) de facturation non annulé(s).')).toBe(
       'Cannot delete this booking: 2 billing file(s) not cancelled.'
     );

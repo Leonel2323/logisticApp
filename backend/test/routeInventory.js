@@ -6,6 +6,8 @@ const { authenticate } = require('../src/middlewares/authMiddleware');
 // Routes publiques (aucun token).
 const PUBLIC = [
   'GET /health',
+  // Contrôle de l'hébergeur : la base répond-elle ? Aucun détail technique dans la réponse.
+  'GET /health/ready',
   'POST /auth/login',
   // Bon de sortie : lien de partage (jeton de 256 bits) et vérification du QR ; débit limité par IP.
   'GET /public/exit-documents/:token',

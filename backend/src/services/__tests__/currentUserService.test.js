@@ -1,7 +1,8 @@
-jest.mock('../../models/userModel', () => ({ findById: jest.fn() }));
+jest.mock('../../models/userModel', () => ({ findById: jest.fn(), findPasswordHash: jest.fn() }));
 
 const userModel = require('../../models/userModel');
-const { getActiveUser, invalidateUser, clearUserCache, CACHE_TTL_MS } = require('../currentUserService');
+const { getActiveUser, getPasswordStamp, invalidateUser, clearUserCache, CACHE_TTL_MS } = require('../currentUserService');
+const { passwordStamp } = require('../authService');
 
 const ACTIVE = { id: 7, email: 'operateur@example.com', role: 'operator', is_active: true, can_import: false };
 
@@ -66,5 +67,31 @@ describe('getActiveUser', () => {
 
     await expect(getActiveUser(7)).rejects.toThrow('connexion perdue');
     await expect(getActiveUser(7)).resolves.toEqual(ACTIVE);
+  });
+});
+
+describe('getPasswordStamp', () => {
+  it('derives the stamp from the stored hash, cached for 30 s like the account', async () => {
+    userModel.findPasswordHash.mockResolvedValue('hash-1');
+
+    await expect(getPasswordStamp(7)).resolves.toBe(passwordStamp('hash-1'));
+    await getPasswordStamp(7);
+    expect(userModel.findPasswordHash).toHaveBeenCalledTimes(1);
+    now += CACHE_TTL_MS + 1;
+    await getPasswordStamp(7);
+    expect(userModel.findPasswordHash).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidateUser applies a password change at once', async () => {
+    userModel.findPasswordHash.mockResolvedValueOnce('hash-1').mockResolvedValueOnce('hash-2');
+
+    await expect(getPasswordStamp(7)).resolves.toBe(passwordStamp('hash-1'));
+    invalidateUser(7);
+    await expect(getPasswordStamp(7)).resolves.toBe(passwordStamp('hash-2'));
+  });
+
+  it('is null for an unknown account', async () => {
+    userModel.findPasswordHash.mockResolvedValue(undefined);
+    await expect(getPasswordStamp(9)).resolves.toBeNull();
   });
 });

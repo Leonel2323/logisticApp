@@ -226,7 +226,21 @@ async function update(id, data, trx = db) {
       throw conflictError(`Le numéro de booking "${data.booking_number}" est déjà utilisé.`);
     }
   }
-  if (data.client_id) await assertClientExists(data.client_id, trx);
+  if (data.client_id) {
+    await assertClientExists(data.client_id, trx);
+    // Un dossier de facturation rattaché au booking est au nom de son client : le client ne change pas sous lui.
+    const { count: files } = await trx('billing_files')
+      .where({ booking_id: id })
+      .whereNot({ status: 'annule' })
+      .whereNot({ client_id: data.client_id })
+      .count({ count: '*' })
+      .first();
+    if (Number(files) > 0) {
+      throw conflictError(
+        `Impossible de changer le client de cette réservation : ${files} dossier(s) de facturation non annulé(s) sont au nom d’un autre client.`
+      );
+    }
+  }
 
   const [booking] = await trx(TABLE).where({ id }).whereNull('deleted_at').update(data).returning('*');
   if (!booking) return null;

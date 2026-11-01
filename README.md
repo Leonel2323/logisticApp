@@ -89,7 +89,15 @@ de plus.
 
 ## Variables d'environnement
 
-Voir `backend/.env.example` et `ai-service/.env.example`.
+Voir `backend/.env.example` et `ai-service/.env.example`. En production, le backend lit aussi :
+
+| Variable | Rôle |
+|---|---|
+| `NODE_ENV=production` | Active les réglages ci-dessous (hors production : CORS ouvert, aucun proxy, comme en développement) |
+| `CORS_ORIGINS` | Origines du frontend autorisées, séparées par des virgules (à défaut : `APP_PUBLIC_URL`) |
+| `TRUST_PROXY` | Nombre de relais devant l'API (Render : `1`), pour les limites de débit par adresse |
+
+Contrôle de santé pour l'hébergeur : `GET /api/health/ready` (vérifie aussi la base ; `GET /api/health` ne la touche pas).
 
 ## Déploiement
 

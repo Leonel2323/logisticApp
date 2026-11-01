@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const userModel = require('../models/userModel');
-const { hashPassword, comparePassword } = require('./authService');
+const { hashPassword, comparePassword, generateToken } = require('./authService');
 const { invalidateUser } = require('./currentUserService');
 const audit = require('./auditService');
 const { DEFAULT_LANGUAGE } = require('../constants/languages');
@@ -193,7 +193,8 @@ async function changePassword(user, currentPassword, newPassword) {
     return result;
   });
   invalidateUser(user.id);
-  return updated;
+  // Le nouveau hash change l'empreinte des jetons : les autres sessions tombent, celle-ci reçoit un jeton à jour.
+  return { user: updated, token: generateToken({ ...updated, id: user.id, password_hash }) };
 }
 
 module.exports = { listUsers, getStats, getUser, createUser, updateUser, resetPassword, updateProfile, changePassword };

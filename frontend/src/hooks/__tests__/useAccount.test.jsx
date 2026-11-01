@@ -4,15 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { useChangePassword, useUpdateLanguage, useUpdateProfile } from '../useAccount';
 
-const { authService, updateUser, refreshUser, showToast } = vi.hoisted(() => ({
+const { authService, updateUser, refreshUser, replaceToken, showToast } = vi.hoisted(() => ({
   authService: { updateProfile: vi.fn(), changePassword: vi.fn() },
   updateUser: vi.fn(),
   refreshUser: vi.fn(),
+  replaceToken: vi.fn(),
   showToast: vi.fn(),
 }));
 
 vi.mock('../../services/authService', () => authService);
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ updateUser, refreshUser }) }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ updateUser, refreshUser, replaceToken }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 function setup(hook) {
@@ -56,7 +57,21 @@ describe('useChangePassword', () => {
 
     expect(authService.changePassword).toHaveBeenCalledWith({ current_password: 'Ancien-mot-2026', new_password: 'Nouveau-mot-2026' });
     expect(refreshUser).toHaveBeenCalled();
+    expect(replaceToken).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith('Mot de passe modifié.', 'success');
+  });
+
+  it('keeps this session with the new token (the older sessions are closed by the server) before reloading the account', async () => {
+    const order = [];
+    replaceToken.mockImplementation(() => order.push('token'));
+    refreshUser.mockImplementation(async () => order.push('compte'));
+    authService.changePassword.mockResolvedValue({ data: { data: { message: 'Mot de passe modifié.', token: 'jeton.nouveau' } } });
+    const result = setup(() => useChangePassword());
+
+    await act(() => result.current.mutateAsync({ current_password: 'Ancien-mot-2026', new_password: 'Nouveau-mot-2026' }));
+
+    expect(replaceToken).toHaveBeenCalledWith('jeton.nouveau');
+    expect(order).toEqual(['token', 'compte']);
   });
 
   it('keeps the server message and status (e.g. wrong current password)', async () => {

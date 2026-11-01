@@ -53,7 +53,9 @@ Toutes les routes sauf `/health` et `/auth/login` exigent un token JWT :
 Authorization: Bearer <token>
 ```
 
-Le token est obtenu avec [`POST /auth/login`](#post-authlogin) et reste valable 7 jours.
+Le token est obtenu avec [`POST /auth/login`](#post-authlogin) et reste valable 7 jours, sauf si le
+mot de passe du compte change (par la personne ou par une réinitialisation d'un admin) : les tokens émis
+avant sont alors refusés (**401** `"Session expirée : le mot de passe a été changé. Reconnectez-vous."`).
 Il n'y a pas d'inscription publique : les comptes sont créés par un administrateur.
 
 ### Rôles
@@ -234,6 +236,15 @@ Pas d'authentification.
 { "success": true, "data": { "status": "ok" } }
 ```
 
+Ne touche pas la base : le service est en marche.
+
+### `GET /health/ready`
+
+Pas d'authentification. Vérifie aussi que la base répond (3 s au plus) : contrôle de l'hébergeur.
+
+- **200** `{ "status": "ok", "database": "ok" }`
+- **503** `"Base de données injoignable."` (sans détail technique ; la cause est journalisée côté serveur)
+
 ## Auth
 
 ### `POST /auth/login`
@@ -275,7 +286,9 @@ curl -X POST http://localhost:5000/api/auth/login \
 ```
 
 **Erreurs**
-- **401** `"Email ou mot de passe incorrect."` : même message pour un email inconnu et pour un mauvais mot de passe.
+- **401** `"Email ou mot de passe incorrect."` : même message (et même temps de réponse) pour un email inconnu et pour un mauvais mot de passe.
+- **429** `"Trop de tentatives de connexion : patientez quelques minutes, puis réessayez."` : plus de 10 essais
+  sur un même compte, ou plus de 30 depuis une même adresse, en 15 minutes (en-tête `Retry-After`).
 - **403** `"Ce compte est désactivé. Contactez un administrateur."` (seulement si le mot de passe est correct).
 - **400** `"L'email doit être une adresse valide. Le mot de passe est requis."`
 
@@ -352,7 +365,8 @@ changer de mot de passe (`must_change_password` repasse à `false`).
 | `current_password` | string | requis |
 | `new_password` | string | requis, 12 caractères minimum, 72 octets maximum, différent de l'actuel |
 
-**200** `{ "message": "Mot de passe modifié." }`
+**200** `{ "message": "Mot de passe modifié.", "token": "<nouveau token>" }` : les autres sessions du compte
+sont fermées ; celle-ci continue avec le nouveau token, que le client enregistre à la place de l'ancien.
 
 **Erreurs**
 - **400** `"Le mot de passe actuel est incorrect."`
@@ -2750,6 +2764,7 @@ Chiffres et alertes de facturation : [Tableau de bord](#tableau-de-bord) (`GET /
 | Méthode | Route | Rôles | Succès |
 |---|---|---|---|
 | GET | `/health` | public | 200 |
+| GET | `/health/ready` | public | 200 / 503 |
 | POST | `/auth/login` | public | 200 |
 | GET | `/auth/me` | connecté | 200 |
 | GET | `/notifications` | connecté (contenu selon les droits) | 200 |

@@ -11,9 +11,16 @@ const { failure } = require('../utils/apiResponse');
 const MAX_TRACKED = 10000;
 
 /**
- * @param {{ max: number, windowMs: number, message?: string, now?: () => number }} options
+ * @param {{ max: number, windowMs: number, message?: string, now?: () => number, key?: (req) => string }} options
+ *   key : ce qui est compté (par défaut l'adresse IP ; par ex. le compte visé par une connexion).
  */
-function rateLimit({ max, windowMs, message = 'Trop de requêtes : patientez un instant, puis réessayez.', now = Date.now }) {
+function rateLimit({
+  max,
+  windowMs,
+  message = 'Trop de requêtes : patientez un instant, puis réessayez.',
+  now = Date.now,
+  key: keyOf = (req) => req.ip,
+}) {
   const hits = new Map();
 
   function purge(at) {
@@ -25,7 +32,7 @@ function rateLimit({ max, windowMs, message = 'Trop de requêtes : patientez un 
 
   function limiter(req, res, next) {
     const at = now();
-    const key = req.ip || 'inconnue';
+    const key = keyOf(req) || 'inconnue';
     let entry = hits.get(key);
     if (!entry || entry.resetAt <= at) {
       if (!entry && hits.size >= MAX_TRACKED) purge(at);

@@ -30,9 +30,13 @@ const invoiceRoutes = require('./invoiceRoutes');
 const receiptRoutes = require('./receiptRoutes');
 const assistantRoutes = require('./assistantRoutes');
 
+const healthController = require('../controllers/healthController');
+
 const router = express.Router();
 
-router.get('/health', (req, res) => res.json({ success: true, data: { status: 'ok' } }));
+// Santé : /health sans la base (inchangé) ; /health/ready vérifie aussi la base (contrôle de l'hébergeur).
+router.get('/health', healthController.live);
+router.get('/health/ready', healthController.ready);
 
 router.use('/auth', authRoutes);
 router.use('/clients', clientRoutes);

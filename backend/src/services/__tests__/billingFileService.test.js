@@ -82,6 +82,22 @@ describe('create', () => {
     });
   });
 
+  it('refuses a client other than the client of the booking, before consuming a number', async () => {
+    await expect(service.create(ACTOR, { client_id: 8, booking_id: 9, container_ids: [] }, TRX)).rejects.toMatchObject({
+      status: 400,
+      message: 'Le dossier doit être au nom du client du booking ZU1400003.',
+    });
+    expect(counter.next).not.toHaveBeenCalled();
+    expect(fileModel.insert).not.toHaveBeenCalled();
+  });
+
+  it('accepts any client for a file without booking, or for a booking without client', async () => {
+    await service.create(ACTOR, { client_id: 8, container_ids: [] }, TRX);
+    expect(fileModel.findActiveBooking).not.toHaveBeenCalled();
+    fileModel.findActiveBooking.mockResolvedValue({ id: 9, booking_number: 'ZU1400003', client_id: null });
+    await expect(service.create(ACTOR, { client_id: 8, booking_id: 9, container_ids: [] }, TRX)).resolves.toMatchObject({ client_id: 8 });
+  });
+
   it('refuses an unknown container', async () => {
     fileModel.lockContainers.mockResolvedValue([]);
     await expect(service.create(ACTOR, { client_id: 3, booking_id: 9, container_ids: [5] }, TRX)).rejects.toMatchObject({
@@ -120,6 +136,36 @@ describe('update', () => {
     expect(fileModel.update).toHaveBeenCalledWith(12, { vessel: 'MSC ANNA' }, TRX);
     expect(fileModel.replaceContainers).not.toHaveBeenCalled();
     expect(fileModel.lockContainers).not.toHaveBeenCalled();
+    expect(fileModel.findActiveBooking).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new client that is not the client of the kept booking', async () => {
+    await expect(service.update(ACTOR, 12, { client_id: 8 }, TRX)).rejects.toMatchObject({
+      status: 400,
+      message: 'Le dossier doit être au nom du client du booking ZU1400003.',
+    });
+    expect(fileModel.findActiveBooking).toHaveBeenCalledWith(9, TRX);
+    expect(fileModel.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new booking whose client is not the client of the file', async () => {
+    fileModel.findActiveBooking.mockResolvedValue({ id: 10, booking_number: 'ZU2', client_id: 5 });
+    await expect(service.update(ACTOR, 12, { booking_id: 10 }, TRX)).rejects.toMatchObject({
+      status: 400,
+      message: 'Le dossier doit être au nom du client du booking ZU2.',
+    });
+    expect(fileModel.update).not.toHaveBeenCalled();
+  });
+
+  it('accepts a new booking and its client together, and a client change on a file without booking', async () => {
+    fileModel.findActiveBooking.mockResolvedValue({ id: 10, booking_number: 'ZU2', client_id: 5 });
+    fileModel.findClient.mockResolvedValue({ id: 5 });
+    await service.update(ACTOR, 12, { booking_id: 10, client_id: 5 }, TRX);
+    expect(fileModel.update).toHaveBeenCalledWith(12, { booking_id: 10, client_id: 5 }, TRX);
+
+    fileModel.lockById.mockResolvedValue({ ...OPEN_FILE, booking_id: null });
+    await service.update(ACTOR, 12, { client_id: 5 }, TRX);
+    expect(fileModel.update).toHaveBeenLastCalledWith(12, { client_id: 5 }, TRX);
   });
 
   it('checks the kept containers against a new booking', async () => {

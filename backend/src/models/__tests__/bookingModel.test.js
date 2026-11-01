@@ -68,7 +68,7 @@ describe('findByBookingNumbers', () => {
 });
 
 // db('bookings') et db('clients') renvoient chacun leur propre requête simulée.
-function mockTables({ existingBooking, client, inserted, updated } = {}) {
+function mockTables({ existingBooking, client, inserted, updated, otherClientFiles = 0 } = {}) {
   const bookings = {
     where: jest.fn().mockReturnThis(),
     whereNot: jest.fn().mockReturnThis(),
@@ -81,9 +81,16 @@ function mockTables({ existingBooking, client, inserted, updated } = {}) {
     returning: jest.fn().mockResolvedValue([inserted ?? updated]),
   };
   const clients = { where: jest.fn().mockReturnThis(), first: jest.fn().mockResolvedValue(client) };
-  db.mockImplementation((table) => (table === 'clients' ? clients : bookings));
+  const billingFiles = {
+    where: jest.fn().mockReturnThis(),
+    whereNot: jest.fn().mockReturnThis(),
+    count: jest.fn().mockReturnThis(),
+    first: jest.fn().mockResolvedValue({ count: String(otherClientFiles) }),
+  };
+  const tables = { clients, billing_files: billingFiles };
+  db.mockImplementation((table) => tables[table] ?? bookings);
   db.raw = jest.fn((sql) => sql); // statut calculé (STATUS_SQL) dans le select
-  return { bookings, clients };
+  return { bookings, clients, billingFiles };
 }
 
 const NEW_BOOKING = { booking_number: 'BK0001', shipping_company: 'MAERSK', client_id: 999, start_date: '2026-10-10' };
@@ -166,6 +173,26 @@ describe('update — vérification du client (FK)', () => {
 
     await expect(bookingModel.update(7, { client_id: 999 })).rejects.toMatchObject({ status: 404, message: "Le client #999 n'existe pas." });
     expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses (409) a new client while billing files that are not cancelled stay in the name of another client', async () => {
+    const { bookings, billingFiles } = mockTables({ client: { id: 999 }, otherClientFiles: 2 });
+
+    await expect(bookingModel.update(7, { client_id: 999 })).rejects.toMatchObject({
+      status: 409,
+      message: 'Impossible de changer le client de cette réservation : 2 dossier(s) de facturation non annulé(s) sont au nom d’un autre client.',
+    });
+    expect(billingFiles.where).toHaveBeenCalledWith({ booking_id: 7 });
+    expect(billingFiles.whereNot).toHaveBeenCalledWith({ status: 'annule' });
+    expect(billingFiles.whereNot).toHaveBeenCalledWith({ client_id: 999 });
+    expect(bookings.update).not.toHaveBeenCalled();
+  });
+
+  it('changes the client when every file that is not cancelled is already in its name (or there is none)', async () => {
+    const { bookings } = mockTables({ client: { id: 999 }, otherClientFiles: 0, updated: { id: 7 }, existingBooking: { id: 7 } });
+
+    await expect(bookingModel.update(7, { client_id: 999 })).resolves.toMatchObject({ id: 7 });
+    expect(bookings.update).toHaveBeenCalledWith({ client_id: 999 });
   });
 
   it('does not look up the client when it is not changed', async () => {

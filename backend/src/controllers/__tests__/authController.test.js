@@ -8,12 +8,13 @@ jest.mock('../../services/userService', () => ({ changePassword: jest.fn() }));
 jest.mock('../../services/authService', () => ({
   hashPassword: jest.fn(),
   comparePassword: jest.fn(),
+  verifyPasswordOrDecoy: jest.fn(),
   generateToken: jest.fn(),
   verifyToken: jest.fn(),
 }));
 
 const userModel = require('../../models/userModel');
-const { comparePassword, generateToken } = require('../../services/authService');
+const { verifyPasswordOrDecoy: comparePassword, generateToken } = require('../../services/authService');
 const userService = require('../../services/userService');
 const { login, me, changePassword, logout } = require('../authController');
 
@@ -80,6 +81,7 @@ describe('login', () => {
 
   it('rejects with a generic message when the user does not exist', async () => {
     userModel.findByEmail.mockResolvedValue(null);
+    comparePassword.mockResolvedValue(false);
 
     const req = { body: { email: 'nope@b.com', password: 'password123' } };
     const res = mockRes();
@@ -89,6 +91,15 @@ describe('login', () => {
 
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Email ou mot de passe incorrect.' }));
+  });
+
+  it('spends the same password check on an unknown email (response time does not reveal the accounts)', async () => {
+    userModel.findByEmail.mockResolvedValue(null);
+    comparePassword.mockResolvedValue(false);
+
+    await login({ body: { email: 'nope@b.com', password: 'password123' } }, mockRes(), jest.fn());
+
+    expect(comparePassword).toHaveBeenCalledWith('password123', undefined);
   });
 
   it('rejects with the same generic message when the password is incorrect', async () => {
@@ -122,15 +133,15 @@ describe('me', () => {
 });
 
 describe('changePassword', () => {
-  it('changes the password of the logged-in user only', async () => {
-    userService.changePassword.mockResolvedValue({ id: 4 });
+  it('changes the password of the logged-in user only, and hands over the token of the new session', async () => {
+    userService.changePassword.mockResolvedValue({ user: { id: 4 }, token: 'jeton.nouveau' });
     const req = { user: { id: 4 }, body: { current_password: 'Ancien-mot-2026', new_password: 'Nouveau-mot-2026' } };
     const res = mockRes();
 
     await changePassword(req, res, jest.fn());
 
     expect(userService.changePassword).toHaveBeenCalledWith({ id: 4 }, 'Ancien-mot-2026', 'Nouveau-mot-2026');
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { message: 'Mot de passe modifié.' } }));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { message: 'Mot de passe modifié.', token: 'jeton.nouveau' } }));
   });
 
   it('forwards a refusal to the error handler', async () => {

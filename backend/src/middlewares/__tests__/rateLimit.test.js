@@ -1,6 +1,6 @@
 const { rateLimit, MAX_TRACKED } = require('../rateLimit');
 
-function run(limiter, ip = '1.1.1.1') {
+function run(limiter, ip = '1.1.1.1', extra = {}) {
   const headers = {};
   const res = {
     statusCode: 200,
@@ -19,11 +19,21 @@ function run(limiter, ip = '1.1.1.1') {
     },
   };
   const next = jest.fn();
-  limiter({ ip }, res, next);
+  limiter({ ip, ...extra }, res, next);
   return { res, headers, next };
 }
 
 describe('rateLimit', () => {
+  it('counts by the given key (an account), whatever the address, with its own message', () => {
+    const limiter = rateLimit({ max: 1, windowMs: 60000, key: (req) => req.body.email, message: 'Trop de tentatives.' });
+
+    expect(run(limiter, '1.1.1.1', { body: { email: 'a@b.cm' } }).next).toHaveBeenCalled();
+    const blocked = run(limiter, '2.2.2.2', { body: { email: 'a@b.cm' } });
+    expect(blocked.res.statusCode).toBe(429);
+    expect(blocked.res.body.error).toBe('Trop de tentatives.');
+    expect(run(limiter, '2.2.2.2', { body: { email: 'c@d.cm' } }).next).toHaveBeenCalled();
+  });
+
   it('lets requests through up to the maximum, then answers 429 with a French message', () => {
     const limiter = rateLimit({ max: 3, windowMs: 60000 });
 

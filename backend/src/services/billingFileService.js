@@ -50,16 +50,27 @@ async function assertClient(clientId, trx) {
   if (!(await fileModel.findClient(clientId, trx))) throw httpError(400, `Le client #${clientId} n'existe pas.`);
 }
 
-/**
- * Booking (actif) et conteneurs du dossier : les conteneurs appartiennent au booking choisi et ne figurent
- * dans aucun autre dossier non annulé. Les conteneurs sont verrouillés jusqu'à la fin de la transaction.
- */
-async function assertAttachments({ bookingId, containerIds, fileId }, trx) {
-  let booking = null;
-  if (bookingId) {
-    booking = await fileModel.findActiveBooking(bookingId, trx);
-    if (!booking) throw httpError(400, `Le booking #${bookingId} n’existe pas ou a été supprimé.`);
+/** Booking actif du dossier, ou null si le dossier n'en a pas ; 400 s'il est inconnu ou supprimé. */
+async function findBooking(bookingId, trx) {
+  if (!bookingId) return null;
+  const booking = await fileModel.findActiveBooking(bookingId, trx);
+  if (!booking) throw httpError(400, `Le booking #${bookingId} n’existe pas ou a été supprimé.`);
+  return booking;
+}
+
+/** Un dossier rattaché à un booking est au nom du client de ce booking (fiches liées et soldes cohérents). */
+function assertBookingClient(booking, clientId) {
+  if (booking?.client_id == null) return;
+  if (Number(booking.client_id) !== Number(clientId)) {
+    throw httpError(400, `Le dossier doit être au nom du client du booking ${booking.booking_number}.`);
   }
+}
+
+/**
+ * Conteneurs du dossier : ils appartiennent au booking choisi et ne figurent dans aucun autre dossier non
+ * annulé. Les conteneurs sont verrouillés jusqu'à la fin de la transaction.
+ */
+async function assertContainers({ booking, containerIds, fileId }, trx) {
   if (containerIds.length === 0) return;
   if (!booking) throw httpError(400, 'Choisissez le booking des conteneurs du dossier.');
 
@@ -96,7 +107,9 @@ async function lockForLines(fileId, trx) {
 async function create(actor, data, trx) {
   await assertClient(data.client_id, trx);
   const containerIds = data.container_ids ?? [];
-  await assertAttachments({ bookingId: data.booking_id ?? null, containerIds, fileId: null }, trx);
+  const booking = await findBooking(data.booking_id ?? null, trx);
+  assertBookingClient(booking, data.client_id);
+  await assertContainers({ booking, containerIds, fileId: null }, trx);
 
   const today = todayInDouala();
   const number = await counter.next(trx, 'DEB', today);
@@ -109,10 +122,14 @@ async function create(actor, data, trx) {
 async function update(actor, id, data, trx) {
   const file = await lockOpen(id, FROZEN, trx);
   if ('client_id' in data) await assertClient(data.client_id, trx);
-  if ('booking_id' in data || 'container_ids' in data) {
-    const bookingId = 'booking_id' in data ? data.booking_id : file.booking_id;
-    const containerIds = 'container_ids' in data ? data.container_ids : await fileModel.containerIdsOf(id, trx);
-    await assertAttachments({ bookingId, containerIds, fileId: id }, trx);
+  const attachmentsChange = 'booking_id' in data || 'container_ids' in data;
+  if (attachmentsChange || 'client_id' in data) {
+    const booking = await findBooking('booking_id' in data ? data.booking_id : file.booking_id, trx);
+    assertBookingClient(booking, 'client_id' in data ? data.client_id : file.client_id);
+    if (attachmentsChange) {
+      const containerIds = 'container_ids' in data ? data.container_ids : await fileModel.containerIdsOf(id, trx);
+      await assertContainers({ booking, containerIds, fileId: id }, trx);
+    }
   }
 
   const changes = pick(data, FILE_FIELDS);

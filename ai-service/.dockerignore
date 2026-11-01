@@ -1,0 +1,12 @@
+# Jamais dans l'image : les secrets (GEMINI_API_KEY, ASSISTANT_SHARED_SECRET) viennent des variables de
+# l'hébergeur ; les tests et caches ne servent pas à l'exécution.
+.env
+.env.*
+!.env.example
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+pytest.ini
+requirements-dev.txt

@@ -117,8 +117,14 @@ affiche « Non configuré » et les questions rapides fonctionnent.
   `ASSISTANT_SHARED_SECRET` ; `backend/.env` → même `ASSISTANT_SHARED_SECRET`,
   `ASSISTANT_BRAIN_URL` (sinon `AI_SERVICE_URL`), quotas facultatifs. Jamais de clé côté frontend.
 - **Tests** : Jest et Vitest comme ailleurs ; ChatBrain : `cd ai-service && ../.venv/Scripts/python -m pytest -q`.
-- **Avant tout déploiement** : changer les secrets de `backend/.env.example` et les retirer du dépôt ;
-  restreindre le `cors()` ouvert d'Express.
+- **Avant tout déploiement** : changer les secrets de `backend/.env.example` et les retirer du dépôt
+  (dépôt GitHub **public**). En production (`NODE_ENV=production`, réglages dans `src/config/http.js`) :
+  `CORS_ORIGINS` (origines autorisées, séparées par des virgules ; à défaut `APP_PUBLIC_URL`),
+  `TRUST_PROXY=1` derrière Render ; contrôle de l'hébergeur sur `GET /api/health/ready` (base comprise).
+  Hors production, CORS reste ouvert et aucun proxy n'est pris en compte (comportement d'origine).
+- **CI** (`.github/workflows/ci.yml`) : Jest, ESLint + Vitest + build, pytest (Python 3.11 comme l'image
+  Docker) à chaque push ; aucun secret ni base. Image du service IA : `.dockerignore` (jamais de `.env`),
+  utilisateur non-root, HEALTHCHECK sur `/health`.
 - Restes du projet pgvector (`chat_embeddings`, `embeddings:*`) : à retirer, sur décision.
 - Prophet (`/predict/booking`, avec pandas et numpy) **retiré le 2026-10-31** (inutilisé et lourd) : ne pas
   le réintroduire sans décision.
@@ -263,6 +269,9 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 3. **Compte rattaché à la bonne entité** : CHECK en base prestation → 70x,
    débours → 47x, caution → 275 ; auxiliaire 411 = code du client du dossier,
    auxiliaire 401 = code du tiers, jamais saisis.
+4. **Client du dossier = client du booking** (décision du 2026-11-01) : un dossier rattaché à un booking
+   est à son nom (`billingFileService`, formulaire) ; le client d'un booking ne change plus tant qu'un
+   dossier non annulé est au nom d'un autre client (`bookingModel.update`).
 
 ### Règles de sûreté
 - Modèle technique copié de `exit_documents` : compteur annuel sans trou verrouillé

@@ -1,5 +1,5 @@
 const userModel = require('../models/userModel');
-const { comparePassword, generateToken } = require('../services/authService');
+const { verifyPasswordOrDecoy, generateToken } = require('../services/authService');
 const { permissionsFor } = require('../config/permissions');
 const userService = require('../services/userService');
 const audit = require('../services/auditService');
@@ -13,12 +13,13 @@ async function login(req, res, next) {
     const trace = (action, userId, details) => audit.logSafely({ userId, action, resource: 'auth', details, ip: req.ip });
 
     const user = await userModel.findByEmail(email);
+    // Même travail bcrypt avec ou sans compte : le temps de réponse ne révèle pas les e-mails enregistrés.
+    const valid = await verifyPasswordOrDecoy(password, user?.password_hash);
     if (!user) {
       await trace('auth.login_failed', null, { email });
       return failure(res, 'Email ou mot de passe incorrect.', 401);
     }
 
-    const valid = await comparePassword(password, user.password_hash);
     if (!valid) {
       await trace('auth.login_failed', user.id, { email });
       return failure(res, 'Email ou mot de passe incorrect.', 401);
@@ -60,8 +61,9 @@ async function updateProfile(req, res, next) {
 
 async function changePassword(req, res, next) {
   try {
-    await userService.changePassword(req.user, req.body.current_password, req.body.new_password);
-    return success(res, { message: 'Mot de passe modifié.' });
+    // Les autres sessions de ce compte sont fermées ; celle-ci continue avec le nouveau jeton.
+    const { token } = await userService.changePassword(req.user, req.body.current_password, req.body.new_password);
+    return success(res, { message: 'Mot de passe modifié.', token });
   } catch (err) {
     return next(err);
   }

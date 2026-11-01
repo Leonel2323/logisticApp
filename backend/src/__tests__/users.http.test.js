@@ -315,10 +315,12 @@ describe('Mot de passe temporaire', () => {
       .send({ current_password: 'Temporaire-2026', new_password: 'Mon-nouveau-2026' });
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ message: 'Mot de passe modifié.' });
+    expect(res.body.data).toEqual({ message: 'Mot de passe modifié.', token: expect.any(String) });
     expect(await bcrypt.compare('Mon-nouveau-2026', userModel.update.mock.calls[0][1].password_hash)).toBe(true);
-    // Le viewer accède ensuite à ce que son rôle permet (lecture).
-    expect((await request(app).get('/api/bookings/shipping-companies').set('Authorization', asNewcomer)).status).not.toBe(403);
+    // Le viewer continue avec le jeton de sa nouvelle session et accède à ce que son rôle permet (lecture).
+    userModel.findPasswordHash.mockResolvedValue(userModel.update.mock.calls[0][1].password_hash);
+    const asRenewed = `Bearer ${res.body.data.token}`;
+    expect((await request(app).get('/api/bookings/shipping-companies').set('Authorization', asRenewed)).status).not.toBe(403);
   });
 
   it('400 si le mot de passe actuel est faux ; 401 sans token', async () => {

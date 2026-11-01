@@ -11,8 +11,9 @@ const router = express.Router();
 // permission de sa propre route ; l'historique ne concerne que les conversations du compte.
 router.use(authenticate);
 
-// Rafales de questions : freinées avant d'atteindre le quota gratuit du modèle.
-const burst = rateLimit({ max: 20, windowMs: 60 * 1000 });
+// Rafales de questions : freinées avant d'atteindre le quota gratuit du modèle. Comptées par personne
+// (authenticate précède) : derrière l'hébergeur ou au bureau, plusieurs personnes partagent une adresse.
+const burst = rateLimit({ max: 20, windowMs: 60 * 1000, key: (req) => `compte:${req.user.id}` });
 const canRead = requirePermission('assistant:read');
 
 router.get('/status', canRead, assistantController.status);

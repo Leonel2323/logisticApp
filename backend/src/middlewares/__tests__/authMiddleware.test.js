@@ -1,9 +1,9 @@
 jest.mock('../../services/authService');
 jest.mock('../../services/auditService', () => ({ logSafely: jest.fn() }));
-jest.mock('../../services/currentUserService', () => ({ getActiveUser: jest.fn() }));
+jest.mock('../../services/currentUserService', () => ({ getActiveUser: jest.fn(), getPasswordStamp: jest.fn() }));
 
 const { verifyToken } = require('../../services/authService');
-const { getActiveUser } = require('../../services/currentUserService');
+const { getActiveUser, getPasswordStamp } = require('../../services/currentUserService');
 const { authenticate, requirePermission } = require('../authMiddleware');
 
 const SUPERVISOR = { id: 3, email: 'superviseur@example.com', role: 'supervisor', is_active: true, can_import: false };
@@ -89,6 +89,49 @@ describe('authenticate', () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Compte désactivé ou introuvable.' }));
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('accepts a token whose password stamp is still the one of the account', async () => {
+    verifyToken.mockReturnValue({ id: 3, pv: 'stamp-actuel' });
+    getActiveUser.mockResolvedValue(SUPERVISOR);
+    getPasswordStamp.mockResolvedValue('stamp-actuel');
+    const req = { headers: { authorization: 'Bearer goodtoken' } };
+    const next = jest.fn();
+
+    await authenticate(req, mockRes(), next);
+
+    expect(getPasswordStamp).toHaveBeenCalledWith(3);
+    expect(next).toHaveBeenCalledWith();
+    expect(req.user).toEqual(SUPERVISOR);
+  });
+
+  it('rejects (401) a token issued before the last password change or reset', async () => {
+    verifyToken.mockReturnValue({ id: 3, pv: 'ancien-stamp' });
+    getActiveUser.mockResolvedValue(SUPERVISOR);
+    getPasswordStamp.mockResolvedValue('stamp-actuel');
+    const req = { headers: { authorization: 'Bearer oldtoken' } };
+    const res = mockRes();
+    const next = jest.fn();
+
+    await authenticate(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'Session expirée : le mot de passe a été changé. Reconnectez-vous.' })
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(req.user).toBeUndefined();
+  });
+
+  it('does not look up the stamp for a token issued before stamps existed (they expire within 7 days)', async () => {
+    verifyToken.mockReturnValue({ id: 3 });
+    getActiveUser.mockResolvedValue(SUPERVISOR);
+    const next = jest.fn();
+
+    await authenticate({ headers: { authorization: 'Bearer goodtoken' } }, mockRes(), next);
+
+    expect(getPasswordStamp).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith();
   });
 
   it('forwards a database error to the error handler (500), never lets the request through', async () => {

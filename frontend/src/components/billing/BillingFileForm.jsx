@@ -93,6 +93,8 @@ function buildChanges(values, dirtyFields) {
 
 // Refus du serveur qui vise un champ : affiché sous ce champ.
 function serverField(message) {
+  // « Le dossier doit être au nom du client du booking … » vise le client (le booking reste juste).
+  if (/client du booking|client of (the )?booking/i.test(message)) return 'client_id';
   if (/conteneur|container/i.test(message)) return 'container_ids';
   if (/booking/i.test(message)) return 'booking_id';
   if (/client/i.test(message)) return 'client_id';
@@ -181,7 +183,8 @@ function ContainerChecklist({ bookingId, value, onChange, error }) {
 
 /**
  * Formulaire d'un dossier DEB, commun à la création et à la modification (modèle BookingForm). Choisir un
- * booking propose son client (s'il n'est pas encore choisi) et ses conteneurs.
+ * booking impose son client (un dossier rattaché à un booking est à son nom, le serveur reste juge) et
+ * propose ses conteneurs.
  */
 export default function BillingFileForm({ mode, title, description, breadcrumb, defaultValues = EMPTY_FILE, save, onSaved, onLeave, draft }) {
   const { t } = useTranslation('billing');
@@ -225,16 +228,18 @@ export default function BillingFileForm({ mode, title, description, breadcrumb, 
   const bookingId = watch('booking_id');
   const booking = useBooking(bookingId || null);
 
-  // Nouveau booking : ses conteneurs remplacent la sélection ; son client est proposé si aucun n'est choisi.
+  // Nouveau booking : ses conteneurs remplacent la sélection ; son client remplace celui qui était choisi.
   const previousBooking = useRef(bookingId);
   useEffect(() => {
     if (String(previousBooking.current ?? '') === String(bookingId ?? '')) return;
     previousBooking.current = bookingId;
     if (getValues('container_ids')) setValue('container_ids', '', { shouldDirty: true });
   }, [bookingId, getValues, setValue]);
-  const bookingClient = booking.data?.client_id;
+  const bookingClient = bookingId ? booking.data?.client_id : null;
   useEffect(() => {
-    if (bookingClient && !getValues('client_id')) setValue('client_id', bookingClient, { shouldDirty: true, shouldValidate: true });
+    if (bookingClient && String(getValues('client_id') ?? '') !== String(bookingClient)) {
+      setValue('client_id', bookingClient, { shouldDirty: true, shouldValidate: true });
+    }
   }, [bookingClient, getValues, setValue]);
   const clientFromBooking = Boolean(bookingClient) && String(watch('client_id')) === String(bookingClient);
 
@@ -290,7 +295,10 @@ export default function BillingFileForm({ mode, title, description, breadcrumb, 
           <Controller
             name="client_id"
             control={control}
-            rules={{ required: t('fileForm.clientRequired') }}
+            rules={{
+              required: t('fileForm.clientRequired'),
+              validate: (value) => !bookingClient || String(value) === String(bookingClient) || t('fileForm.clientNotBooking'),
+            }}
             render={({ field, fieldState }) => (
               <ClientSelect
                 required

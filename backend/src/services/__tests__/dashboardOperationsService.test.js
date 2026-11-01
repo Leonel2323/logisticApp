@@ -390,6 +390,24 @@ describe('getOverview — facturation', () => {
   });
 });
 
+describe('getAlerts — seuils de facturation', () => {
+  it('reads the thresholds once for the three billing alerts, then from the dashboard cache (one database round trip less)', async () => {
+    await service.getAlerts(ADMIN);
+    await service.getAlerts(ADMIN);
+
+    expect(settingsService.getCurrent).toHaveBeenCalledTimes(1);
+    // Les alertes elles-mêmes restent calculées à chaque appel.
+    expect(billingModel.findUnpaid).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads them again on « Actualiser » (fresh)', async () => {
+    await service.getAlerts(ADMIN);
+    await service.getAlerts(ADMIN, { fresh: true });
+
+    expect(settingsService.getCurrent).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('getAlerts — facturation', () => {
   it('uses the thresholds of the Settings and dates every file, opened from its number', async () => {
     const { alerts } = await service.getAlerts(ADMIN);

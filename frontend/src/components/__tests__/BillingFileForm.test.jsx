@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -74,7 +74,7 @@ describe('BillingFileForm — création', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Booking'), '9');
     expect(screen.getByLabelText('Client')).toHaveValue('7');
-    expect(screen.getByText('Client du booking repris : vérifiez-le.')).toBeInTheDocument();
+    expect(screen.getByText('Client du booking : un dossier rattaché à un booking est à son nom.')).toBeInTheDocument();
     expect(getContainers).toHaveBeenCalledWith({ booking_id: 9, limit: 100 });
 
     await userEvent.click(await screen.findByRole('checkbox', { name: /MSCU1234565/ }));
@@ -85,6 +85,33 @@ describe('BillingFileForm — création', () => {
 
     expect(save).toHaveBeenCalledWith({ client_id: 7, booking_id: 9, container_ids: [5], legacy_ref: 'DEB2500558', bl_number: 'MEDU1234567' });
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('replaces a client chosen before the booking by the client of the booking', async () => {
+    renderForm();
+    await userEvent.selectOptions(screen.getByLabelText('Client'), '8');
+    await userEvent.selectOptions(screen.getByLabelText('Booking'), '9');
+
+    expect(screen.getByLabelText('Client')).toHaveValue('7');
+  });
+
+  it('refuses another client than the client of the booking, without calling the API', async () => {
+    const { save } = renderForm();
+    await userEvent.selectOptions(screen.getByLabelText('Booking'), '9');
+    await userEvent.selectOptions(screen.getByLabelText('Client'), '8');
+    await userEvent.click(screen.getByRole('button', { name: 'Ouvrir le dossier' }));
+
+    expect(screen.getAllByText('Choisissez le client du booking : un dossier rattaché à un booking est à son nom.').length).toBeGreaterThan(0);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('shows the refusal of the server about the client of the booking under the client field', async () => {
+    const { save } = renderForm({ defaultValues: { ...EMPTY_FILE, client_id: 7 } });
+    save.mockRejectedValue(new Error('Le dossier doit être au nom du client du booking ZU1400003.'));
+    await userEvent.click(screen.getByRole('button', { name: 'Ouvrir le dossier' }));
+
+    const client = screen.getByLabelText('Client').closest('label');
+    expect(await within(client).findByRole('alert')).toHaveTextContent('Le dossier doit être au nom du client du booking ZU1400003.');
   });
 
   it('refuses a taxable value that is not a whole amount', async () => {

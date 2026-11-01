@@ -1,5 +1,5 @@
 const { verifyToken } = require('../services/authService');
-const { getActiveUser } = require('../services/currentUserService');
+const { getActiveUser, getPasswordStamp } = require('../services/currentUserService');
 const { PERMISSIONS, hasPermission } = require('../config/permissions');
 const audit = require('../services/auditService');
 const { failure } = require('../utils/apiResponse');
@@ -25,8 +25,16 @@ async function authenticate(req, res, next) {
   }
 
   try {
-    const user = await getActiveUser(payload.id);
+    // Jeton émis avant le dernier changement de mot de passe : refusé. Un jeton sans empreinte date d'avant
+    // le 2026-11-01 et expire au plus tard 7 jours après son émission.
+    const [user, stamp] = await Promise.all([
+      getActiveUser(payload.id),
+      payload.pv === undefined ? undefined : getPasswordStamp(payload.id),
+    ]);
     if (!user) return failure(res, 'Compte désactivé ou introuvable.', 401);
+    if (payload.pv !== undefined && payload.pv !== stamp) {
+      return failure(res, 'Session expirée : le mot de passe a été changé. Reconnectez-vous.', 401);
+    }
     req.user = user;
     return next();
   } catch (err) {
