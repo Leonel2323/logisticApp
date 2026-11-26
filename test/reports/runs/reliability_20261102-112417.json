@@ -1,0 +1,465 @@
+{
+  "category": "reliability",
+  "started_at": "2026-11-02T10:24:17.424Z",
+  "started_at_douala": "02/11/2026 11:24:17",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 65,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 78255,
+  "summary": {
+    "total": 56,
+    "PASS": 55,
+    "FAIL": 1,
+    "SKIP": 0,
+    "ERROR": 0,
+    "success_rate": "98.2%"
+  },
+  "notes": [
+    "6 fichiers Jest : health.http.test.js, db.test.js, healthModel.test.js, counterService.test.js, brainClient.test.js, ttlCache.test.js",
+    "Journal complet : test/reports/runs/logs/reliability_backend_jest_20261102-112417.log",
+    "Journal complet : test/reports/runs/logs/reliability_ai_pytest_20261102-112428.log"
+  ],
+  "results": [
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step posts the tokenized conversation with the shared secret and returns the calls",
+      "status": "PASS",
+      "durationMs": 21,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step maps HTTP 429 to « quota »",
+      "status": "PASS",
+      "durationMs": 3,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step maps HTTP 503 to « indisponible »",
+      "status": "PASS",
+      "durationMs": 2,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step maps HTTP 500 to « indisponible »",
+      "status": "PASS",
+      "durationMs": 13,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step maps HTTP 401 to « indisponible »",
+      "status": "PASS",
+      "durationMs": 2,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step reports a network failure or timeout as unavailable",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step refuses a malformed answer",
+      "status": "PASS",
+      "durationMs": 2,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.step never calls anything when the service is not configured",
+      "status": "PASS",
+      "durationMs": 2,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.health returns the service state",
+      "status": "PASS",
+      "durationMs": 2,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/assistant/__tests__/brainClient.test.js",
+      "name": "brainClient.health says unavailable rather than failing",
+      "status": "PASS",
+      "durationMs": 5,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache computes once, then serves the cached value until the delay has passed",
+      "status": "PASS",
+      "durationMs": 6,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache computes again once the delay has expired and stamps the new computation time",
+      "status": "PASS",
+      "durationMs": 3,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache keeps one entry per key",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache shares one computation between simultaneous callers",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache never caches a failure: the next call tries again",
+      "status": "PASS",
+      "durationMs": 53,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache gives each caller its own copy: changing a result never alters the cache",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache is bounded: the oldest entries are evicted beyond the maximum",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache drops expired entries before evicting live ones",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache clear() forgets everything",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache fresh: true recomputes a live entry and keeps the new value for the next callers",
+      "status": "PASS",
+      "durationMs": 2,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache fresh: true joins a computation already running instead of starting a second one",
+      "status": "PASS",
+      "durationMs": 3,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/utils/__tests__/ttlCache.test.js",
+      "name": "createTtlCache rejects unusable settings",
+      "status": "PASS",
+      "durationMs": 15,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/config/__tests__/db.test.js",
+      "name": "types PostgreSQL returns DATE columns as \"YYYY-MM-DD\", never shifted by the server time zone",
+      "status": "PASS",
+      "durationMs": 3,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/config/__tests__/db.test.js",
+      "name": "types PostgreSQL keeps timestamps (timestamptz) as Date objects",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/__tests__/counterService.test.js",
+      "name": "formatDocumentNumber writes the kind, the two-digit year and five digits",
+      "status": "PASS",
+      "durationMs": 7,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/__tests__/counterService.test.js",
+      "name": "next increments the counter of the kind and year of the Douala date, inside the given transaction",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/__tests__/counterService.test.js",
+      "name": "next uses the year of the date given, so test numbers of 2026 never touch 2027",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/__tests__/counterService.test.js",
+      "name": "next refuses an unknown kind or an invalid date without touching the database",
+      "status": "PASS",
+      "durationMs": 27,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/services/__tests__/counterService.test.js",
+      "name": "next requires a transaction: a number must be consumed with the document that uses it",
+      "status": "PASS",
+      "durationMs": 8,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/models/__tests__/healthModel.test.js",
+      "name": "pingDatabase runs a trivial query with a short timeout",
+      "status": "PASS",
+      "durationMs": 32,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/__tests__/health.http.test.js",
+      "name": "GET /api/health answers without touching the database",
+      "status": "PASS",
+      "durationMs": 53,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/__tests__/health.http.test.js",
+      "name": "GET /api/health keeps the CORS answer of development open, as before",
+      "status": "PASS",
+      "durationMs": 11,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/__tests__/health.http.test.js",
+      "name": "GET /api/health/ready answers 200 when the database answers",
+      "status": "PASS",
+      "durationMs": 13,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "backend/src/__tests__/health.http.test.js",
+      "name": "GET /api/health/ready answers 503 in French, without technical detail, when the database does not answer",
+      "status": "PASS",
+      "durationMs": 18,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_step_without_key_is_unavailable",
+      "status": "PASS",
+      "durationMs": 17,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_an_unavailable_source_is_never_guessed",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_maps_gemini_errors[response1-ProviderUnavailableError]",
+      "status": "PASS",
+      "durationMs": 8,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_maps_gemini_errors[response2-ProviderUnavailableError]",
+      "status": "PASS",
+      "durationMs": 6,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_maps_gemini_errors[response3-ProviderUnavailableError]",
+      "status": "PASS",
+      "durationMs": 7,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_network_failure_is_unavailable",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_switches_to_the_fallback_model_when_the_first_is_saturated[failure0]",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_switches_to_the_fallback_model_when_the_first_is_saturated[failure1]",
+      "status": "PASS",
+      "durationMs": 7,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_switches_to_the_fallback_model_when_the_first_is_saturated[failure2]",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_reports_the_fallback_failure_when_both_models_fail[503-ProviderUnavailableError]",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Tests de fiabilité existants (Jest, pytest)",
+      "file": "ai-service/tests/test_chat.py",
+      "name": "test_reports_the_fallback_failure_when_both_models_fail[429-ProviderQuotaError]",
+      "status": "PASS",
+      "durationMs": 8,
+      "message": ""
+    },
+    {
+      "section": "Panne provoquée : base de données injoignable",
+      "name": "Le backend démarre même si la base est injoignable",
+      "status": "PASS",
+      "durationMs": 7459,
+      "message": ""
+    },
+    {
+      "section": "Panne provoquée : base de données injoignable",
+      "name": "GET /api/health → 200 (le service vit)",
+      "status": "PASS",
+      "durationMs": 11,
+      "message": ""
+    },
+    {
+      "section": "Panne provoquée : base de données injoignable",
+      "name": "GET /api/health/ready → 503 « Base de données injoignable. »",
+      "status": "PASS",
+      "durationMs": 23,
+      "message": ""
+    },
+    {
+      "section": "Panne provoquée : base de données injoignable",
+      "name": "Connexion pendant la panne → erreur propre (5xx), sans détail technique",
+      "status": "PASS",
+      "durationMs": 65,
+      "message": ""
+    },
+    {
+      "section": "Panne provoquée : base de données injoignable",
+      "name": "50 requêtes pendant la panne → le processus ne s’arrête pas",
+      "status": "PASS",
+      "durationMs": 200,
+      "message": ""
+    },
+    {
+      "section": "Panne provoquée : service IA (ChatBrain) arrêté",
+      "name": "GET /api/assistant/status → 200, IA signalée « indisponible » ou « non configurée »",
+      "status": "PASS",
+      "durationMs": 69,
+      "message": "indisponible"
+    },
+    {
+      "section": "Panne provoquée : service IA (ChatBrain) arrêté",
+      "name": "Une question libre pendant la panne → refus propre, sans plantage",
+      "status": "PASS",
+      "durationMs": 103,
+      "message": "HTTP 200"
+    },
+    {
+      "section": "Panne provoquée : service IA (ChatBrain) arrêté",
+      "name": "Les questions rapides fonctionnent sans le service IA",
+      "status": "PASS",
+      "durationMs": 168,
+      "message": "alertes"
+    },
+    {
+      "section": "Durée, concurrence et redémarrage (base de test)",
+      "name": "5000 requêtes d’affilée : aucune erreur serveur, pas de dérive des temps (p95 fin ≤ 1.5 × p95 début)",
+      "status": "PASS",
+      "durationMs": 29248,
+      "message": "p95 début 31 ms, fin 12 ms"
+    },
+    {
+      "section": "Durée, concurrence et redémarrage (base de test)",
+      "name": "20 créations de clients simultanées → 20 succès, 20 codes distincts",
+      "status": "FAIL",
+      "durationMs": 242,
+      "message": "statuts : 409, 201, 409, 409, 409, 409, 409, 409, 409, 409, 201, 409, 201, 409, 409, 409, 409, 409, 409, 409\n\u001b[32m+ actual\u001b[39m \u001b[31m- expected\u001b[39m\n\n\u001b[39m  [\n\u001b[32m+\u001b[39m   409,\n\u001b[39m    201,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[39m    201,\n\u001b[32m+\u001b[39m   409,\n\u001b[39m    201,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409,\n\u001b[32m+\u001b[39m   409\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201,\n\u001b[31m-\u001b[39m   201\n\u001b[39m  ]\n"
+    },
+    {
+      "section": "Durée, concurrence et redémarrage (base de test)",
+      "name": "Données conservées et jeton toujours valide après un redémarrage du backend",
+      "status": "PASS",
+      "durationMs": 5985,
+      "message": ""
+    }
+  ]
+}

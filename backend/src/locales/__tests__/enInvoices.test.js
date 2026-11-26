@@ -17,8 +17,8 @@ describe('English messages of the invoices (values kept)', () => {
       'Incomplete legal identity of the client: ID card number required for a « Particulier » client (record of client Paul).'
     );
     expect(en('Annulez d’abord la facture complémentaire FAC2600002 de ce dossier.')).toBe('Cancel the supplementary invoice FAC2600002 of this file first.');
-    expect(en('L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.')).toBe(
-      'The legal identity of SOBRO (tax number, trade register, bank) is still an example: confirm the issue to continue.'
+    expect(en('L’identité légale de FORTRANS (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.')).toBe(
+      'The legal identity of FORTRANS (tax number, trade register, bank) is still an example: confirm the issue to continue.'
     );
   });
 

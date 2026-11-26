@@ -1,0 +1,82 @@
+{
+  "category": "end_to_end",
+  "started_at": "2026-11-02T10:45:10.464Z",
+  "started_at_douala": "02/11/2026 11:45:10",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 65,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 38649,
+  "summary": {
+    "total": 8,
+    "PASS": 4,
+    "FAIL": 0,
+    "SKIP": 3,
+    "ERROR": 1,
+    "success_rate": "80%"
+  },
+  "notes": [
+    "Application : http://127.0.0.1:50608 → API http://127.0.0.1:50588/api → postgres@localhost:5433/fortrans_test"
+  ],
+  "results": [
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Page protégée sans session (/clients) → redirection vers /login",
+      "status": "PASS",
+      "durationMs": 2281,
+      "message": ""
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Mauvais mot de passe → message d’erreur en français, on reste sur /login",
+      "status": "PASS",
+      "durationMs": 1335,
+      "message": ""
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Connexion de l’administrateur de test → tableau de bord",
+      "status": "ERROR",
+      "durationMs": 20841,
+      "message": "page.waitForURL: Timeout 20000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"load\"\n  navigated to \"http://127.0.0.1:50608/clients\"\n  navigated to \"http://127.0.0.1:50608/clients\"\n  navigated to \"http://127.0.0.1:50608/clients\"\n============================================================\n    at Object.uiLogin (D:\\logisticApp\\test\\lib\\browser.js:54:14)\n    at D:\\logisticApp\\async D:\\logisticApp\\test\\test_end_to_end.js:70:7\n    at async Object.check (D:\\logisticApp\\test\\lib\\report.js:169:24)\n    at D:\\logisticApp\\async D:\\logisticApp\\test\\test_end_to_end.js:69:5"
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Créer le client « CLIENT E2E 261102104521 » par le formulaire → fiche du client",
+      "status": "SKIP",
+      "durationMs": 1,
+      "message": "connexion impossible (test précédent)"
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Rechercher le client dans la liste → il apparaît",
+      "status": "SKIP",
+      "durationMs": 1,
+      "message": "client non créé (test précédent)"
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Se déconnecter → page de connexion ; /clients de nouveau inaccessible",
+      "status": "SKIP",
+      "durationMs": 0,
+      "message": "connexion impossible (test précédent)"
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Console du navigateur sans erreur pendant le parcours",
+      "status": "PASS",
+      "durationMs": 9,
+      "message": ""
+    },
+    {
+      "section": "Parcours d’un lecteur (viewer)",
+      "name": "viewer : connexion, puis /clients/new → aucun formulaire de création",
+      "status": "PASS",
+      "durationMs": 2687,
+      "message": ""
+    }
+  ]
+}

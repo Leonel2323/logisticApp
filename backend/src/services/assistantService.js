@@ -50,10 +50,39 @@ function conclude(controlCall, context) {
   return { status: tool.name === 'rediger_reponse' ? 'ok' : 'precision', model_text: text.trim() };
 }
 
+/** Résumé, pour le modèle, d'une réponse sans texte rédigé (refus, échec, demande de précision). */
+function summaryOf({ status, reason }) {
+  if (status === 'refus') return `(réponse précédente : refus, motif ${reason || 'non_disponible'})`;
+  if (status === 'degrade') return '(réponse précédente : assistant limité pour aujourd’hui)';
+  if (status === 'precision') return '(réponse précédente : demande de précision)';
+  return '(réponse précédente : aucune réponse fiable)';
+}
+
+/**
+ * Derniers échanges vus par le modèle. Chaque réponse y figure, refus compris : sans elles, une suite de
+ * messages (« supprime un client », « ok », « qui es-tu ? ») se lit comme une seule demande, refusée à chaque fois.
+ * Une question jamais envoyée au modèle (nom ambigu, en clair) est omise avec sa réponse.
+ */
+function historyTurns(rows) {
+  const turns = [];
+  let skipReply = false;
+  for (const row of rows) {
+    if (row.role === 'user') {
+      skipReply = row.model_text == null;
+      if (!skipReply) turns.push({ role: 'user', text: row.model_text });
+    } else if (skipReply) {
+      skipReply = false;
+    } else {
+      turns.push({ role: 'assistant', text: row.model_text ?? summaryOf(row) });
+    }
+  }
+  return turns;
+}
+
 /** Dialogue avec ChatBrain : 3 appels au plus, puis réponse, refus ou message d'échec. */
 async function converse({ user, authorization, tm, masked, lang, today, conversationId }) {
   const tools = declarationsFor(user);
-  const history = (await model.recentModelTurns(conversationId, ASSISTANT.HISTORY_MESSAGES)).map((row) => ({ role: row.role, text: row.model_text }));
+  const history = historyTurns(await model.recentModelTurns(conversationId, ASSISTANT.HISTORY_MESSAGES));
   const turn = [{ role: 'user', text: masked }];
   const call = createCaller(authorization);
   const used = [];
@@ -61,8 +90,14 @@ async function converse({ user, authorization, tm, masked, lang, today, conversa
   let sent = '';
   let dataAsOf = null;
   let calls = 0;
+  let sourceDown = false;
 
-  const outcome = (answer) => ({ ...answer, tools: used, sources: uniqueSources(sources), data_as_of: dataAsOf, gemini_calls: calls });
+  // Une source en panne a empêché la réponse : « momentanément indisponible », jamais « dans aucun écran ».
+  const settle = (answer) =>
+    sourceDown && (answer.status === 'erreur' || (answer.status === 'refus' && answer.reason === 'non_disponible'))
+      ? { status: 'erreur', reason: 'indisponible' }
+      : answer;
+  const outcome = (answer) => ({ ...settle(answer), tools: used, sources: uniqueSources(sources), data_as_of: dataAsOf, gemini_calls: calls });
 
   for (let index = 0; index < ASSISTANT.MAX_BRAIN_STEPS; index += 1) {
     let out;
@@ -85,6 +120,7 @@ async function converse({ user, authorization, tm, masked, lang, today, conversa
       // Chaque appel reçoit une réponse (le fournisseur l'exige) ; au-delà de la limite, sans exécution.
       const { result, sources: found } =
         position < CALLS_PER_STEP ? await runTool(dataCall.name, dataCall.args, { user, call, tm, today }) : { result: { erreur: 'trop_d_appels' }, sources: [] };
+      if (result.erreur === 'indisponible') sourceDown = true;
       if (!result.erreur && dataCall.name !== 'aide') {
         used.push(dataCall.name);
         sources.push(...found);

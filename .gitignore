@@ -9,6 +9,7 @@ venv/
 .env
 .env.local
 .env.*.local
+.env.test
 !.env.example
 
 # Build output
@@ -29,6 +30,8 @@ logs/
 
 # Testing
 coverage/
+# Journaux bruts des campagnes de tests (les rapports JSON / JUnit, eux, peuvent être gardés comme preuves)
+test/reports/runs/logs/
 
 # Docker
 *.pid

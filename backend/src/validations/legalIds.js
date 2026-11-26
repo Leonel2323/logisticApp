@@ -1,6 +1,6 @@
 const Joi = require('joi');
 
-// Identifiants légaux camerounais, partagés par les clients, les tiers et l'identité de SOBRO.
+// Identifiants légaux camerounais, partagés par les clients, les tiers et l'identité de FORTRANS.
 // NIU : 14 lettres et chiffres (espaces de saisie retirés, majuscules), comme la contrainte en base.
 const NIU_MESSAGE = 'Le NIU doit contenir 14 caractères (lettres et chiffres).';
 

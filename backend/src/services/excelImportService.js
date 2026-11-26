@@ -1,5 +1,5 @@
 /**
- * Import Excel SOBRO : lecture du fichier, validation des lignes et création
+ * Import Excel FORTRANS : lecture du fichier, validation des lignes et création
  * idempotente des clients, bookings, véhicules, conteneurs et mouvements IN.
  *
  * Utilisé par le script CLI (scripts/importExcel.js) et par l'endpoint

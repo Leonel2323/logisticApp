@@ -94,6 +94,20 @@ describe('20261031000001_billing_foundations — up', () => {
     expect(sql).toContain("'275'");
   });
 
+  // Base vide (nouvel environnement, restauration, base de test) : le plan comptable du seed n'existe pas
+  // encore quand les migrations tournent. Chaque compte du catalogue de départ doit donc être créé ici.
+  it('creates every account the starting catalogue uses, so an empty database migrates without the seed', async () => {
+    const { knex } = await run('up');
+    const accountsSql = knex.statements.find((s) => s.startsWith('INSERT INTO chart_of_accounts'));
+    const used = new Set(
+      knex.statements
+        .map((s, i) => (s.startsWith('INSERT INTO billing_items') ? knex.bindings[i][4] : null))
+        .filter(Boolean)
+    );
+    expect(used.size).toBeGreaterThan(0);
+    used.forEach((account) => expect(accountsSql).toContain(`'${account}'`));
+  });
+
   it('starts with example settings flagged as such, so the admin knows what to replace', async () => {
     const { knex } = await run('up');
     const values = knex.bindings.flat().filter(Boolean).join(' ');

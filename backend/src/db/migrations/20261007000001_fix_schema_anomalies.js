@@ -10,10 +10,15 @@ exports.up = async function (knex) {
   `);
 
   // 2. chat_embeddings.created_at: align type with every other table (timestamptz)
+  // pgvector facultatif (décision du 2026-11-02) : la table n'existe pas sur une base sans l'extension.
   await knex.schema.raw(`
-    ALTER TABLE chat_embeddings
-      ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC',
-      ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+    DO $$ BEGIN
+      IF to_regclass('public.chat_embeddings') IS NOT NULL THEN
+        ALTER TABLE chat_embeddings
+          ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC',
+          ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+      END IF;
+    END $$;
   `);
 
   // 3. chart_of_accounts: add missing created_at (only table without it)
@@ -27,7 +32,13 @@ exports.up = async function (knex) {
   `);
 
   // 5. Move vector extension out of public schema (security advisor)
-  await knex.schema.raw(`ALTER EXTENSION vector SET SCHEMA extensions;`);
+  await knex.schema.raw(`
+    DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+        ALTER EXTENSION vector SET SCHEMA extensions;
+      END IF;
+    END $$;
+  `);
 
   // 6. This app is accessed exclusively through the Express backend (role
   // `postgres`, bypasses RLS). Revoke Supabase's default anon/authenticated
@@ -88,7 +99,13 @@ exports.down = async function (knex) {
     GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon, authenticated;
   `);
 
-  await knex.schema.raw(`ALTER EXTENSION vector SET SCHEMA public;`);
+  await knex.schema.raw(`
+    DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+        ALTER EXTENSION vector SET SCHEMA public;
+      END IF;
+    END $$;
+  `);
 
   await knex.schema.raw(`
     ALTER FUNCTION set_updated_at() RESET search_path;
@@ -99,9 +116,13 @@ exports.down = async function (knex) {
   });
 
   await knex.schema.raw(`
-    ALTER TABLE chat_embeddings
-      ALTER COLUMN created_at TYPE timestamp USING created_at AT TIME ZONE 'UTC',
-      ALTER COLUMN created_at SET DEFAULT NOW();
+    DO $$ BEGIN
+      IF to_regclass('public.chat_embeddings') IS NOT NULL THEN
+        ALTER TABLE chat_embeddings
+          ALTER COLUMN created_at TYPE timestamp USING created_at AT TIME ZONE 'UTC',
+          ALTER COLUMN created_at SET DEFAULT NOW();
+      END IF;
+    END $$;
   `);
 
   await knex.schema.raw(`

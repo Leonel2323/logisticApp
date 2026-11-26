@@ -104,7 +104,7 @@ describe('IssueInvoiceDialog', () => {
     expect(screen.getByTestId('resume')).toHaveTextContent('reprise : {"resumeIssue":true}');
   });
 
-  it('requires ticking the confirmation while the identity of SOBRO is an example, then sends it', async () => {
+  it('requires ticking the confirmation while the identity of FORTRANS is an example, then sends it', async () => {
     mockPreview({ ...PREVIEW, is_specimen: false, series: 'FAC', warnings: [{ code: 'example_identity' }] });
     renderDialog();
     const confirm = screen.getByRole('button', { name: 'Émettre la facture' });

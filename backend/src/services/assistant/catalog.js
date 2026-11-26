@@ -768,7 +768,10 @@ async function runTool(name, rawArgs, { user, call, tm, today }) {
     if (err instanceof ToolError && err.status === 403) return { result: { erreur: 'droit' }, sources: [] };
     if (err instanceof ToolError && err.status === 404) return { result: { erreur: 'introuvable' }, sources: [] };
     if (err instanceof ToolError && err.status === 400) return { result: { erreur: 'parametres_invalides' }, sources: [] };
-    throw err;
+    // Route en panne, délai dépassé, réseau ou anomalie du code : la question ne s'arrête pas. Le modèle apprend
+    // que cette donnée manque (il refuse alors sans rien inventer) ; la cause est journalisée côté serveur.
+    console.error('[assistant] fonction indisponible :', name, err?.message ?? String(err));
+    return { result: { erreur: 'indisponible' }, sources: [] };
   }
 }
 

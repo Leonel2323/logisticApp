@@ -1,0 +1,180 @@
+{
+  "category": "accessibility",
+  "started_at": "2026-11-02T11:05:25.459Z",
+  "started_at_douala": "02/11/2026 12:05:25",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 68,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 89128,
+  "summary": {
+    "total": 22,
+    "PASS": 22,
+    "FAIL": 0,
+    "SKIP": 0,
+    "ERROR": 0,
+    "success_rate": "100%"
+  },
+  "notes": [
+    "Normes : wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa · bloquant : critical, serious, moderate, minor"
+  ],
+  "results": [
+    {
+      "section": "Page de connexion (sans session)",
+      "name": "Connexion — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 1432,
+      "message": "23 règles respectées, aucune violation"
+    },
+    {
+      "section": "Page de connexion (sans session)",
+      "name": "Connexion — langue déclarée (lang=\"fr\") et titre non vide",
+      "status": "PASS",
+      "durationMs": 14,
+      "message": ""
+    },
+    {
+      "section": "Page de connexion (sans session)",
+      "name": "Connexion — au clavier : e-mail, mot de passe, bouton atteints par Tab, focus visible",
+      "status": "PASS",
+      "durationMs": 206,
+      "message": ""
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Tableau de bord (/dashboard) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 11878,
+      "message": "31 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des clients (/clients) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 6003,
+      "message": "31 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des clients — ligne survolée : contrastes (WCAG 1.4.3)",
+      "status": "PASS",
+      "durationMs": 906,
+      "message": "16 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Formulaire nouveau client (/clients/new) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 3924,
+      "message": "25 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des bookings (/bookings) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 4893,
+      "message": "32 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des bookings — ligne survolée : contrastes (WCAG 1.4.3)",
+      "status": "PASS",
+      "durationMs": 1349,
+      "message": "16 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des conteneurs (/containers) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 7597,
+      "message": "33 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des conteneurs — ligne survolée : contrastes (WCAG 1.4.3)",
+      "status": "PASS",
+      "durationMs": 1468,
+      "message": "17 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des véhicules (/vehicles) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 6163,
+      "message": "34 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des véhicules — ligne survolée : contrastes (WCAG 1.4.3)",
+      "status": "PASS",
+      "durationMs": 996,
+      "message": "19 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des chauffeurs (/drivers) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 6109,
+      "message": "33 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Liste des chauffeurs — ligne survolée : contrastes (WCAG 1.4.3)",
+      "status": "PASS",
+      "durationMs": 1469,
+      "message": "18 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Dossiers de facturation (/facturation/dossiers) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 3335,
+      "message": "32 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Dossiers de facturation — ligne survolée : contrastes (WCAG 1.4.3)",
+      "status": "PASS",
+      "durationMs": 748,
+      "message": "14 règles respectées, aucune violation"
+    },
+    {
+      "section": "Pages de l’application (administrateur de test connecté)",
+      "name": "Profil (/profil) — analyse axe-core",
+      "status": "PASS",
+      "durationMs": 3067,
+      "message": "21 règles respectées, aucune violation"
+    },
+    {
+      "section": "Reflow : affichage à 320 px de large sans défilement horizontal (WCAG 1.4.10)",
+      "name": "Tableau de bord à 320 px",
+      "status": "PASS",
+      "durationMs": 1670,
+      "message": ""
+    },
+    {
+      "section": "Reflow : affichage à 320 px de large sans défilement horizontal (WCAG 1.4.10)",
+      "name": "Liste des clients à 320 px",
+      "status": "PASS",
+      "durationMs": 1794,
+      "message": ""
+    },
+    {
+      "section": "Reflow : affichage à 320 px de large sans défilement horizontal (WCAG 1.4.10)",
+      "name": "Formulaire nouveau client à 320 px",
+      "status": "PASS",
+      "durationMs": 1832,
+      "message": ""
+    },
+    {
+      "section": "Reflow : affichage à 320 px de large sans défilement horizontal (WCAG 1.4.10)",
+      "name": "Liste des bookings à 320 px",
+      "status": "PASS",
+      "durationMs": 1508,
+      "message": ""
+    }
+  ]
+}

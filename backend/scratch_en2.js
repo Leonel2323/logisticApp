@@ -1,0 +1,10 @@
+const fs = require('fs');
+const p = 'src/locales/en.js';
+let s = fs.readFileSync(p, 'utf8');
+const line = "  'Le nom de la destination est requis.': 'The destination name is required.',\n";
+if (!s.includes(line)) throw new Error('ligne');
+s = s.replace(line, '');
+const anchor = "  [/^Le type de destination doit être (.+)\.$/";
+if (!s.includes(anchor)) throw new Error('ancre');
+s = s.replace(anchor, () => "  [/^Le nom de la destination est requis\.$/, () => 'The destination name is required.'],\n" + anchor);
+fs.writeFileSync(p, s);

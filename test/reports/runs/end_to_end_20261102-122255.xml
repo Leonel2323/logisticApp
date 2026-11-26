@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="end_to_end" timestamp="2026-11-02T11:22:55.320Z" time="22.647" tests="8" failures="0" errors="0" skipped="0">
+  <testsuite name="Parcours de l’administrateur" tests="7" failures="0" errors="0" skipped="0">
+    <testcase classname="Parcours de l’administrateur" name="Page protégée sans session (/clients) → redirection vers /login" time="1.784"/>
+    <testcase classname="Parcours de l’administrateur" name="Mauvais mot de passe → message d’erreur en français, on reste sur /login" time="0.470"/>
+    <testcase classname="Parcours de l’administrateur" name="Connexion de l’administrateur de test → retour à la page demandée avant la connexion (/clients)" time="0.219"/>
+    <testcase classname="Parcours de l’administrateur" name="Créer le client « CLIENT E2E 261102112305 » par le formulaire → fiche du client" time="3.203"/>
+    <testcase classname="Parcours de l’administrateur" name="Rechercher le client dans la liste → il apparaît" time="1.415"/>
+    <testcase classname="Parcours de l’administrateur" name="Se déconnecter → page de connexion ; /clients de nouveau inaccessible" time="1.087"/>
+    <testcase classname="Parcours de l’administrateur" name="Console du navigateur sans erreur pendant le parcours" time="0.001"/>
+  </testsuite>
+  <testsuite name="Parcours d’un lecteur (viewer)" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Parcours d’un lecteur (viewer)" name="viewer : connexion, puis /clients/new → aucun formulaire de création" time="2.749"/>
+  </testsuite>
+</testsuites>

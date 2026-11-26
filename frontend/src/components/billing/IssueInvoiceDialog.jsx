@@ -75,7 +75,7 @@ function Blockers({ blockers, preview }) {
 
 /**
  * Émission d'une facture depuis la fiche d'un dossier : l'aperçu est calculé par le serveur (ce qui est
- * montré est ce qui sera émis), les empêchements sont listés, une identité de SOBRO encore d'exemple se
+ * montré est ce qui sera émis), les empêchements sont listés, une identité de FORTRANS encore d'exemple se
  * confirme par une case. La facture émise s'ouvre aussitôt.
  */
 export default function IssueInvoiceDialog({ open, file, onClose }) {

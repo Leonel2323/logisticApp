@@ -168,3 +168,18 @@ describe('Rafales de questions : limite par personne', () => {
     expect((await api().post('/api/assistant/quick').set('Authorization', token(8)).send({ key: 'alertes' })).status).toBe(200);
   });
 });
+
+describe('Questions venues d’un copier-coller', () => {
+  it('cleans invisible control characters (NUL) before the service, instead of failing in the database', async () => {
+    const res = await api().post('/api/assistant/messages').set('Authorization', token(3)).send({ question: 'Combien de\u0000 bookings\u0007 ?' });
+    expect(res.status).toBe(200);
+    expect(service.ask.mock.calls[0][0].question).toBe('Combien de bookings ?');
+  });
+
+  it('refuses a question made only of control characters, in French', async () => {
+    const res = await api().post('/api/assistant/messages').set('Authorization', token(3)).send({ question: '\u0000\u0001' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('La question est obligatoire.');
+    expect(service.ask).not.toHaveBeenCalled();
+  });
+});

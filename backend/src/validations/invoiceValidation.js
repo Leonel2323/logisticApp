@@ -34,7 +34,7 @@ const list = Joi.object({
   limit: pageSize.default(10),
 });
 
-// Émission : la seule saisie est la confirmation d'une identité légale de SOBRO encore d'exemple.
+// Émission : la seule saisie est la confirmation d'une identité légale de FORTRANS encore d'exemple.
 const issue = Joi.object({
   confirm_example_identity: Joi.boolean().default(false).messages({ 'boolean.base': 'La confirmation doit être vrai ou faux.' }),
 });

@@ -1,5 +1,5 @@
 ---
-title: SOBRO AI Service
+title: FORTRANS AI Service
 emoji: 🚢
 colorFrom: blue
 colorTo: gray
@@ -8,9 +8,9 @@ app_port: 7860
 pinned: false
 ---
 
-# SOBRO AI Service
+# FORTRANS AI Service
 
-Microservice FastAPI (IA Lite) pour la plateforme logistique SOBRO.
+Microservice FastAPI (IA Lite) pour la plateforme logistique FORTRANS.
 
 ## Endpoints
 

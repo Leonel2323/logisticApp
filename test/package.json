@@ -1,0 +1,29 @@
+{
+  "name": "fortrans-test-campaign",
+  "private": true,
+  "description": "Campagne de tests FORTRANS : un script par catégorie, lancé à la main (voir README.md).",
+  "type": "commonjs",
+  "scripts": {
+    "setup:db": "node db/setup_test_db.js",
+    "check:db": "node db/setup_test_db.js --check",
+    "test:guard": "node --test db/hostGuard.test.js",
+    "test:unit": "node test_unit.js",
+    "test:integration": "node test_integration.js",
+    "test:system": "node test_system.js",
+    "test:functional": "node test_functional.js",
+    "test:performance": "node test_performance.js",
+    "test:security": "node test_security.js",
+    "test:reliability": "node test_reliability.js",
+    "test:accessibility": "node test_accessibility.js",
+    "test:e2e": "node test_end_to_end.js",
+    "test:regression": "node test_regression.js",
+    "test:regression:baseline": "node test_regression.js --save-baseline"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.1",
+    "playwright": "1.49.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

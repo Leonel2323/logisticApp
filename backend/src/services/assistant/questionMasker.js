@@ -9,9 +9,11 @@ const MASKS = {
 };
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
-const INTERNATIONAL_PHONE = /\+\d[\d\s.-]{7,}\d/g;
-// Numéro camerounais à 9 chiffres (mobile 6…, fixe 2…), séparateurs permis.
-const LOCAL_PHONE = /(?<![\p{L}\p{N}])[26](?:[\s.-]?\d){8}(?![\p{L}\p{N}])/gu;
+// Numéro camerounais à 9 chiffres (mobile 6…, fixe 2…), séparateurs permis. Suivi d'une unité monétaire,
+// c'est un montant (« 200 000 000 FCFA ») : il reste en clair.
+const CURRENCY = String.raw`\s*(?:F\s?CFA|XAF|FCFA|francs?(?:\s+CFA)?)(?![\p{L}])`;
+const INTERNATIONAL_PHONE = new RegExp(String.raw`\+\d[\d\s.-]{7,}\d(?!${CURRENCY})`, 'gu');
+const LOCAL_PHONE = new RegExp(String.raw`(?<![\p{L}\p{N}])[26](?:[\s.-]?\d){8}(?![\p{L}\p{N}])(?!${CURRENCY})`, 'giu');
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const words = (text) => text.trim().split(/\s+/);
@@ -31,8 +33,10 @@ function fragmentsOf(mentions) {
     const entity = { kind: 'CLIENT', id: client.id, label: client.name };
     add(client.name, entity);
     if (client.code) add(client.code, entity);
+    // Début d'un nom long (« Minoterie de », « Minoterie de Bonabéri ») : chaque début de deux mots ou plus,
+    // pour que le plus long tapé devienne le jeton et qu'aucune fin de nom réel ne parte en clair.
     const parts = words(client.name);
-    if (parts.length >= 3) add(parts.slice(0, 2).join(' '), entity);
+    for (let size = 2; size < parts.length; size += 1) add(parts.slice(0, size).join(' '), entity);
   }
   for (const row of mentions.bookings) add(row.booking_number, { kind: 'BOOKING', id: row.id, label: row.booking_number });
   for (const row of mentions.containers) add(row.container_number, { kind: 'CONTENEUR', id: row.id, label: row.container_number });

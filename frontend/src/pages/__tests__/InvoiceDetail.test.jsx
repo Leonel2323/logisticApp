@@ -81,7 +81,7 @@ describe('InvoiceDetail — fiche de la facture', () => {
     expect(screen.getAllByText('Émise').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Spécimen').length).toBeGreaterThan(0);
     expect(screen.getByText('Spécimen — sans valeur')).toBeInTheDocument();
-    expect(screen.getByText(/l’identité légale d’exemple de SOBRO/)).toBeInTheDocument();
+    expect(screen.getByText(/l’identité légale d’exemple de FORTRANS/)).toBeInTheDocument();
     expect(screen.getByText(/Émise le 10\/11\/2026/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Dossier DEB2600004' })).toHaveAttribute('href', '/facturation/dossiers/4');
   });

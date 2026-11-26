@@ -109,13 +109,13 @@ describe('prepareInvoice — what stops an invoice', () => {
     expect(result.blockers.map((blocker) => blocker.code)).toEqual(['client_identity']);
   });
 
-  it('warns, without refusing, while the legal identity of SOBRO is still an example', () => {
+  it('warns, without refusing, while the legal identity of FORTRANS is still an example', () => {
     const result = prepare({ lines: [service(1, 1000)] }, { legalIdentity: { ...IDENTITY, is_example: true } });
     expect(result.blockers).toEqual([]);
     expect(result.warnings).toEqual([
       {
         code: 'example_identity',
-        message: 'L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : elle figurera telle quelle sur la facture.',
+        message: 'L’identité légale de FORTRANS (NIU, RCCM, banque) est encore un exemple : elle figurera telle quelle sur la facture.',
       },
     ]);
   });

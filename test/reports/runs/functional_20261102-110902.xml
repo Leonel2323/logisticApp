@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="functional" timestamp="2026-11-02T10:09:02.036Z" time="5.976" tests="1" failures="0" errors="1" skipped="0">
+  <testsuite name="Prérequis" tests="1" failures="0" errors="1" skipped="0">
+    <testcase classname="Prérequis" name="Comptes de test des 4 rôles (admin, supervisor, operator, viewer)" time="0.189">
+      <error message="Error: Connexion refusée pour test.admin@example.com (HTTP 500) : Erreur interne du serveur.">Error: Connexion refusée pour test.admin@example.com (HTTP 500) : Erreur interne du serveur.
+    at login (D:\logisticApp\test\lib\services.js:159:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async roleTokens (D:\logisticApp\test\lib\services.js:174:28)
+    at async D:\logisticApp\test\test_functional.js:45:16
+    at async Object.check (D:\logisticApp\test\lib\report.js:169:24)
+    at async D:\logisticApp\test\test_functional.js:44:5</error>
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -34,7 +34,7 @@ function receiptList(types) {
 
 function buildService(item, input, merged, isNew) {
   if (OUTLAY_ONLY.some((field) => input[field] != null)) {
-    throw httpError(400, 'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est SOBRO qui la facture.');
+    throw httpError(400, 'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est FORTRANS qui la facture.');
   }
   if (input.actual_amount !== undefined) {
     throw httpError(400, 'Le montant d’une prestation est calculé : quantité × prix unitaire.');

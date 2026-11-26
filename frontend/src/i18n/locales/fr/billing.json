@@ -5,7 +5,7 @@
     "caution": "Caution"
   },
   "natureHints": {
-    "prestation": "Travail de SOBRO, soumis à la TVA. Compte 70.",
+    "prestation": "Travail de FORTRANS, soumis à la TVA. Compte 70.",
     "debours": "Payé à un tiers pour le client, justifié, sans TVA. Compte 47.",
     "caution": "Avancée à l’armateur, récupérable. Compte 275."
   },
@@ -90,7 +90,7 @@
       "status": "Statut",
       "actions": "Actions"
     },
-    "noReceipt": "Aucune : facturé par SOBRO",
+    "noReceipt": "Aucune : facturé par FORTRANS",
     "noPrice": "Saisi au dossier",
     "usedHint": "Déjà utilisé : code, nature, compte et pièces ne changent plus.",
     "deleteLocked": "Libellé déjà utilisé : désactivez-le plutôt que de le supprimer.",
@@ -194,7 +194,7 @@
     "saved": "Paramètre enregistré.",
     "exampleBanner": {
       "title": "Identité légale d’exemple",
-      "text": "Les mentions de l’en-tête des factures sont des valeurs d’exemple. Remplacez-les par celles de SOBRO avant les premières factures.",
+      "text": "Les mentions de l’en-tête des factures sont des valeurs d’exemple. Remplacez-les par celles de FORTRANS avant les premières factures.",
       "action": "Saisir l’identité légale"
     },
     "testMode": {
@@ -351,7 +351,7 @@
     "containers_other": "{{count}} conteneurs",
     "noContainer": "Aucun conteneur rattaché.",
     "services": "Prestations",
-    "servicesHint": "Travail de SOBRO, soumis à la TVA.",
+    "servicesHint": "Travail de FORTRANS, soumis à la TVA.",
     "outlays": "Débours et cautions",
     "outlaysHint": "Payés à des tiers pour le client, refacturés à l’identique sur justificatif, sans TVA.",
     "addService": "Ajouter une prestation",
@@ -552,7 +552,7 @@
     "file": "Dossier {{number}}",
     "specimenBanner": "Spécimen — sans valeur",
     "specimenText": "Facture d’essai émise avant le démarrage de la facturation ({{date}}). Elle a sa propre série de numéros (SPC) et n’a aucune valeur.",
-    "exampleIdentity": "Émise avec l’identité légale d’exemple de SOBRO (valeurs à compléter dans les Paramètres).",
+    "exampleIdentity": "Émise avec l’identité légale d’exemple de FORTRANS (valeurs à compléter dans les Paramètres).",
     "cancelledBanner": "Facture annulée le {{date}}",
     "cancelledBy": "par {{name}}",
     "download": "Télécharger le PDF",
@@ -629,8 +629,8 @@
     "requiredCompany": "NIU et RCCM",
     "requiredPerson": "numéro de CNI",
     "completeClient": "Compléter la fiche du client",
-    "exampleTitle": "Identité légale de SOBRO encore d’exemple",
-    "exampleText": "Le NIU, le RCCM et la banque de SOBRO sont encore des valeurs d’exemple : ils figureront tels quels sur la facture. Un administrateur peut les saisir dans les Paramètres.",
+    "exampleTitle": "Identité légale de FORTRANS encore d’exemple",
+    "exampleText": "Le NIU, le RCCM et la banque de FORTRANS sont encore des valeurs d’exemple : ils figureront tels quels sur la facture. Un administrateur peut les saisir dans les Paramètres.",
     "exampleConfirm": "J’ai compris : émettre quand même avec ces valeurs",
     "exampleRequired": "Cochez la case pour confirmer l’émission.",
     "confirm": "Émettre la facture",

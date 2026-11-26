@@ -78,12 +78,13 @@ const listMessages = (conversationId) => db(MESSAGES).where({ conversation_id: c
 
 /** Derniers messages (texte à jetons) rappelés au modèle, dans l'ordre chronologique. */
 async function recentModelTurns(conversationId, limit) {
+  // Refus et échecs compris (sans model_text) : le service les résume pour le modèle, sinon il croit qu'une
+  // ancienne demande attend toujours sa réponse.
   const rows = await db(MESSAGES)
     .where({ conversation_id: conversationId })
-    .whereNotNull('model_text')
     .orderBy('id', 'desc')
     .limit(limit)
-    .select('role', 'model_text');
+    .select('role', 'model_text', 'status', 'reason');
   return rows.reverse();
 }
 

@@ -18,9 +18,9 @@ function httpError(status, message) {
 
 const NOT_FOUND = 'Facture introuvable.';
 const FILE_CANCELLED = 'Dossier annulé : il ne se facture pas.';
-const CONFIRM_EXAMPLE = 'L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.';
+const CONFIRM_EXAMPLE = 'L’identité légale de FORTRANS (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.';
 
-/** Paramètres en vigueur le jour de l'émission : TVA, identité de SOBRO, date de démarrage. */
+/** Paramètres en vigueur le jour de l'émission : TVA, identité de FORTRANS, date de démarrage. */
 async function currentSettings(day, trx) {
   const [vat, legalIdentity, start] = await Promise.all([
     settingsService.getCurrent('vat', day, trx),

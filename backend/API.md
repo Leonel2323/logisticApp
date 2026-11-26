@@ -1,4 +1,4 @@
-# API SOBRO Logistics
+# API FORTRANS
 
 Référence des endpoints du backend Express : auth, comptes, permissions, bookings, conteneurs,
 import Excel, caisse, journal d'audit et tableau de bord.
@@ -270,7 +270,7 @@ curl -X POST http://localhost:5000/api/auth/login \
     "user": {
       "id": 4,
       "email": "admin@example.com",
-      "full_name": "Administrateur SOBRO",
+      "full_name": "Administrateur FORTRANS",
       "role": "admin",
       "is_active": true,
       "can_import": false,
@@ -305,7 +305,7 @@ permissions effectives, sans `password_hash`.
   "data": {
     "id": 4,
     "email": "admin@example.com",
-    "full_name": "Administrateur SOBRO",
+    "full_name": "Administrateur FORTRANS",
     "role": "admin",
     "is_active": true,
     "can_import": false,
@@ -844,7 +844,7 @@ Elles remplacent les anciens types (migration `20261022000002`), sans supprimer 
 | Champ | Type | Règle |
 |---|---|---|
 | `code` | string | facultatif à la création (généré), 2 à 20 caractères, unique ; ne peut pas être vidé en modification |
-| `name` | string | requis à la création, 2 à 255 caractères, unique **sans tenir compte de la casse** (`Sobro` = `SOBRO`) |
+| `name` | string | requis à la création, 2 à 255 caractères, unique **sans tenir compte de la casse** (`Fortrans` = `FORTRANS`) |
 | `type` | string | `intermediaire`, `imp_exp`, `hinterland` ou `particulier` ; `imp_exp` par défaut à la création (l'écran fait choisir la catégorie) |
 | `phone`, `phone_2` | string | saisie libre (30 caractères maximum), **enregistrée au format international E.164** (`+237699001122`) ; sans indicatif, le numéro est camerounais ; une chaîne vide est enregistrée `null` ; `phone_2` exige `phone` et doit en être un numéro différent |
 | `email` | string | adresse e-mail valide |
@@ -2381,7 +2381,7 @@ nom mais suivent la période demandée (30 jours par défaut).
       "datasets": [{ "label": "IN", "data": [1, 0, 2] }, { "label": "OUT", "data": [0, 0, 0] }],
       "unit": "count"
     },
-    "top5_clients_ca": { "labels": ["SOBRO TRANSIT"], "datasets": [{ "data": [900000] }], "unit": "XAF" },
+    "top5_clients_ca": { "labels": ["WOURI TRANSIT"], "datasets": [{ "data": [900000] }], "unit": "XAF" },
     "top5_vehicles_missions": { "labels": ["TRSRLT0018"], "datasets": [{ "data": [9] }], "unit": "count" }
   },
   "error": null
@@ -2613,7 +2613,7 @@ un document émis garde la valeur en vigueur à sa date. Clés : `vat`, `alert_t
 Valeur en vigueur de chaque clé, sa date d'effet et le changement programmé éventuel :
 `{ "today": "2026-11-02", "vat": { "value": { "base_rate_bp": 1750, "additional_pct": 10 }, "effective_from": "2026-01-01",
 "effective_rate": 19.25, "upcoming": null }, …, "billing_start_date": { "value": { "date": "2027-01-01" }, "started": false, … } }`.
-`legal_identity.value.is_example` vaut `true` tant que l'admin n'a pas saisi la vraie identité de SOBRO.
+`legal_identity.value.is_example` vaut `true` tant que l'admin n'a pas saisi la vraie identité de FORTRANS.
 
 #### `GET /settings/:key/history`
 `{ "versions": [ { "id", "key", "value", "effective_from", "created_by", "created_by_name", "created_at" } ] }`, la plus récente d'abord.
@@ -2710,10 +2710,10 @@ Permissions : `invoices:read` tous ; `invoices:issue` admin, supervisor ; `invoi
 - **Sorte** : `principale` (dossier ouvert : toutes ses lignes ; le dossier passe à `facture`) ou `complement_debours`
   (dossier facturé : débours et cautions pas encore facturés ; sans TVA).
 - **Refus (409)** avant toute consommation de numéro : ligne sans pièce justificative (liste des lignes), aucune ligne,
-  identité légale du client incomplète (NIU + RCCM, ou CNI pour un particulier), dossier annulé. Une identité de SOBRO
+  identité légale du client incomplète (NIU + RCCM, ou CNI pour un particulier), dossier annulé. Une identité de FORTRANS
   encore d'exemple demande `confirm_example_identity: true` (avertissement, jamais un refus définitif).
 - **Figé** : montants (`prestations_ht`, `vat_amount`, `prestations_ttc`, `debours`, `cautions`, `gross_total`,
-  `provisions`, `net_to_pay`, formule vérifiée en base), taux de TVA, `snapshot` (identité de SOBRO, client, dossier,
+  `provisions`, `net_to_pay`, formule vérifiée en base), taux de TVA, `snapshot` (identité de FORTRANS, client, dossier,
   booking, conteneurs), lignes (`invoice_lines`).
 - **Annulation** (admin) : les lignes redeviennent modifiables et facturables ; le dossier d'une facture principale
   redevient ouvert. Les compléments s'annulent avant la principale (**409**).

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="functional" timestamp="2026-11-02T10:17:22.971Z" time="9.661" tests="25" failures="2" errors="0" skipped="0">
+  <testsuite name="Prérequis" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Prérequis" name="Comptes de test des 4 rôles (admin, supervisor, operator, viewer)" time="2.261"/>
+  </testsuite>
+  <testsuite name="Clients" tests="6" failures="0" errors="0" skipped="0">
+    <testcase classname="Clients" name="Créer un client avec son seul nom → 201, code client généré" time="0.035"/>
+    <testcase classname="Clients" name="Créer un client sans nom → 400, message en français sur le nom" time="0.010"/>
+    <testcase classname="Clients" name="Créer un second client du même nom → refusé (nom unique)" time="0.008"/>
+    <testcase classname="Clients" name="Modifier le téléphone (« 692101729 ») → enregistré au format E.164 (+237…)" time="0.035"/>
+    <testcase classname="Clients" name="Rechercher le client par son nom → trouvé" time="0.028"/>
+    <testcase classname="Clients" name="Lire un client inexistant → 404" time="0.008"/>
+  </testsuite>
+  <testsuite name="Bookings — statut calculé (heure de Douala)" tests="4" failures="2" errors="0" skipped="0">
+    <testcase classname="Bookings — statut calculé (heure de Douala)" name="Booking avec conteneurs à enlever et date de fin future → « en_cours »" time="0.044">
+      <failure message="Expected values to be strictly equal:">Expected values to be strictly equal:
+[32mactual[39m [31mexpected[39m
+
+[39m'[39m[39me[39m[39mn[39m[39m_[39m[32ma[39m[32mt[39m[32mt[39m[32me[39m[32mn[39m[32mt[39m[32me[39m[31mc[39m[31mo[39m[31mu[39m[31mr[39m[31ms[39m[39m'[39m
+</failure>
+    </testcase>
+    <testcase classname="Bookings — statut calculé (heure de Douala)" name="Booking avec conteneurs à enlever et date de fin passée → « retard »" time="0.020">
+      <failure message="Expected values to be strictly equal:">Expected values to be strictly equal:
+[32mactual[39m [31mexpected[39m
+
+[39m'[39m[31mr[39m[39me[39m[32mn[39m[32m_[39m[32ma[39m[39mt[39m[32mt[39m[32me[39m[32mn[39m[32mt[39m[32me[39m[31ma[39m[31mr[39m[31md[39m[39m'[39m
+</failure>
+    </testcase>
+    <testcase classname="Bookings — statut calculé (heure de Douala)" name="Booking avec date de fin avant la date de début → 400" time="0.006"/>
+    <testcase classname="Bookings — statut calculé (heure de Douala)" name="L’auteur d’un booking ne se saisit pas (created_by refusé)" time="0.006"/>
+  </testsuite>
+  <testsuite name="Facturation — formule et TVA (valeurs calculées à la main)" tests="6" failures="0" errors="0" skipped="0">
+    <testcase classname="Facturation — formule et TVA (valeurs calculées à la main)" name="TVA en vigueur : 17,5 % + 10 % de centimes additionnels = 19,25 %" time="0.014"/>
+    <testcase classname="Facturation — formule et TVA (valeurs calculées à la main)" name="Ouvrir un dossier (DEB) pour le client → 201, numéro DEB attribué" time="0.135"/>
+    <testcase classname="Facturation — formule et TVA (valeurs calculées à la main)" name="Trouver une prestation active au catalogue" time="0.016"/>
+    <testcase classname="Facturation — formule et TVA (valeurs calculées à la main)" name="Une prestation dont on saisit le montant est refusée (montant = quantité × prix)" time="0.028"/>
+    <testcase classname="Facturation — formule et TVA (valeurs calculées à la main)" name="Ajouter une prestation de 1 234 567 F HT" time="0.130"/>
+    <testcase classname="Facturation — formule et TVA (valeurs calculées à la main)" name="Aperçu de facture : TVA 237 654 F, TTC 1 472 221 F, net à payer 1 472 221 F" time="0.073"/>
+  </testsuite>
+  <testsuite name="Rôles et permissions (matrice de config/permissions.js)" tests="7" failures="0" errors="0" skipped="0">
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="viewer : lit les clients (200)" time="0.024"/>
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="viewer : ne crée pas de client (403)" time="0.003"/>
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="operator : ne crée pas de client (403)" time="0.005"/>
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="supervisor : crée un client (201)" time="0.037"/>
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="supervisor : ne crée pas de compte utilisateur (403, réservé à l’admin)" time="0.004"/>
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="operator : n’accède pas à l’aperçu de facture (403, invoices:issue)" time="0.003"/>
+    <testcase classname="Rôles et permissions (matrice de config/permissions.js)" name="operator : ne lit pas la caisse (403) ; viewer : la lit (200)" time="0.016"/>
+  </testsuite>
+  <testsuite name="Suppression" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Suppression" name="Supprimer le client sans booking créé par le supervisor → refusé au supervisor (403), accepté à l’admin (204)" time="0.088"/>
+  </testsuite>
+</testsuites>

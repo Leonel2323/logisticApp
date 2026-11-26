@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="performance" timestamp="2026-11-02T10:27:04.776Z" time="491.323" tests="9" failures="0" errors="0" skipped="0">
+  <testsuite name="Routes mesurées (seuils : test/config/thresholds.json)" tests="9" failures="0" errors="0" skipped="0">
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Santé du service — GET /api/health (p95 ≤ 50 ms, p99 ≤ 100 ms, erreurs ≤ 0 %, ≥ 200 req/s)" time="60.171"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Santé avec base — GET /api/health/ready (p95 ≤ 100 ms, p99 ≤ 200 ms, erreurs ≤ 0 %, ≥ 50 req/s)" time="60.267"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Liste des clients — GET /api/clients?page=1&amp;limit=10 (p95 ≤ 200 ms, p99 ≤ 500 ms, erreurs ≤ 0 %, ≥ 50 req/s)" time="60.254"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Recherche de clients — GET /api/clients?search=TRANS&amp;limit=10 (p95 ≤ 200 ms, p99 ≤ 500 ms, erreurs ≤ 0 %, ≥ 50 req/s)" time="60.199"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Liste des bookings — GET /api/bookings?page=1&amp;limit=10 (p95 ≤ 200 ms, p99 ≤ 500 ms, erreurs ≤ 0 %, ≥ 50 req/s)" time="60.388"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Liste des conteneurs — GET /api/containers?page=1&amp;limit=10 (p95 ≤ 200 ms, p99 ≤ 500 ms, erreurs ≤ 0 %, ≥ 50 req/s)" time="60.666"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Dossiers de facturation — GET /api/billing-files?page=1&amp;limit=10 (p95 ≤ 200 ms, p99 ≤ 500 ms, erreurs ≤ 0 %, ≥ 50 req/s)" time="60.645"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Tableau de bord (chiffres) — GET /api/dashboard/stats (p95 ≤ 500 ms, p99 ≤ 1000 ms, erreurs ≤ 0 %, ≥ 20 req/s)" time="60.239"/>
+    <testcase classname="Routes mesurées (seuils : test/config/thresholds.json)" name="Le backend est toujours en marche après la charge" time="0.002"/>
+  </testsuite>
+</testsuites>

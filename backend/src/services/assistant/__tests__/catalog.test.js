@@ -259,10 +259,20 @@ describe('catalogue des fonctions', () => {
     expect(result.fonctions).not.toContain('utilisateurs');
   });
 
-  it('maps route refusals to results, and lets real failures through', async () => {
+  it('maps route refusals to results', async () => {
     const ctx = (error) => ({ user: user('admin'), call: async () => { throw error; }, tm: knownEntities(), today: TODAY });
     expect((await runTool('booking', { booking: '[BOOKING_1]' }, ctx(new ToolError(404)))).result).toEqual({ erreur: 'introuvable' });
     expect((await runTool('booking', { booking: '[BOOKING_1]' }, ctx(new ToolError(403)))).result).toEqual({ erreur: 'droit' });
-    await expect(runTool('booking', { booking: '[BOOKING_1]' }, ctx(new ToolError(500)))).rejects.toThrow();
+  });
+
+  it('reports a failing data source as unavailable instead of failing the whole question, and logs it', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const ctx = (error) => ({ user: user('admin'), call: async () => { throw error; }, tm: knownEntities(), today: TODAY });
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    for (const error of [new ToolError(500), new ToolError(503), new ToolError(429), timeout, new TypeError('fetch failed'), new Error('bug inattendu')]) {
+      expect(await runTool('booking', { booking: '[BOOKING_1]' }, ctx(error))).toEqual({ result: { erreur: 'indisponible' }, sources: [] });
+    }
+    expect(spy).toHaveBeenCalledWith('[assistant] fonction indisponible :', 'booking', expect.any(String));
+    spy.mockRestore();
   });
 });

@@ -169,7 +169,7 @@ const EXACT = {
   'Une prestation se rattache à un compte 70 (chiffre d’affaires).': 'A service is posted to a 70 account (revenue).',
   'Un débours se rattache à un compte 47 (débours pour le compte des clients).': 'A disbursement is posted to a 47 account (disbursements on behalf of clients).',
   'Une caution se rattache au compte 275 (dépôts et cautionnements versés).': 'A deposit is posted to account 275 (deposits and guarantees paid).',
-  'Une prestation n’a pas de pièce de tiers : c’est SOBRO qui la facture.': 'A service has no third-party document: SOBRO is the one invoicing it.',
+  'Une prestation n’a pas de pièce de tiers : c’est FORTRANS qui la facture.': 'A service has no third-party document: FORTRANS is the one invoicing it.',
   'Un débours ou une caution doit accepter au moins un type de pièce justificative.': 'A disbursement or a deposit must accept at least one type of supporting document.',
   'Libellé déjà utilisé : son code, sa nature, son compte et ses pièces ne changent plus.': 'Item already used: its code, nature, account and document types can no longer change.',
   'Libellé déjà utilisé : il ne peut plus être supprimé, désactivez-le.': 'Item already used: it can no longer be deleted, deactivate it instead.',
@@ -210,8 +210,8 @@ const EXACT = {
   "L'identifiant de la ligne est requis.": 'The line identifier is required.',
   'Type de pièce inconnu.': 'Unknown document type.',
   'Le libellé d’une ligne ne change pas : supprimez-la et saisissez-en une autre.': 'The item of a line does not change: delete it and enter another one.',
-  'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est SOBRO qui la facture.':
-    'A service has no third party, no document and no payment mode: SOBRO is the one invoicing it.',
+  'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est FORTRANS qui la facture.':
+    'A service has no third party, no document and no payment mode: FORTRANS is the one invoicing it.',
   'Le montant d’une prestation est calculé : quantité × prix unitaire.': 'The amount of a service is computed: quantity × unit price.',
   'Le prix unitaire de la prestation est requis.': 'The unit price of the service is required.',
   'Le montant de la ligne dépasse 1 000 milliards de FCFA.': 'The amount of the line exceeds 1,000 billion FCFA.',
@@ -254,8 +254,8 @@ const EXACT = {
   'Aucune ligne à facturer.': 'No line to invoice.',
   'Aucun débours ni caution à facturer en complément : ajoutez-les au dossier d’abord.':
     'No disbursement or deposit to invoice as a supplement: add them to the file first.',
-  'L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.':
-    'The legal identity of SOBRO (tax number, trade register, bank) is still an example: confirm the issue to continue.',
+  'L’identité légale de FORTRANS (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.':
+    'The legal identity of FORTRANS (tax number, trade register, bank) is still an example: confirm the issue to continue.',
   'Le dossier a changé pendant l’émission : réessayez.': 'The file changed during the issue: try again.',
   'Facture introuvable ou code de vérification incorrect.': 'Invoice not found or wrong verification code.',
   'Numéro de facture invalide.': 'Invalid invoice number.',
@@ -303,7 +303,7 @@ const DRIVER_REASONS = {
 };
 const VEHICLE_PHRASES = { 'un tracteur + semi-remorque': 'a tractor + semi-trailer', 'un camion porteur': 'a rigid truck' };
 
-// Mentions de l'identité légale de SOBRO (paramètres de facturation).
+// Mentions de l'identité légale de FORTRANS (paramètres de facturation).
 const LEGAL_LABELS = {
   'La raison sociale': 'The company name',
   "L'adresse": 'The address',

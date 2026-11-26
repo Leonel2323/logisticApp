@@ -54,7 +54,7 @@ describe('buildLine — service (prestation)', () => {
   });
 
   it('refuses a third party, a receipt, a payment mode or a typed amount on a service', () => {
-    const message = 'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est SOBRO qui la facture.';
+    const message = 'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est FORTRANS qui la facture.';
     reject(() => buildLine({ item: SERVICE_ITEM, input: { third_party_id: 7 }, thirdParty: TRESOR }), 400, message);
     reject(() => buildLine({ item: SERVICE_ITEM, input: { receipt_type: 'facture_tiers', receipt_ref: 'F1' } }), 400, message);
     reject(() => buildLine({ item: SERVICE_ITEM, input: { paid_from: 'caisse' } }), 400, message);

@@ -35,7 +35,7 @@ describe('assertCoherent — the account and the receipts follow the nature', ()
       'Un débours ou une caution doit accepter au moins un type de pièce justificative.'
     );
     expect(() => assertCoherent({ nature: 'prestation', allowed_receipt_types: ['facture_tiers'] }, account('706'))).toThrow(
-      'Une prestation n’a pas de pièce de tiers : c’est SOBRO qui la facture.'
+      'Une prestation n’a pas de pièce de tiers : c’est FORTRANS qui la facture.'
     );
   });
 });

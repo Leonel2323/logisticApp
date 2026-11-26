@@ -1,0 +1,199 @@
+{
+  "category": "functional",
+  "started_at": "2026-11-02T10:17:22.971Z",
+  "started_at_douala": "02/11/2026 11:17:22",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 65,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 9661,
+  "summary": {
+    "total": 25,
+    "PASS": 23,
+    "FAIL": 2,
+    "SKIP": 0,
+    "ERROR": 0,
+    "success_rate": "92%"
+  },
+  "notes": [],
+  "results": [
+    {
+      "section": "Prérequis",
+      "name": "Comptes de test des 4 rôles (admin, supervisor, operator, viewer)",
+      "status": "PASS",
+      "durationMs": 2261,
+      "message": "admin, supervisor, operator, viewer"
+    },
+    {
+      "section": "Clients",
+      "name": "Créer un client avec son seul nom → 201, code client généré",
+      "status": "PASS",
+      "durationMs": 35,
+      "message": "code CLI0047"
+    },
+    {
+      "section": "Clients",
+      "name": "Créer un client sans nom → 400, message en français sur le nom",
+      "status": "PASS",
+      "durationMs": 10,
+      "message": ""
+    },
+    {
+      "section": "Clients",
+      "name": "Créer un second client du même nom → refusé (nom unique)",
+      "status": "PASS",
+      "durationMs": 8,
+      "message": ""
+    },
+    {
+      "section": "Clients",
+      "name": "Modifier le téléphone (« 692101729 ») → enregistré au format E.164 (+237…)",
+      "status": "PASS",
+      "durationMs": 35,
+      "message": ""
+    },
+    {
+      "section": "Clients",
+      "name": "Rechercher le client par son nom → trouvé",
+      "status": "PASS",
+      "durationMs": 28,
+      "message": ""
+    },
+    {
+      "section": "Clients",
+      "name": "Lire un client inexistant → 404",
+      "status": "PASS",
+      "durationMs": 8,
+      "message": ""
+    },
+    {
+      "section": "Bookings — statut calculé (heure de Douala)",
+      "name": "Booking avec conteneurs à enlever et date de fin future → « en_cours »",
+      "status": "FAIL",
+      "durationMs": 44,
+      "message": "Expected values to be strictly equal:\n\u001b[32mactual\u001b[39m \u001b[31mexpected\u001b[39m\n\n\u001b[39m'\u001b[39m\u001b[39me\u001b[39m\u001b[39mn\u001b[39m\u001b[39m_\u001b[39m\u001b[32ma\u001b[39m\u001b[32mt\u001b[39m\u001b[32mt\u001b[39m\u001b[32me\u001b[39m\u001b[32mn\u001b[39m\u001b[32mt\u001b[39m\u001b[32me\u001b[39m\u001b[31mc\u001b[39m\u001b[31mo\u001b[39m\u001b[31mu\u001b[39m\u001b[31mr\u001b[39m\u001b[31ms\u001b[39m\u001b[39m'\u001b[39m\n"
+    },
+    {
+      "section": "Bookings — statut calculé (heure de Douala)",
+      "name": "Booking avec conteneurs à enlever et date de fin passée → « retard »",
+      "status": "FAIL",
+      "durationMs": 20,
+      "message": "Expected values to be strictly equal:\n\u001b[32mactual\u001b[39m \u001b[31mexpected\u001b[39m\n\n\u001b[39m'\u001b[39m\u001b[31mr\u001b[39m\u001b[39me\u001b[39m\u001b[32mn\u001b[39m\u001b[32m_\u001b[39m\u001b[32ma\u001b[39m\u001b[39mt\u001b[39m\u001b[32mt\u001b[39m\u001b[32me\u001b[39m\u001b[32mn\u001b[39m\u001b[32mt\u001b[39m\u001b[32me\u001b[39m\u001b[31ma\u001b[39m\u001b[31mr\u001b[39m\u001b[31md\u001b[39m\u001b[39m'\u001b[39m\n"
+    },
+    {
+      "section": "Bookings — statut calculé (heure de Douala)",
+      "name": "Booking avec date de fin avant la date de début → 400",
+      "status": "PASS",
+      "durationMs": 6,
+      "message": ""
+    },
+    {
+      "section": "Bookings — statut calculé (heure de Douala)",
+      "name": "L’auteur d’un booking ne se saisit pas (created_by refusé)",
+      "status": "PASS",
+      "durationMs": 6,
+      "message": ""
+    },
+    {
+      "section": "Facturation — formule et TVA (valeurs calculées à la main)",
+      "name": "TVA en vigueur : 17,5 % + 10 % de centimes additionnels = 19,25 %",
+      "status": "PASS",
+      "durationMs": 14,
+      "message": ""
+    },
+    {
+      "section": "Facturation — formule et TVA (valeurs calculées à la main)",
+      "name": "Ouvrir un dossier (DEB) pour le client → 201, numéro DEB attribué",
+      "status": "PASS",
+      "durationMs": 135,
+      "message": "DEB2600001"
+    },
+    {
+      "section": "Facturation — formule et TVA (valeurs calculées à la main)",
+      "name": "Trouver une prestation active au catalogue",
+      "status": "PASS",
+      "durationMs": 16,
+      "message": "Frais de dossier FORTRANS"
+    },
+    {
+      "section": "Facturation — formule et TVA (valeurs calculées à la main)",
+      "name": "Une prestation dont on saisit le montant est refusée (montant = quantité × prix)",
+      "status": "PASS",
+      "durationMs": 28,
+      "message": ""
+    },
+    {
+      "section": "Facturation — formule et TVA (valeurs calculées à la main)",
+      "name": "Ajouter une prestation de 1 234 567 F HT",
+      "status": "PASS",
+      "durationMs": 130,
+      "message": ""
+    },
+    {
+      "section": "Facturation — formule et TVA (valeurs calculées à la main)",
+      "name": "Aperçu de facture : TVA 237 654 F, TTC 1 472 221 F, net à payer 1 472 221 F",
+      "status": "PASS",
+      "durationMs": 73,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "viewer : lit les clients (200)",
+      "status": "PASS",
+      "durationMs": 24,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "viewer : ne crée pas de client (403)",
+      "status": "PASS",
+      "durationMs": 3,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "operator : ne crée pas de client (403)",
+      "status": "PASS",
+      "durationMs": 5,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "supervisor : crée un client (201)",
+      "status": "PASS",
+      "durationMs": 37,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "supervisor : ne crée pas de compte utilisateur (403, réservé à l’admin)",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "operator : n’accède pas à l’aperçu de facture (403, invoices:issue)",
+      "status": "PASS",
+      "durationMs": 3,
+      "message": ""
+    },
+    {
+      "section": "Rôles et permissions (matrice de config/permissions.js)",
+      "name": "operator : ne lit pas la caisse (403) ; viewer : la lit (200)",
+      "status": "PASS",
+      "durationMs": 16,
+      "message": ""
+    },
+    {
+      "section": "Suppression",
+      "name": "Supprimer le client sans booking créé par le supervisor → refusé au supervisor (403), accepté à l’admin (204)",
+      "status": "PASS",
+      "durationMs": 88,
+      "message": ""
+    }
+  ]
+}

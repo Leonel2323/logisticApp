@@ -1,0 +1,29 @@
+{
+  "_comment": "Critères de réussite fixés AVANT l'exécution. Révisés le 2026-11-02, avant toute exécution, pour viser l'excellence : 0 % d'erreur (base locale, aucune erreur imputable à l'environnement), p95 200 ms / p99 500 ms sur les listes (le serveur ne consomme qu'une petite part de la seconde de Nielsen ; réseau, réveil Render et rendu s'y ajoutent en production), mesures de 60 s (p99 assis sur assez d'échantillons), endurance 5000 requêtes avec dérive ≤ ×1,5, aucune violation axe tolérée quel que soit son impact (standard du projet : WCAG 2.2 AA sans erreur). Toute modification ultérieure doit être datée et justifiée dans le rapport, jamais ajustée après coup pour faire passer un test.",
+  "performance": {
+    "durationSeconds": 60,
+    "concurrency": 10,
+    "warmupRequests": 50,
+    "defaults": { "p95Ms": 200, "p99Ms": 500, "maxErrorRatePct": 0, "minRequestsPerSecond": 50 },
+    "endpoints": [
+      { "name": "Santé du service", "path": "/health", "auth": false, "p95Ms": 50, "p99Ms": 100, "minRequestsPerSecond": 200 },
+      { "name": "Santé avec base", "path": "/health/ready", "auth": false, "p95Ms": 100, "p99Ms": 200 },
+      { "name": "Liste des clients", "path": "/clients?page=1&limit=10" },
+      { "name": "Recherche de clients", "path": "/clients?search=TRANS&limit=10" },
+      { "name": "Liste des bookings", "path": "/bookings?page=1&limit=10" },
+      { "name": "Liste des conteneurs", "path": "/containers?page=1&limit=10" },
+      { "name": "Dossiers de facturation", "path": "/billing-files?page=1&limit=10" },
+      { "name": "Tableau de bord (chiffres)", "path": "/dashboard/stats", "p95Ms": 500, "p99Ms": 1000, "minRequestsPerSecond": 20 }
+    ]
+  },
+  "reliability": {
+    "enduranceRequests": 5000,
+    "maxLatencyDriftRatio": 1.5
+  },
+  "accessibility": {
+    "standard": "WCAG 2.2 niveau AA",
+    "axeTags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+    "failOnImpacts": ["critical", "serious", "moderate", "minor"],
+    "reflowWidthPx": 320
+  }
+}

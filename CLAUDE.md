@@ -1,12 +1,13 @@
 # CLAUDE.md
 
-Guide pour Claude Code sur le dépôt de **FORTRANS** (nom de l'application ; SOBRO SARL est
-l'entreprise qui l'utilise). Le code garde ses noms existants (`sobro:*`, titres) : ne pas les
-renommer sans décision.
+Guide pour Claude Code sur le dépôt de **FORTRANS**, application de l'entreprise **FORTRANS SARL**
+(décision du 2026-11-01 : l'entreprise n'est pas « SOBRO SARL »). Les textes visibles disent FORTRANS ; les
+identifiants techniques gardent leur nom historique (`sobro:*` du navigateur, `sobro.allow_history_reset`,
+noms de paquets, migrations appliquées) : ne pas les renommer sans décision.
 
 ## Contexte métier
 
-Plateforme logistique portuaire FORTRANS pour SOBRO SARL (Douala, Cameroun) : gestion des
+Plateforme logistique portuaire FORTRANS de FORTRANS SARL (Douala, Cameroun) : gestion des
 réservations portuaires (bookings), conteneurs, clients/transitaires, flotte de
 véhicules, chauffeurs, bons de sortie et **facturation des dossiers (DEB/FAC) en
 cours de construction** (voir « Focus » plus bas), avec un service IA léger (ChatBrain) pour
@@ -243,7 +244,7 @@ responsive, look & feel soigné), cohérent avec l'existant (palette slate, cart
 
 ## Focus : Module de facturation (branche `feature/facturation`)
 
-Référence complète : page de conception « Facturation SOBRO » (version simplifiée).
+Référence complète : page de conception « Facturation SOBRO » (ancien nom de travail ; version simplifiée).
 **Démarrage après le développement** (décision du 2026-10-27) : l'admin met la date de
 démarrage des Paramètres au jour où le lot 3 est vérifié (la date du jour est acceptée,
 jamais une date passée). Avant : mode test ; après : numéros réels (FAC2600001… ; remise à
@@ -292,7 +293,7 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
   contient que de vraies factures, sans trou), rien n'est écrit dans la caisse (affiché
   « simulé »). Après le démarrage, tout document est réel ; une facture erronée s'annule
   avec un motif (numéro visible, aucun trou).
-- **Identité légale de SOBRO** : toujours modifiable par l'admin (Paramètres, version
+- **Identité légale de FORTRANS SARL** : toujours modifiable par l'admin (Paramètres, version
   datée). Une identité encore « d'exemple » **n'empêche pas** d'émettre une facture :
   l'émission affiche un avertissement à confirmer, jamais un refus (lot 3).
 - Nouvelles migrations datées **après `20261105000001`** (dernière : retrait du carburant).
@@ -303,8 +304,8 @@ ni banque) ; bibliothèques déjà installées : pdfkit, qrcode, exceljs.
 |---|---|---|
 | 0 | fait (27 oct.) | Branche, relevé de départ, sauvegarde |
 | 1 | fait (27 oct.) | `app_settings`, `document_counters`, champs légaux clients, comptes 47x/275, `billing_items`, `third_parties` ; Paramètres, catalogue, tiers |
-| 2 | fait (27 oct.) | `billing_files`, `billing_file_containers`, `billing_file_lines` ; dossiers (liste, fiche Prévu / Réel / Écart, formulaire, lignes) ; reste la saisie des dossiers en cours par SOBRO |
-| 3 | fait (27 oct.) | `invoices`, `invoice_lines` ; émission, PDF, vérification publique ; série SPC des spécimens ; reste : vérification par SOBRO (spécimens), **puis démarrage** (date du jour) |
+| 2 | fait (27 oct.) | `billing_files`, `billing_file_containers`, `billing_file_lines` ; dossiers (liste, fiche Prévu / Réel / Écart, formulaire, lignes) ; reste la saisie des dossiers en cours par FORTRANS |
+| 3 | fait (27 oct.) | `invoices`, `invoice_lines` ; émission, PDF, vérification publique ; série SPC des spécimens ; reste : vérification par FORTRANS (spécimens), **puis démarrage** (date du jour) |
 | 4 | fait (28 oct.) | `client_receipts` ; situation de paiement, 3 alertes et chiffres de facturation dans le tableau de bord principal (plus de page à part), exports ; fiches liées (client, booking, facture ↔ dossiers) |
 
 **Reporté (v2)** : journal en partie double, avances au personnel, double validation

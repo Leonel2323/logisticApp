@@ -16,7 +16,7 @@ exports.seed = async function (knex) {
   await knex('users').insert({
     email: ADMIN_EMAIL,
     password_hash,
-    full_name: 'Administrateur SOBRO',
+    full_name: 'Administrateur FORTRANS',
     role: 'admin',
   });
 };

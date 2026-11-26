@@ -42,7 +42,7 @@ const DEB2500558 = [
 );
 
 describe('isJustified', () => {
-  it('always counts a service: SOBRO bills it itself', () => {
+  it('always counts a service: FORTRANS bills it itself', () => {
     expect(isJustified(service(50000))).toBe(true);
   });
 

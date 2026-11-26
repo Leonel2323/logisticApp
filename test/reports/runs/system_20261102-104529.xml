@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="system" timestamp="2026-11-02T09:45:29.028Z" time="16.887" tests="16" failures="2" errors="1" skipped="5">
+  <testsuite name="Prérequis" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Prérequis" name="Le backend démarre sur la base de test" time="6.306"/>
+  </testsuite>
+  <testsuite name="Santé et format des réponses" tests="3" failures="1" errors="0" skipped="0">
+    <testcase classname="Santé et format des réponses" name="GET /api/health → 200, service en marche" time="0.035">
+      <failure message="clés reçues : success, data">clés reçues : success, data
+[32m+ actual[39m [31m- expected[39m
+
+[39m  [
+[39m    'data',
+[31m-[39m   'error',
+[39m    'success'
+[39m  ]
+</failure>
+    </testcase>
+    <testcase classname="Santé et format des réponses" name="GET /api/health/ready → 200, base de données jointe" time="0.228"/>
+    <testcase classname="Santé et format des réponses" name="Route inconnue → 404, enveloppe { success:false, data:null, error } en français" time="0.012"/>
+  </testsuite>
+  <testsuite name="Authentification" tests="4" failures="1" errors="1" skipped="1">
+    <testcase classname="Authentification" name="Route protégée sans jeton → 401, message en français" time="0.004"/>
+    <testcase classname="Authentification" name="Mauvais mot de passe → 401, message en français, aucun jeton" time="0.093">
+      <failure message="Expected values to be strictly equal:">Expected values to be strictly equal:
+
+400 !== 401
+</failure>
+    </testcase>
+    <testcase classname="Authentification" name="Connexion de l’administrateur de test → jeton JWT" time="0.005">
+      <error message="Error: Connexion refusée pour admin@fortrans.test (HTTP 400) : L'adresse e-mail n'est pas valide.">Error: Connexion refusée pour admin@fortrans.test (HTTP 400) : L'adresse e-mail n'est pas valide.
+    at login (D:\logisticApp\test\lib\services.js:159:19)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async D:\logisticApp\test\test_system.js:93:23
+    at async Object.check (D:\logisticApp\test\lib\report.js:169:24)
+    at async D:\logisticApp\test\test_system.js:92:5</error>
+    </testcase>
+    <testcase classname="Authentification" name="GET /api/auth/me → profil et permissions du rôle admin" time="0.001">
+      <skipped message="connexion impossible (test précédent)">connexion impossible (test précédent)</skipped>
+    </testcase>
+  </testsuite>
+  <testsuite name="Pagination (10 par défaut, 100 au maximum)" tests="4" failures="0" errors="0" skipped="4">
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients sans paramètre → 10 lignes par page au plus" time="0.000">
+      <skipped message="connexion impossible">connexion impossible</skipped>
+    </testcase>
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients?limit=100 → accepté (borne haute)" time="0.001">
+      <skipped message="connexion impossible">connexion impossible</skipped>
+    </testcase>
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients?limit=101 → 400, message en français" time="0.000">
+      <skipped message="connexion impossible">connexion impossible</skipped>
+    </testcase>
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients?page=0 → 400 (page commence à 1)" time="0.001">
+      <skipped message="connexion impossible">connexion impossible</skipped>
+    </testcase>
+  </testsuite>
+  <testsuite name="En-têtes HTTP" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="En-têtes HTTP" name="En-têtes de sécurité (helmet) présents, X-Powered-By absent" time="0.004"/>
+  </testsuite>
+  <testsuite name="Frontend et service IA" tests="2" failures="0" errors="0" skipped="0">
+    <testcase classname="Frontend et service IA" name="Le frontend (Vite) démarre et sert l’application branchée sur le backend de test" time="8.959"/>
+    <testcase classname="Frontend et service IA" name="Service IA (FastAPI) : GET http://127.0.0.1:8000/health" time="0.076"/>
+  </testsuite>
+  <testsuite name="Stabilité" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Stabilité" name="Le backend est toujours en marche après tous les tests" time="0.006"/>
+  </testsuite>
+</testsuites>

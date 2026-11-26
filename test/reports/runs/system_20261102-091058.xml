@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="system" timestamp="2026-11-02T08:10:58.538Z" time="0.018" tests="1" failures="0" errors="0" skipped="1">
+  <testsuite name="Prérequis" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="Prérequis" name="Base de test" time="0.000">
+      <skipped message="TEST_DATABASE_URL vide dans test/.env.test">TEST_DATABASE_URL vide dans test/.env.test</skipped>
+    </testcase>
+  </testsuite>
+</testsuites>

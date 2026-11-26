@@ -74,7 +74,7 @@ function computeTotals({ lines, provisions, vat }) {
 const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
 
 /**
- * Ligne justifiée, donc comptée dans le réel : une prestation toujours (SOBRO la facture elle-même) ; un
+ * Ligne justifiée, donc comptée dans le réel : une prestation toujours (FORTRANS la facture elle-même) ; un
  * débours ou une caution seulement avec son montant réel, le type et la référence de sa pièce.
  */
 function isJustified(line) {

@@ -150,7 +150,7 @@ describe('Login — langue', () => {
     expect(screen.getByText('Sign in to your workspace')).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('you@sobro.cm')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('you@fortrans.cm')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Français' }));

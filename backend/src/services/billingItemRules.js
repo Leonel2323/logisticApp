@@ -26,7 +26,7 @@ function assertCoherent(item, account) {
   }
   const receipts = item.allowed_receipt_types ?? [];
   if (item.nature === 'prestation' && receipts.length > 0) {
-    throw httpError(400, 'Une prestation n’a pas de pièce de tiers : c’est SOBRO qui la facture.');
+    throw httpError(400, 'Une prestation n’a pas de pièce de tiers : c’est FORTRANS qui la facture.');
   }
   if (item.nature !== 'prestation' && receipts.length === 0) {
     throw httpError(400, 'Un débours ou une caution doit accepter au moins un type de pièce justificative.');

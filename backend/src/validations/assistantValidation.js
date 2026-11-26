@@ -12,9 +12,14 @@ const conversationId = Joi.number().integer().positive().max(INT_MAX).messages({
   'number.unsafe': 'Conversation invalide.',
 });
 
+// Caractères de contrôle invisibles (NUL d'un copier-coller depuis un PDF, séquences de terminal) : PostgreSQL
+// refuse le NUL dans un texte. Retirés avant tout traitement ; retours à la ligne et tabulations gardés.
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
 // Question posée à l'assistant ; une conversation existante à poursuivre, sinon une nouvelle.
 const ask = Joi.object({
   question: Joi.string()
+    .replace(CONTROL_CHARACTERS, '')
     .trim()
     .max(ASSISTANT.QUESTION_MAX)
     .required()

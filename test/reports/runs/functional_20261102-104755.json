@@ -1,0 +1,31 @@
+{
+  "category": "functional",
+  "started_at": "2026-11-02T09:47:54.795Z",
+  "started_at_douala": "02/11/2026 10:47:54",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 63,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 6644,
+  "summary": {
+    "total": 1,
+    "PASS": 0,
+    "FAIL": 0,
+    "SKIP": 0,
+    "ERROR": 1,
+    "success_rate": "0%"
+  },
+  "notes": [],
+  "results": [
+    {
+      "section": "Prérequis",
+      "name": "Comptes de test des 4 rôles (admin, supervisor, operator, viewer)",
+      "status": "ERROR",
+      "durationMs": 52,
+      "message": "Error: Connexion refusée pour admin@fortrans.test (HTTP 400) : L'adresse e-mail n'est pas valide.\n    at login (D:\\logisticApp\\test\\lib\\services.js:159:19)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async roleTokens (D:\\logisticApp\\test\\lib\\services.js:174:28)\n    at async D:\\logisticApp\\test\\test_functional.js:45:16\n    at async Object.check (D:\\logisticApp\\test\\lib\\report.js:169:24)\n    at async D:\\logisticApp\\test\\test_functional.js:44:5"
+    }
+  ]
+}

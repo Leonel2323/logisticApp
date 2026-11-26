@@ -28,8 +28,11 @@ const THIRD_PARTY_KINDS = ['armateur', 'port', 'terminal', 'douane', 'tresor', '
 const DOCUMENT_KINDS = ['DEB', 'FAC'];
 const SETTING_KEYS = ['vat', 'alert_thresholds', 'legal_identity', 'billing_start_date'];
 
+// 706 vient d'abord du seed du plan comptable ; il est aussi créé ici (sans effet s'il existe) pour qu'une
+// base vide migre seule : le catalogue de départ y rattache ses prestations. Le retour arrière ne le retire pas.
 const ACCOUNTS = [
-  ['4711', 'Débours pour le compte des clients', 'Débours clients', 'BILAN', 'BOTH'],
+  ['706', 'Services vendus (transport, logistique)', 'Prestations logistique', 'PRODUIT', 'CREDIT'],
+  ['4711','Débours pour le compte des clients', 'Débours clients', 'BILAN', 'BOTH'],
   ['275', 'Dépôts et cautionnements versés', 'Cautions versées', 'BILAN', 'DEBIT'],
 ];
 

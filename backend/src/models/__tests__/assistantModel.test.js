@@ -8,6 +8,20 @@ beforeEach(() => db.fake.reset());
 const sqlOf = (pattern) => db.fake.sql().find((sql) => pattern.test(sql));
 
 describe('assistantModel', () => {
+  describe('recentModelTurns', () => {
+    it('reads the last messages with their status, refusals included, oldest first', async () => {
+      db.fake.when(/from "assistant_messages"/, [
+        { role: 'assistant', model_text: null, status: 'refus', reason: 'ecriture' },
+        { role: 'user', model_text: 'suprime un client', status: null, reason: null },
+      ]);
+      const rows = await model.recentModelTurns(5, 6);
+      expect(rows.map((row) => row.role)).toEqual(['user', 'assistant']);
+      const sql = sqlOf(/from "assistant_messages"/);
+      expect(sql).toMatch(/select "role", "model_text", "status", "reason"/);
+      expect(sql).not.toMatch(/model_text" is not null/);
+    });
+  });
+
   describe('findMentions', () => {
     it('looks up only what the question contains, without loading whole tables', async () => {
       db.fake.when(/from "clients"/, [{ id: 308, name: 'Hauts Plateaux Agro SARL', code: 'CLI0020' }]);

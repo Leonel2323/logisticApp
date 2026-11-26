@@ -1,0 +1,138 @@
+{
+  "category": "system",
+  "started_at": "2026-11-02T10:18:57.096Z",
+  "started_at_douala": "02/11/2026 11:18:57",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 65,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 10497,
+  "summary": {
+    "total": 16,
+    "PASS": 16,
+    "FAIL": 0,
+    "SKIP": 0,
+    "ERROR": 0,
+    "success_rate": "100%"
+  },
+  "notes": [
+    "Base : postgres@localhost:5433/fortrans_test"
+  ],
+  "results": [
+    {
+      "section": "Prérequis",
+      "name": "Le backend démarre sur la base de test",
+      "status": "PASS",
+      "durationMs": 4834,
+      "message": "http://127.0.0.1:51504 (journal : test/reports/runs/logs/)"
+    },
+    {
+      "section": "Santé et format des réponses",
+      "name": "GET /api/health → 200, service en marche",
+      "status": "PASS",
+      "durationMs": 12,
+      "message": "réponse { success, data } sans clé error : contrat figé de /health (voir health.http.test.js)"
+    },
+    {
+      "section": "Santé et format des réponses",
+      "name": "GET /api/health/ready → 200, base de données jointe",
+      "status": "PASS",
+      "durationMs": 171,
+      "message": ""
+    },
+    {
+      "section": "Santé et format des réponses",
+      "name": "Route inconnue → 404, enveloppe { success:false, data:null, error } en français",
+      "status": "PASS",
+      "durationMs": 7,
+      "message": ""
+    },
+    {
+      "section": "Authentification",
+      "name": "Route protégée sans jeton → 401, message en français",
+      "status": "PASS",
+      "durationMs": 5,
+      "message": ""
+    },
+    {
+      "section": "Authentification",
+      "name": "Mauvais mot de passe → 401, message en français, aucun jeton",
+      "status": "PASS",
+      "durationMs": 182,
+      "message": ""
+    },
+    {
+      "section": "Authentification",
+      "name": "Connexion de l’administrateur de test → jeton JWT",
+      "status": "PASS",
+      "durationMs": 140,
+      "message": "test.admin@example.com"
+    },
+    {
+      "section": "Authentification",
+      "name": "GET /api/auth/me → profil et permissions du rôle admin",
+      "status": "PASS",
+      "durationMs": 16,
+      "message": ""
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients sans paramètre → 10 lignes par page au plus",
+      "status": "PASS",
+      "durationMs": 30,
+      "message": "48 clients en base"
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients?limit=100 → accepté (borne haute)",
+      "status": "PASS",
+      "durationMs": 23,
+      "message": ""
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients?limit=101 → 400, message en français",
+      "status": "PASS",
+      "durationMs": 10,
+      "message": ""
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients?page=0 → 400 (page commence à 1)",
+      "status": "PASS",
+      "durationMs": 6,
+      "message": ""
+    },
+    {
+      "section": "En-têtes HTTP",
+      "name": "En-têtes de sécurité (helmet) présents, X-Powered-By absent",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Frontend et service IA",
+      "name": "Le frontend (Vite) démarre et sert l’application branchée sur le backend de test",
+      "status": "PASS",
+      "durationMs": 3888,
+      "message": "http://127.0.0.1:51524"
+    },
+    {
+      "section": "Frontend et service IA",
+      "name": "Service IA (FastAPI) : GET http://127.0.0.1:8000/health",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Stabilité",
+      "name": "Le backend est toujours en marche après tous les tests",
+      "status": "PASS",
+      "durationMs": 5,
+      "message": ""
+    }
+  ]
+}

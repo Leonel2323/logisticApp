@@ -8,7 +8,7 @@ const { login, changePassword, updateProfile } = require('../validations/authVal
 const router = express.Router();
 
 // Essais de connexion limités : par compte visé (on ne devine pas un mot de passe par essais répétés) et par
-// adresse (on n'essaie pas tous les comptes depuis un même poste). Le bureau de SOBRO partage une adresse :
+// adresse (on n'essaie pas tous les comptes depuis un même poste). Le bureau de FORTRANS partage une adresse :
 // la limite par adresse reste large. Un succès compte comme un essai.
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMITS = Object.freeze({

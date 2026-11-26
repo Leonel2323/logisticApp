@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="reliability" timestamp="2026-11-02T10:24:17.424Z" time="78.255" tests="56" failures="1" errors="0" skipped="0">
+  <testsuite name="Tests de fiabilité existants (Jest, pytest)" tests="45" failures="0" errors="0" skipped="0">
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step posts the tokenized conversation with the shared secret and returns the calls" time="0.021"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step maps HTTP 429 to « quota »" time="0.003"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step maps HTTP 503 to « indisponible »" time="0.002"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step maps HTTP 500 to « indisponible »" time="0.013"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step maps HTTP 401 to « indisponible »" time="0.002"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step reports a network failure or timeout as unavailable" time="0.001"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step refuses a malformed answer" time="0.002"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.step never calls anything when the service is not configured" time="0.002"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.health returns the service state" time="0.002"/>
+    <testcase classname="backend/src/services/assistant/__tests__/brainClient.test.js" name="brainClient.health says unavailable rather than failing" time="0.005"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache computes once, then serves the cached value until the delay has passed" time="0.006"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache computes again once the delay has expired and stamps the new computation time" time="0.003"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache keeps one entry per key" time="0.001"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache shares one computation between simultaneous callers" time="0.001"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache never caches a failure: the next call tries again" time="0.053"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache gives each caller its own copy: changing a result never alters the cache" time="0.001"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache is bounded: the oldest entries are evicted beyond the maximum" time="0.001"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache drops expired entries before evicting live ones" time="0.001"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache clear() forgets everything" time="0.001"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache fresh: true recomputes a live entry and keeps the new value for the next callers" time="0.002"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache fresh: true joins a computation already running instead of starting a second one" time="0.003"/>
+    <testcase classname="backend/src/utils/__tests__/ttlCache.test.js" name="createTtlCache rejects unusable settings" time="0.015"/>
+    <testcase classname="backend/src/config/__tests__/db.test.js" name="types PostgreSQL returns DATE columns as &quot;YYYY-MM-DD&quot;, never shifted by the server time zone" time="0.003"/>
+    <testcase classname="backend/src/config/__tests__/db.test.js" name="types PostgreSQL keeps timestamps (timestamptz) as Date objects" time="0.001"/>
+    <testcase classname="backend/src/services/__tests__/counterService.test.js" name="formatDocumentNumber writes the kind, the two-digit year and five digits" time="0.007"/>
+    <testcase classname="backend/src/services/__tests__/counterService.test.js" name="next increments the counter of the kind and year of the Douala date, inside the given transaction" time="0.004"/>
+    <testcase classname="backend/src/services/__tests__/counterService.test.js" name="next uses the year of the date given, so test numbers of 2026 never touch 2027" time="0.001"/>
+    <testcase classname="backend/src/services/__tests__/counterService.test.js" name="next refuses an unknown kind or an invalid date without touching the database" time="0.027"/>
+    <testcase classname="backend/src/services/__tests__/counterService.test.js" name="next requires a transaction: a number must be consumed with the document that uses it" time="0.008"/>
+    <testcase classname="backend/src/models/__tests__/healthModel.test.js" name="pingDatabase runs a trivial query with a short timeout" time="0.032"/>
+    <testcase classname="backend/src/__tests__/health.http.test.js" name="GET /api/health answers without touching the database" time="0.053"/>
+    <testcase classname="backend/src/__tests__/health.http.test.js" name="GET /api/health keeps the CORS answer of development open, as before" time="0.011"/>
+    <testcase classname="backend/src/__tests__/health.http.test.js" name="GET /api/health/ready answers 200 when the database answers" time="0.013"/>
+    <testcase classname="backend/src/__tests__/health.http.test.js" name="GET /api/health/ready answers 503 in French, without technical detail, when the database does not answer" time="0.018"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_step_without_key_is_unavailable" time="0.017"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_an_unavailable_source_is_never_guessed" time="0.001"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_maps_gemini_errors[response1-ProviderUnavailableError]" time="0.008"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_maps_gemini_errors[response2-ProviderUnavailableError]" time="0.006"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_maps_gemini_errors[response3-ProviderUnavailableError]" time="0.007"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_network_failure_is_unavailable" time="0.004"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_switches_to_the_fallback_model_when_the_first_is_saturated[failure0]" time="0.004"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_switches_to_the_fallback_model_when_the_first_is_saturated[failure1]" time="0.007"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_switches_to_the_fallback_model_when_the_first_is_saturated[failure2]" time="0.004"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_reports_the_fallback_failure_when_both_models_fail[503-ProviderUnavailableError]" time="0.004"/>
+    <testcase classname="ai-service/tests/test_chat.py" name="test_reports_the_fallback_failure_when_both_models_fail[429-ProviderQuotaError]" time="0.008"/>
+  </testsuite>
+  <testsuite name="Panne provoquée : base de données injoignable" tests="5" failures="0" errors="0" skipped="0">
+    <testcase classname="Panne provoquée : base de données injoignable" name="Le backend démarre même si la base est injoignable" time="7.459"/>
+    <testcase classname="Panne provoquée : base de données injoignable" name="GET /api/health → 200 (le service vit)" time="0.011"/>
+    <testcase classname="Panne provoquée : base de données injoignable" name="GET /api/health/ready → 503 « Base de données injoignable. »" time="0.023"/>
+    <testcase classname="Panne provoquée : base de données injoignable" name="Connexion pendant la panne → erreur propre (5xx), sans détail technique" time="0.065"/>
+    <testcase classname="Panne provoquée : base de données injoignable" name="50 requêtes pendant la panne → le processus ne s’arrête pas" time="0.200"/>
+  </testsuite>
+  <testsuite name="Panne provoquée : service IA (ChatBrain) arrêté" tests="3" failures="0" errors="0" skipped="0">
+    <testcase classname="Panne provoquée : service IA (ChatBrain) arrêté" name="GET /api/assistant/status → 200, IA signalée « indisponible » ou « non configurée »" time="0.069"/>
+    <testcase classname="Panne provoquée : service IA (ChatBrain) arrêté" name="Une question libre pendant la panne → refus propre, sans plantage" time="0.103"/>
+    <testcase classname="Panne provoquée : service IA (ChatBrain) arrêté" name="Les questions rapides fonctionnent sans le service IA" time="0.168"/>
+  </testsuite>
+  <testsuite name="Durée, concurrence et redémarrage (base de test)" tests="3" failures="1" errors="0" skipped="0">
+    <testcase classname="Durée, concurrence et redémarrage (base de test)" name="5000 requêtes d’affilée : aucune erreur serveur, pas de dérive des temps (p95 fin ≤ 1.5 × p95 début)" time="29.248"/>
+    <testcase classname="Durée, concurrence et redémarrage (base de test)" name="20 créations de clients simultanées → 20 succès, 20 codes distincts" time="0.242">
+      <failure message="statuts : 409, 201, 409, 409, 409, 409, 409, 409, 409, 409, 201, 409, 201, 409, 409, 409, 409, 409, 409, 409">statuts : 409, 201, 409, 409, 409, 409, 409, 409, 409, 409, 201, 409, 201, 409, 409, 409, 409, 409, 409, 409
+[32m+ actual[39m [31m- expected[39m
+
+[39m  [
+[32m+[39m   409,
+[39m    201,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[39m    201,
+[32m+[39m   409,
+[39m    201,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409,
+[32m+[39m   409
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201,
+[31m-[39m   201
+[39m  ]
+</failure>
+    </testcase>
+    <testcase classname="Durée, concurrence et redémarrage (base de test)" name="Données conservées et jeton toujours valide après un redémarrage du backend" time="5.985"/>
+  </testsuite>
+</testsuites>

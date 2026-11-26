@@ -1,0 +1,138 @@
+{
+  "category": "system",
+  "started_at": "2026-11-02T09:45:29.028Z",
+  "started_at_douala": "02/11/2026 10:45:29",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 63,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 16887,
+  "summary": {
+    "total": 16,
+    "PASS": 8,
+    "FAIL": 2,
+    "SKIP": 5,
+    "ERROR": 1,
+    "success_rate": "72.7%"
+  },
+  "notes": [
+    "Base : postgres@localhost:5433/fortrans_test"
+  ],
+  "results": [
+    {
+      "section": "Prérequis",
+      "name": "Le backend démarre sur la base de test",
+      "status": "PASS",
+      "durationMs": 6306,
+      "message": "http://127.0.0.1:58715 (journal : test/reports/runs/logs/)"
+    },
+    {
+      "section": "Santé et format des réponses",
+      "name": "GET /api/health → 200, service en marche",
+      "status": "FAIL",
+      "durationMs": 35,
+      "message": "clés reçues : success, data\n\u001b[32m+ actual\u001b[39m \u001b[31m- expected\u001b[39m\n\n\u001b[39m  [\n\u001b[39m    'data',\n\u001b[31m-\u001b[39m   'error',\n\u001b[39m    'success'\n\u001b[39m  ]\n"
+    },
+    {
+      "section": "Santé et format des réponses",
+      "name": "GET /api/health/ready → 200, base de données jointe",
+      "status": "PASS",
+      "durationMs": 228,
+      "message": ""
+    },
+    {
+      "section": "Santé et format des réponses",
+      "name": "Route inconnue → 404, enveloppe { success:false, data:null, error } en français",
+      "status": "PASS",
+      "durationMs": 12,
+      "message": ""
+    },
+    {
+      "section": "Authentification",
+      "name": "Route protégée sans jeton → 401, message en français",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Authentification",
+      "name": "Mauvais mot de passe → 401, message en français, aucun jeton",
+      "status": "FAIL",
+      "durationMs": 93,
+      "message": "Expected values to be strictly equal:\n\n400 !== 401\n"
+    },
+    {
+      "section": "Authentification",
+      "name": "Connexion de l’administrateur de test → jeton JWT",
+      "status": "ERROR",
+      "durationMs": 5,
+      "message": "Error: Connexion refusée pour admin@fortrans.test (HTTP 400) : L'adresse e-mail n'est pas valide.\n    at login (D:\\logisticApp\\test\\lib\\services.js:159:19)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async D:\\logisticApp\\test\\test_system.js:93:23\n    at async Object.check (D:\\logisticApp\\test\\lib\\report.js:169:24)\n    at async D:\\logisticApp\\test\\test_system.js:92:5"
+    },
+    {
+      "section": "Authentification",
+      "name": "GET /api/auth/me → profil et permissions du rôle admin",
+      "status": "SKIP",
+      "durationMs": 1,
+      "message": "connexion impossible (test précédent)"
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients sans paramètre → 10 lignes par page au plus",
+      "status": "SKIP",
+      "durationMs": 0,
+      "message": "connexion impossible"
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients?limit=100 → accepté (borne haute)",
+      "status": "SKIP",
+      "durationMs": 1,
+      "message": "connexion impossible"
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients?limit=101 → 400, message en français",
+      "status": "SKIP",
+      "durationMs": 0,
+      "message": "connexion impossible"
+    },
+    {
+      "section": "Pagination (10 par défaut, 100 au maximum)",
+      "name": "GET /api/clients?page=0 → 400 (page commence à 1)",
+      "status": "SKIP",
+      "durationMs": 1,
+      "message": "connexion impossible"
+    },
+    {
+      "section": "En-têtes HTTP",
+      "name": "En-têtes de sécurité (helmet) présents, X-Powered-By absent",
+      "status": "PASS",
+      "durationMs": 4,
+      "message": ""
+    },
+    {
+      "section": "Frontend et service IA",
+      "name": "Le frontend (Vite) démarre et sert l’application branchée sur le backend de test",
+      "status": "PASS",
+      "durationMs": 8959,
+      "message": "http://127.0.0.1:58742"
+    },
+    {
+      "section": "Frontend et service IA",
+      "name": "Service IA (FastAPI) : GET http://127.0.0.1:8000/health",
+      "status": "PASS",
+      "durationMs": 76,
+      "message": ""
+    },
+    {
+      "section": "Stabilité",
+      "name": "Le backend est toujours en marche après tous les tests",
+      "status": "PASS",
+      "durationMs": 6,
+      "message": ""
+    }
+  ]
+}

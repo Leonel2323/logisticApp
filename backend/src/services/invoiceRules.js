@@ -61,7 +61,7 @@ function prepareInvoice({ file, vat, legalIdentity, startDate, today, provisions
   if (legalIdentity?.is_example) {
     warnings.push({
       code: 'example_identity',
-      message: 'L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : elle figurera telle quelle sur la facture.',
+      message: 'L’identité légale de FORTRANS (NIU, RCCM, banque) est encore un exemple : elle figurera telle quelle sur la facture.',
     });
   }
 

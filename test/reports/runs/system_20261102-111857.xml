@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="system" timestamp="2026-11-02T10:18:57.096Z" time="10.497" tests="16" failures="0" errors="0" skipped="0">
+  <testsuite name="Prérequis" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Prérequis" name="Le backend démarre sur la base de test" time="4.834"/>
+  </testsuite>
+  <testsuite name="Santé et format des réponses" tests="3" failures="0" errors="0" skipped="0">
+    <testcase classname="Santé et format des réponses" name="GET /api/health → 200, service en marche" time="0.012"/>
+    <testcase classname="Santé et format des réponses" name="GET /api/health/ready → 200, base de données jointe" time="0.171"/>
+    <testcase classname="Santé et format des réponses" name="Route inconnue → 404, enveloppe { success:false, data:null, error } en français" time="0.007"/>
+  </testsuite>
+  <testsuite name="Authentification" tests="4" failures="0" errors="0" skipped="0">
+    <testcase classname="Authentification" name="Route protégée sans jeton → 401, message en français" time="0.005"/>
+    <testcase classname="Authentification" name="Mauvais mot de passe → 401, message en français, aucun jeton" time="0.182"/>
+    <testcase classname="Authentification" name="Connexion de l’administrateur de test → jeton JWT" time="0.140"/>
+    <testcase classname="Authentification" name="GET /api/auth/me → profil et permissions du rôle admin" time="0.016"/>
+  </testsuite>
+  <testsuite name="Pagination (10 par défaut, 100 au maximum)" tests="4" failures="0" errors="0" skipped="0">
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients sans paramètre → 10 lignes par page au plus" time="0.030"/>
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients?limit=100 → accepté (borne haute)" time="0.023"/>
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients?limit=101 → 400, message en français" time="0.010"/>
+    <testcase classname="Pagination (10 par défaut, 100 au maximum)" name="GET /api/clients?page=0 → 400 (page commence à 1)" time="0.006"/>
+  </testsuite>
+  <testsuite name="En-têtes HTTP" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="En-têtes HTTP" name="En-têtes de sécurité (helmet) présents, X-Powered-By absent" time="0.004"/>
+  </testsuite>
+  <testsuite name="Frontend et service IA" tests="2" failures="0" errors="0" skipped="0">
+    <testcase classname="Frontend et service IA" name="Le frontend (Vite) démarre et sert l’application branchée sur le backend de test" time="3.888"/>
+    <testcase classname="Frontend et service IA" name="Service IA (FastAPI) : GET http://127.0.0.1:8000/health" time="0.004"/>
+  </testsuite>
+  <testsuite name="Stabilité" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Stabilité" name="Le backend est toujours en marche après tous les tests" time="0.005"/>
+  </testsuite>
+</testsuites>

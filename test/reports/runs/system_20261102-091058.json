@@ -1,0 +1,31 @@
+{
+  "category": "system",
+  "started_at": "2026-11-02T08:10:58.538Z",
+  "started_at_douala": "02/11/2026 09:10:58",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 63,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 18,
+  "summary": {
+    "total": 1,
+    "PASS": 0,
+    "FAIL": 0,
+    "SKIP": 1,
+    "ERROR": 0,
+    "success_rate": "n/a (aucun test exécuté)"
+  },
+  "notes": [],
+  "results": [
+    {
+      "section": "Prérequis",
+      "name": "Base de test",
+      "status": "SKIP",
+      "durationMs": 0,
+      "message": "TEST_DATABASE_URL vide dans test/.env.test"
+    }
+  ]
+}

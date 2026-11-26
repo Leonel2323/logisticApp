@@ -86,6 +86,9 @@ describe('errorHandler', () => {
     ['22P02', 400, 'Format de donnée invalide.'],
     ['22001', 400, 'Une valeur dépasse la longueur autorisée.'],
     ['22003', 400, 'Une valeur numérique dépasse les limites autorisées.'],
+    // Caractère NUL (copier-coller) ou caractère impossible à encoder dans un texte.
+    ['22021', 400, 'Format de donnée invalide.'],
+    ['22P05', 400, 'Format de donnée invalide.'],
   ])('translates PostgreSQL error %s without leaking SQL', (code, expectedStatus, expectedMessage) => {
     const { status, body } = handle(pgError(code, 'Key (client_id)=(999) is not present in table "clients".'));
 

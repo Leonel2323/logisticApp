@@ -182,11 +182,11 @@ describe('issue', () => {
     expect(counter.next).not.toHaveBeenCalled();
   });
 
-  it('asks to confirm an example legal identity of SOBRO, then issues', async () => {
+  it('asks to confirm an example legal identity of FORTRANS, then issues', async () => {
     settings({ identity: { ...IDENTITY, is_example: true } });
     await expect(service.issue(ACTOR, 12, {}, TRX)).rejects.toMatchObject({
       status: 409,
-      message: 'L’identité légale de SOBRO (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.',
+      message: 'L’identité légale de FORTRANS (NIU, RCCM, banque) est encore un exemple : confirmez l’émission pour continuer.',
     });
     expect(counter.next).not.toHaveBeenCalled();
 

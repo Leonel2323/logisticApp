@@ -50,7 +50,7 @@ describe('English messages of the DEB files (values kept)', () => {
       'Dossier annulé : il ne change plus.',
       'Dossier annulé : ses lignes ne changent plus.',
       'Choisissez le booking des conteneurs du dossier.',
-      'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est SOBRO qui la facture.',
+      'Une prestation n’a ni tiers, ni pièce, ni mode de paiement : c’est FORTRANS qui la facture.',
       'Un débours ou une caution correspond à une seule pièce : ni quantité ni prix unitaire.',
       'Le type et la référence de la pièce vont ensemble.',
       'Seule une caution payée se récupère.',

@@ -11,6 +11,10 @@
     "agent-hover": {
       "command": "npx",
       "args": ["-y", "@agent-hover/mcp"]
+    },
+    "figma": {
+      "type": "http",
+      "url": "https://mcp.figma.com/mcp"
     }
   }
 }

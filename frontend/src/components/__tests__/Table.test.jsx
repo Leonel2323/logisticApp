@@ -30,6 +30,18 @@ describe('Table', () => {
     expect(cells[0]).toHaveTextContent('TCNU0000001');
   });
 
+  // Texte secondaire des cellules en slate-500 : sur slate-100, il tombe à ~4,4:1 (WCAG 1.4.3 exige 4,5:1).
+  // Le survol ne doit donc pas foncer le fond au-delà de slate-50 (relevé par axe-core, 2026-11-02).
+  it('keeps secondary text readable on a hovered row (hover background no darker than slate-50)', () => {
+    [true, false].forEach((stack) => {
+      const { unmount } = render(<Table columns={COLUMNS} data={DATA} stack={stack} />);
+      const row = screen.getAllByRole('row')[1].className;
+      expect(row).toMatch(/hover:bg-slate-50(\s|$)/);
+      expect(row).not.toMatch(/hover:bg-slate-[1-9]00/);
+      unmount();
+    });
+  });
+
   it('can stay a compact table on mobile for short numeric tables (stack={false})', () => {
     render(<Table columns={COLUMNS} data={DATA} stack={false} />);
 

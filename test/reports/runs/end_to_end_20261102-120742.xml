@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="end_to_end" timestamp="2026-11-02T11:07:42.591Z" time="37.997" tests="8" failures="0" errors="1" skipped="3">
+  <testsuite name="Parcours de l’administrateur" tests="7" failures="0" errors="1" skipped="3">
+    <testcase classname="Parcours de l’administrateur" name="Page protégée sans session (/clients) → redirection vers /login" time="1.807"/>
+    <testcase classname="Parcours de l’administrateur" name="Mauvais mot de passe → message d’erreur en français, on reste sur /login" time="0.539"/>
+    <testcase classname="Parcours de l’administrateur" name="Connexion de l’administrateur de test → tableau de bord" time="20.504">
+      <error message="page.waitForURL: Timeout 20000ms exceeded.">page.waitForURL: Timeout 20000ms exceeded.
+=========================== logs ===========================
+waiting for navigation until &quot;load&quot;
+  navigated to &quot;http://127.0.0.1:51146/clients&quot;
+  navigated to &quot;http://127.0.0.1:51146/clients&quot;
+  navigated to &quot;http://127.0.0.1:51146/clients&quot;
+============================================================
+    at Object.uiLogin (D:\logisticApp\test\lib\browser.js:54:14)
+    at D:\logisticApp\async D:\logisticApp\test\test_end_to_end.js:70:7
+    at async Object.check (D:\logisticApp\test\lib\report.js:169:24)
+    at D:\logisticApp\async D:\logisticApp\test\test_end_to_end.js:69:5</error>
+    </testcase>
+    <testcase classname="Parcours de l’administrateur" name="Créer le client « CLIENT E2E 261102110754 » par le formulaire → fiche du client" time="0.001">
+      <skipped message="connexion impossible (test précédent)">connexion impossible (test précédent)</skipped>
+    </testcase>
+    <testcase classname="Parcours de l’administrateur" name="Rechercher le client dans la liste → il apparaît" time="0.000">
+      <skipped message="client non créé (test précédent)">client non créé (test précédent)</skipped>
+    </testcase>
+    <testcase classname="Parcours de l’administrateur" name="Se déconnecter → page de connexion ; /clients de nouveau inaccessible" time="0.001">
+      <skipped message="connexion impossible (test précédent)">connexion impossible (test précédent)</skipped>
+    </testcase>
+    <testcase classname="Parcours de l’administrateur" name="Console du navigateur sans erreur pendant le parcours" time="0.011"/>
+  </testsuite>
+  <testsuite name="Parcours d’un lecteur (viewer)" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="Parcours d’un lecteur (viewer)" name="viewer : connexion, puis /clients/new → aucun formulaire de création" time="2.768"/>
+  </testsuite>
+</testsuites>

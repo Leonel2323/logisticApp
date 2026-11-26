@@ -69,4 +69,26 @@ describe('maskQuestion', () => {
     expect(fr.text).toBe('Écris à ‹e-mail› ou au ‹téléphone›, ou ‹téléphone›');
     expect(maskQuestion('mail a@b.co', empty, new TokenMap(), 'en').text).toBe('mail ‹email›');
   });
+
+  it('never sends the rest of a client name in clear: the longest prefix typed becomes the token', () => {
+    const mentions = { ...empty, clients: [{ id: 299, name: 'Minoterie de Bonabéri SARL', code: 'CLI0011' }] };
+    expect(maskQuestion('Combien doit Minoterie de Bonabéri ?', mentions, new TokenMap(), 'fr').text).toBe('Combien doit [CLIENT_1] ?');
+    expect(maskQuestion('Combien doit minoterie de bonabéri sarl ?', mentions, new TokenMap(), 'fr').text).toBe('Combien doit [CLIENT_1] ?');
+    expect(maskQuestion('Et Minoterie de ?', mentions, new TokenMap(), 'fr').text).toBe('Et [CLIENT_1] ?');
+  });
+
+  it('keeps an ambiguous prefix ambiguous, but a longer prefix that names one client wins', () => {
+    const { text, ambiguous } = maskQuestion('Que doit Hauts Plateaux Agro ?', MENTIONS, new TokenMap(), 'fr');
+    expect(ambiguous).toEqual([]);
+    expect(text).toBe('Que doit [CLIENT_1] ?');
+  });
+
+  it('does not take an amount in FCFA for a phone number', () => {
+    const tm = new TokenMap();
+    expect(maskQuestion('Factures de plus de 200 000 000 FCFA ?', empty, tm, 'fr').text).toBe('Factures de plus de 200 000 000 FCFA ?');
+    expect(maskQuestion('Plus de 600000000 F CFA ou 250 000 000 XAF ?', empty, tm, 'fr').text).toBe('Plus de 600000000 F CFA ou 250 000 000 XAF ?');
+    expect(maskQuestion('Reste 699 01 02 86 francs CFA', empty, tm, 'fr').text).toBe('Reste 699 01 02 86 francs CFA');
+    // Sans unité, la prudence l'emporte : masqué comme un téléphone.
+    expect(maskQuestion('Appelle le 677 12 34 56', empty, tm, 'fr').text).toBe('Appelle le ‹téléphone›');
+  });
 });

@@ -122,6 +122,23 @@ def test_english_rules_for_an_english_account():
     assert "anglais (English)" in system_prompt("en")
 
 
+def test_the_company_is_fortrans_sarl():
+    prompt = system_prompt("fr")
+    assert "FORTRANS SARL" in prompt
+    assert "SOBRO" not in prompt.upper()
+
+
+def test_an_unavailable_source_is_never_guessed():
+    assert '{"erreur": "indisponible"}' in system_prompt("fr")
+
+
+def test_a_refusal_does_not_stick_and_short_replies_are_answered():
+    prompt = system_prompt("fr")
+    assert "Chaque nouveau message se juge seul" in prompt
+    assert "« ok »" in prompt and "« merci »" in prompt
+    assert "« qui es-tu ? »" in prompt
+
+
 # ─── Adaptateur Gemini ───
 
 def full_request():

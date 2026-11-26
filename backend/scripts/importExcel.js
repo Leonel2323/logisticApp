@@ -1,5 +1,5 @@
 /**
- * Import du fichier Excel SOBRO en ligne de commande. La logique d'import est
+ * Import du fichier Excel FORTRANS en ligne de commande. La logique d'import est
  * dans src/services/excelImportService.js (partagée avec POST /api/imports/excel).
  *
  * Usage : npm run import:excel [-- [--dry-run] chemin/vers/fichier.xlsx]

@@ -7,7 +7,7 @@ const NATURES = Object.freeze(['prestation', 'debours', 'caution']);
 // Le compte suit la nature : imposé en base (billing_items_account_check).
 const ACCOUNT_PREFIX_BY_NATURE = Object.freeze({ prestation: '70', debours: '47', caution: '275' });
 
-// Types de pièce justificative. Une prestation n'en a pas : c'est SOBRO qui la facture.
+// Types de pièce justificative. Une prestation n'en a pas : c'est FORTRANS qui la facture.
 const RECEIPT_TYPES = Object.freeze([
   'quittance_tresor',
   'recu_douane',

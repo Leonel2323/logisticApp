@@ -115,7 +115,7 @@ describe('BillingItems — liste', () => {
     expect(within(list).getAllByText('Prestation').length).toBeGreaterThan(0);
     expect(within(list).getAllByText('Débours').length).toBeGreaterThan(0);
     expect(within(list).getAllByText('Reçu du port').length).toBeGreaterThan(0);
-    expect(within(list).getAllByText('Aucune : facturé par SOBRO').length).toBeGreaterThan(0);
+    expect(within(list).getAllByText('Aucune : facturé par FORTRANS').length).toBeGreaterThan(0);
     expect(compact(list)).toContain('50000FCFA');
     expect(within(list).getAllByText('Saisi au dossier').length).toBeGreaterThan(0);
     expect(within(list).getAllByText('Utilisé').length).toBeGreaterThan(0);

@@ -17,7 +17,7 @@ const STACKED = {
   table: 'w-full text-sm max-md:block md:min-w-full md:divide-y md:divide-slate-200',
   thead: 'bg-slate-50 max-md:sr-only',
   tbody: 'max-md:block max-md:space-y-3 md:divide-y md:divide-slate-100 md:bg-white',
-  row: 'max-md:block max-md:rounded-lg max-md:border max-md:border-slate-200 max-md:bg-white max-md:px-4 max-md:py-2 max-md:shadow-sm md:odd:bg-white md:even:bg-slate-50/60 md:hover:bg-slate-100',
+  row: 'max-md:block max-md:rounded-lg max-md:border max-md:border-slate-200 max-md:bg-white max-md:px-4 max-md:py-2 max-md:shadow-sm md:odd:bg-white md:even:bg-slate-50/60 md:hover:bg-slate-50',
   messageRow: 'max-md:block max-md:rounded-lg max-md:border max-md:border-slate-200 max-md:bg-white',
   th: 'px-4 py-3',
   td: 'max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-between max-md:gap-4 max-md:py-1.5 max-md:text-right max-md:empty:hidden max-md:before:shrink-0 max-md:before:text-left max-md:before:font-medium max-md:before:text-slate-500 max-md:before:content-[attr(data-label)] md:px-4 md:py-3',
@@ -30,7 +30,8 @@ const COMPACT = {
   table: 'min-w-full divide-y divide-slate-200 text-sm',
   thead: 'bg-slate-50',
   tbody: 'divide-y divide-slate-100 bg-white',
-  row: 'odd:bg-white even:bg-slate-50/60 hover:bg-slate-100',
+  // Survol : slate-50 au plus foncé, pour que le texte secondaire (slate-500) garde 4,5:1 (WCAG 1.4.3).
+  row: 'odd:bg-white even:bg-slate-50/60 hover:bg-slate-50',
   messageRow: '',
   th: 'px-2 py-3 sm:px-4',
   td: 'px-2 py-3 sm:px-4',

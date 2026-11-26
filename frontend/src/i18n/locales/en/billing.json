@@ -5,7 +5,7 @@
     "caution": "Deposit"
   },
   "natureHints": {
-    "prestation": "SOBRO’s own work, subject to VAT. Account 70.",
+    "prestation": "FORTRANS’s own work, subject to VAT. Account 70.",
     "debours": "Paid to a third party for the client, with proof, no VAT. Account 47.",
     "caution": "Advanced to the shipping line, recoverable. Account 275."
   },
@@ -90,7 +90,7 @@
       "status": "Status",
       "actions": "Actions"
     },
-    "noReceipt": "None: invoiced by SOBRO",
+    "noReceipt": "None: invoiced by FORTRANS",
     "noPrice": "Entered in the file",
     "usedHint": "Already used: code, nature, account and documents no longer change.",
     "deleteLocked": "Item already used: deactivate it instead of deleting it.",
@@ -194,7 +194,7 @@
     "saved": "Setting saved.",
     "exampleBanner": {
       "title": "Example legal identity",
-      "text": "The invoice header mentions are example values. Replace them with SOBRO’s before the first invoices.",
+      "text": "The invoice header mentions are example values. Replace them with FORTRANS’s before the first invoices.",
       "action": "Enter the legal identity"
     },
     "testMode": {
@@ -351,7 +351,7 @@
     "containers_other": "{{count}} containers",
     "noContainer": "No container attached.",
     "services": "Services",
-    "servicesHint": "SOBRO's work, subject to VAT.",
+    "servicesHint": "FORTRANS's work, subject to VAT.",
     "outlays": "Disbursements and deposits",
     "outlaysHint": "Paid to third parties for the client, re-invoiced at cost on supporting documents, without VAT.",
     "addService": "Add a service",
@@ -552,7 +552,7 @@
     "file": "File {{number}}",
     "specimenBanner": "Specimen — no value",
     "specimenText": "Test invoice issued before billing started ({{date}}). It has its own number series (SPC) and no value.",
-    "exampleIdentity": "Issued with the example legal identity of SOBRO (values to complete in Settings).",
+    "exampleIdentity": "Issued with the example legal identity of FORTRANS (values to complete in Settings).",
     "cancelledBanner": "Invoice cancelled on {{date}}",
     "cancelledBy": "by {{name}}",
     "download": "Download the PDF",
@@ -629,8 +629,8 @@
     "requiredCompany": "tax ID (NIU) and trade register (RCCM)",
     "requiredPerson": "ID card number",
     "completeClient": "Complete the client record",
-    "exampleTitle": "SOBRO legal identity is still an example",
-    "exampleText": "The tax ID, trade register and bank of SOBRO are still example values: they will appear as they are on the invoice. An administrator can enter them in Settings.",
+    "exampleTitle": "FORTRANS legal identity is still an example",
+    "exampleText": "The tax ID, trade register and bank of FORTRANS are still example values: they will appear as they are on the invoice. An administrator can enter them in Settings.",
     "exampleConfirm": "I understand: issue anyway with these values",
     "exampleRequired": "Tick the box to confirm the issue.",
     "confirm": "Issue the invoice",

@@ -12,6 +12,9 @@ const PG_ERRORS = {
   22001: { status: 400, message: 'Une valeur dépasse la longueur autorisée.' },
   // Entier hors des limites d'une colonne integer (ex. un id saisi à 10 chiffres).
   22003: { status: 400, message: 'Une valeur numérique dépasse les limites autorisées.' },
+  // Caractère NUL (copier-coller) ou impossible à encoder dans un texte, quel que soit le formulaire.
+  22021: { status: 400, message: 'Format de donnée invalide.' },
+  '22P05': { status: 400, message: 'Format de donnée invalide.' },
 };
 
 const INTERNAL_ERROR = 'Erreur interne du serveur.';

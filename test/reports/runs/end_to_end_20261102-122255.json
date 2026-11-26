@@ -1,0 +1,82 @@
+{
+  "category": "end_to_end",
+  "started_at": "2026-11-02T11:22:55.320Z",
+  "started_at_douala": "02/11/2026 12:22:55",
+  "commit": "af1836c34ec10d87b4a464043665e6f951e1a62a",
+  "branch": "feature/facturation",
+  "uncommitted_changes": 68,
+  "node": "v24.13.0",
+  "platform": "Windows_NT 10.0.26200 (x64)",
+  "host": "leoPC",
+  "argv": [],
+  "duration_ms": 22647,
+  "summary": {
+    "total": 8,
+    "PASS": 8,
+    "FAIL": 0,
+    "SKIP": 0,
+    "ERROR": 0,
+    "success_rate": "100%"
+  },
+  "notes": [
+    "Application : http://127.0.0.1:64452 → API http://127.0.0.1:64431/api → postgres@localhost:5433/fortrans_test"
+  ],
+  "results": [
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Page protégée sans session (/clients) → redirection vers /login",
+      "status": "PASS",
+      "durationMs": 1784,
+      "message": ""
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Mauvais mot de passe → message d’erreur en français, on reste sur /login",
+      "status": "PASS",
+      "durationMs": 470,
+      "message": ""
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Connexion de l’administrateur de test → retour à la page demandée avant la connexion (/clients)",
+      "status": "PASS",
+      "durationMs": 219,
+      "message": "page ouverte : /clients"
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Créer le client « CLIENT E2E 261102112305 » par le formulaire → fiche du client",
+      "status": "PASS",
+      "durationMs": 3203,
+      "message": "/clients/71"
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Rechercher le client dans la liste → il apparaît",
+      "status": "PASS",
+      "durationMs": 1415,
+      "message": ""
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Se déconnecter → page de connexion ; /clients de nouveau inaccessible",
+      "status": "PASS",
+      "durationMs": 1087,
+      "message": ""
+    },
+    {
+      "section": "Parcours de l’administrateur",
+      "name": "Console du navigateur sans erreur pendant le parcours",
+      "status": "PASS",
+      "durationMs": 1,
+      "message": ""
+    },
+    {
+      "section": "Parcours d’un lecteur (viewer)",
+      "name": "viewer : connexion, puis /clients/new → aucun formulaire de création",
+      "status": "PASS",
+      "durationMs": 2749,
+      "message": ""
+    }
+  ]
+}
