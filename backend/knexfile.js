@@ -1,10 +1,12 @@
 require('dotenv').config();
+const { poolMax } = require('./src/config/dbPool');
 
 /** @type {import('knex').Knex.Config} */
 const baseConfig = {
   client: 'pg',
   connection: process.env.DATABASE_URL,
-  pool: { min: 0, max: 10 },
+  // 10 par défaut ; DB_POOL_MAX sur Render (base partagée avec le poste, pooler Supabase limité).
+  pool: { min: 0, max: poolMax(process.env.DB_POOL_MAX) },
   migrations: {
     directory: './src/db/migrations',
     tableName: 'knex_migrations',
