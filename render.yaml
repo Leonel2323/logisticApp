@@ -1,0 +1,73 @@
+# Render Blueprint : API FORTRANS (Express). Guide pas à pas : deployment/DEPLOYMENT_GUIDE.md.
+# Offre gratuite : mise en veille après 15 min sans trafic, réveil en ~1 min, une seule instance, disque éphémère
+# (sans effet ici : fichiers importés gardés en mémoire, exports stockés en base).
+# Les migrations ne sont JAMAIS lancées par Render : depuis le poste, après `npm run backup:db`.
+
+services:
+  - type: web
+    name: fortrans-api
+    runtime: node
+    region: frankfurt          # proche de la base Supabase (eu-west-1) ; non modifiable après création
+    plan: free
+    branch: main
+    rootDir: backend
+    # Version de Node : champ "engines" de backend/package.json (24.x, comme le poste et la CI).
+    buildCommand: npm ci --omit=dev
+    # node directement (pas npm start) : le signal d'arrêt de Render arrive au serveur, qui se ferme proprement.
+    startCommand: node server.js
+    # Prêt = base joignable. Un déploiement qui échoue à ce contrôle ne remplace pas la version en service.
+    healthCheckPath: /api/health/ready
+    # Déploiement de main seulement, et seulement quand la CI GitHub est verte.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Un relais de confiance (le proxy de Render) : vraie adresse du client pour les limites de connexion.
+      - key: TRUST_PROXY
+        value: "1"
+      # Adresse publique du frontend : liens des QR (factures, bons). Ne plus la changer une fois des documents réels émis.
+      - key: APP_PUBLIC_URL
+        value: https://fortrans-sa.netlify.app
+      - key: CORS_ORIGINS
+        value: https://fortrans-sa.netlify.app
+      # Pooler Supabase en mode session (port 5432, Render n'a que l'IPv4), SANS « ?sslmode=… ».
+      - key: DATABASE_URL
+        sync: false
+      # Secret propre à Render (différent du poste) : généré par Render, jamais copié ailleurs.
+      - key: JWT_SECRET
+        generateValue: true
+      # Connexions à la base gardées par l'API : laisse de la place au poste de développement (même base).
+      - key: DB_POOL_MAX
+        value: "5"
+      # Assistant : rester « Non configuré » tant que le service IA n'est pas en ligne.
+      # Le secret est généré dès maintenant ; le service IA le reprend (fromService ci-dessous).
+      - key: ASSISTANT_SHARED_SECRET
+        generateValue: true
+
+  # Service IA (ChatBrain), à activer APRÈS vérification du backend (décision du 2026-11-20) :
+  # décommenter ce bloc, puis ajouter ASSISTANT_BRAIN_URL (adresse publique de ce service) au backend.
+  # - type: web
+  #   name: fortrans-ai
+  #   runtime: python
+  #   region: frankfurt
+  #   plan: free
+  #   branch: main
+  #   rootDir: ai-service
+  #   buildCommand: pip install -r requirements.txt
+  #   startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+  #   healthCheckPath: /health
+  #   autoDeployTrigger: checksPass
+  #   envVars:
+  #     - key: PYTHON_VERSION     # version complète exigée ; même branche 3.11 que la CI et l'image Docker
+  #       value: "3.11.14"
+  #     - key: GEMINI_API_KEY
+  #       sync: false
+  #     - key: GEMINI_MODEL
+  #       value: gemini-3.5-flash-lite
+  #     - key: GEMINI_FALLBACK_MODEL
+  #       value: gemini-3.1-flash-lite
+  #     - key: ASSISTANT_SHARED_SECRET
+  #       fromService:
+  #         type: web
+  #         name: fortrans-api
+  #         envVarKey: ASSISTANT_SHARED_SECRET
