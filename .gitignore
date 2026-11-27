@@ -39,3 +39,7 @@ test/reports/runs/logs/
 # Données réelles importées (backend/scripts/importExcel.js)
 backend/data/*
 !backend/data/.gitkeep
+
+# Skills Claude installés localement (tiers, non versionnés) et scripts jetables
+.claude/skills/
+backend/scratch*.js
