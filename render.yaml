@@ -44,30 +44,30 @@ services:
       - key: ASSISTANT_SHARED_SECRET
         generateValue: true
 
-  # Service IA (ChatBrain), à activer APRÈS vérification du backend (décision du 2026-11-20) :
-  # décommenter ce bloc, puis ajouter ASSISTANT_BRAIN_URL (adresse publique de ce service) au backend.
-  # - type: web
-  #   name: fortrans-ai
-  #   runtime: python
-  #   region: frankfurt
-  #   plan: free
-  #   branch: main
-  #   rootDir: ai-service
-  #   buildCommand: pip install -r requirements.txt
-  #   startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
-  #   healthCheckPath: /health
-  #   autoDeployTrigger: checksPass
-  #   envVars:
-  #     - key: PYTHON_VERSION     # version complète exigée ; même branche 3.11 que la CI et l'image Docker
-  #       value: "3.11.14"
-  #     - key: GEMINI_API_KEY
-  #       sync: false
-  #     - key: GEMINI_MODEL
-  #       value: gemini-3.5-flash-lite
-  #     - key: GEMINI_FALLBACK_MODEL
-  #       value: gemini-3.1-flash-lite
-  #     - key: ASSISTANT_SHARED_SECRET
-  #       fromService:
-  #         type: web
-  #         name: fortrans-api
-  #         envVarKey: ASSISTANT_SHARED_SECRET
+  # Service IA (ChatBrain), activé après vérification du backend (décision du 2026-11-20).
+  # Une fois en ligne : ajouter ASSISTANT_BRAIN_URL (adresse publique de ce service) au backend.
+  - type: web
+    name: fortrans-ai
+    runtime: python
+    region: frankfurt
+    plan: free
+    branch: main
+    rootDir: ai-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PYTHON_VERSION     # version complète exigée ; même branche 3.11 que la CI et l'image Docker
+        value: "3.11.14"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+      - key: ASSISTANT_SHARED_SECRET
+        fromService:
+          type: web
+          name: fortrans-api
+          envVarKey: ASSISTANT_SHARED_SECRET
