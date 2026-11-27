@@ -1,5 +1,6 @@
 import axios from 'axios';
 import i18n from '../i18n';
+import { installWakeTracking } from './serverWake';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
@@ -35,5 +36,8 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// Réveil du serveur (hébergement gratuit) : message « Le serveur démarre… » pendant l'attente.
+installWakeTracking(api);
 
 export default api;

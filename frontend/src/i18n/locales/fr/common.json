@@ -1,6 +1,10 @@
 {
   "appName": "FORTRANS Logistics",
   "loading": "Chargement...",
+  "serverWake": {
+    "title": "Le serveur démarre…",
+    "detail": "Après une période sans activité, cela peut prendre jusqu’à une minute. Votre demande continue."
+  },
   "roles": {
     "admin": "Administrateur",
     "supervisor": "Superviseur",

@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import ErrorBoundary from './components/ErrorBoundary';
+import ServerWakeNotice from './components/ServerWakeNotice';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import AppRouter from './router/AppRouter';
@@ -16,6 +17,8 @@ export default function App() {
           <AuthProvider>
             <AppRouter />
           </AuthProvider>
+          {/* Toutes les pages, connexion et pages publiques comprises. */}
+          <ServerWakeNotice />
         </ToastProvider>
       </QueryClientProvider>
     </ErrorBoundary>
