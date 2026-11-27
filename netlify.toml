@@ -1,0 +1,39 @@
+# Netlify : frontend FORTRANS (SPA React + Vite), publié sur https://fortrans-sa.netlify.app
+# Les chemins ci-dessous sont relatifs à `base` (dossier frontend/). Voir deployment/DEPLOYMENT_GUIDE.md.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Même version majeure que le poste de développement et la CI (.github/workflows/ci.yml).
+  NODE_VERSION = "24"
+
+# Application à page unique : toute adresse inconnue renvoie index.html (statut 200),
+# React Router affiche ensuite la bonne page (rechargement de /bookings/12, liens /bon/… et /verification/…).
+# Les fichiers réels (assets, favicon) sont servis avant cette règle, qui n'est pas forcée.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Fichiers compilés : leur nom contient une empreinte, ils ne changent jamais → cache d'un an.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# En-têtes de sécurité de toutes les pages.
+# CSP : scripts du site seul (le jeton de session est dans localStorage) ; appels réseau vers le site
+# et l'API Render (*.onrender.com) seulement. `blob:` : impression et téléchargement des PDF.
+# Styles en ligne autorisés (React et l'impression posent des styles par attribut).
+# Si l'API change d'adresse (domaine personnalisé), l'ajouter à connect-src : voir deployment/TROUBLESHOOTING.md.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.onrender.com; frame-src 'self' blob:; object-src 'self' blob:; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
