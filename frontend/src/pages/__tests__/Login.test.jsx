@@ -52,6 +52,18 @@ describe('Login', () => {
     expect(document.body).not.toHaveTextContent(/SOBRO/i);
   });
 
+  it('shows the port photo as a decorative background, hidden from screen readers', () => {
+    const { container } = renderLogin();
+
+    const photo = container.querySelector('img[data-testid="login-background"]');
+    expect(photo).not.toBeNull();
+    expect(photo).toHaveAttribute('alt', '');
+    expect(photo).toHaveAttribute('aria-hidden', 'true');
+    expect(photo.getAttribute('src')).toMatch(/login-port/);
+    // Image décorative : jamais exposée comme contenu, le formulaire reste le seul repère.
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
   it('logs in and goes to the dashboard', async () => {
     const user = userEvent.setup();
     login.mockResolvedValue({ id: 1 });

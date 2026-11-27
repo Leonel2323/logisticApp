@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import LanguageSwitch from '../components/LanguageSwitch';
 import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
+import loginBackground from '../assets/login-port.jpg';
 
 function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -63,14 +64,25 @@ export default function Login() {
   };
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
+    <main className="relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-slate-900 px-4 py-10">
+      {/* Photo du port : décorative (alt vide), couverte d'un voile sombre pour détacher la carte. */}
+      <img
+        src={loginBackground}
+        alt=""
+        aria-hidden="true"
+        data-testid="login-background"
+        decoding="async"
+        className="absolute inset-0 -z-20 h-full w-full object-cover"
+      />
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-slate-900/50 via-slate-900/30 to-slate-900/60" />
+      {/* Carte légèrement transparente : blanc à 85 % et flou d'arrière-plan, contraste du texte conservé. */}
+      <div className="w-full max-w-sm rounded-2xl bg-white/85 p-8 shadow-xl ring-1 ring-white/40 backdrop-blur-md">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-lg font-bold text-white">
             F
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t('appName', { ns: 'common' })}</h1>
-          <p className="mt-1 text-sm text-slate-500">{t('login.subtitle')}</p>
+          <p className="mt-1 text-sm text-slate-600">{t('login.subtitle')}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
